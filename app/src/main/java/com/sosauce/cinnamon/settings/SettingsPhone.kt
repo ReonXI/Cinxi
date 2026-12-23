@@ -53,6 +53,7 @@ fun SettingsPhone() {
     }.collectAsStateWithLifecycle(null)
     val defaultPhoneHandle = defaultPhoneHandleState?.firstOrNull()
 
+    RingtoneSettings()
     SettingsGroup(title = stringResource(R.string.sim_card)) {
         if (allHandles.isEmpty()) {
             SettingsEmptyState(

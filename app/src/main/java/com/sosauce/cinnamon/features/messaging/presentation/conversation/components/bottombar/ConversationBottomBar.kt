@@ -2,6 +2,9 @@
 
 package com.sosauce.cinnamon.features.messaging.presentation.conversation.components.bottombar
 
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.combinedClickable
 import android.net.Uri
 import android.telephony.SmsMessage
 import android.widget.Toast
@@ -148,6 +151,26 @@ fun ConversationBottomBar(
     val showCharCount by rememberShowCharCount()
     val haptics = LocalHapticFeedback.current
 
+    val siblingDrafts by viewModel.siblingDrafts.collectAsStateWithLifecycle(initialValue = emptyMap())
+    var confirm by remember(state.threadId) { mutableStateOf(false) }
+    fun submit(numbers: List<String>, sim: Int?) {
+        confirm = false
+        if (numbers.isEmpty()) return
+        val at = bottomBarState.scheduledTime
+        if (at != null && bottomBarState.attachments.isEmpty()) {
+            if (at <= System.currentTimeMillis()) { viewModel.removeScheduledTime(); return }
+            onHandleConversationActions(ConversationActions.ScheduleMessage(
+                ScheduledMessageEntity(threadId = state.threadId,addresses = numbers,
+                    message = bottomBarState.message,sendAt = at),sim))
+        } else {
+            onHandleConversationActions(ConversationActions.SendMessage(
+                numbers,bottomBarState.message,bottomBarState.attachments,sim))
+        }
+        viewModel.resetState()
+    }
+    if (confirm) state.participants.singleOrNull()?.let { person ->
+        RecipientPicker(person,{ confirm = false }) { number,sim -> submit(listOf(number),sim) }
+    }
     var showSchedulerDialog by remember { mutableStateOf(false) }
     var isActionPickerExpanded by remember { mutableStateOf(false) }
     var cameraPicture by remember { mutableStateOf<Uri?>(null) }
@@ -221,7 +244,7 @@ fun ConversationBottomBar(
     )
 
     RetainedEffect(Unit) {
-        onRetire { onSaveDraft(bottomBarState.message) }
+        onRetire { onSaveDraft(viewModel.textFieldState.text.toString()) }
     }
 
     if (showSchedulerDialog) {
@@ -240,6 +263,30 @@ fun ConversationBottomBar(
             listState = listState,
             modifier = Modifier.align(Alignment.End)
         )
+        val sibling = state.linkedThreads.firstOrNull { id ->
+            id != state.threadId && siblingDrafts[id]?.isNotBlank() == true
+        }
+        if (sibling != null && bottomBarState.message.isEmpty()) {
+            TextButton(onClick = {
+                val text = siblingDrafts[sibling].orEmpty()
+                viewModel.textFieldState.setTextAndPlaceCursorAtEnd(text)
+                viewModel.transferDraft(sibling,text)
+            }) { Text(stringResource(R.string.ci9_other)) }
+        }
+        com.sosauce.cinnamon.core.telephony.message.FailedDrafts.Recovery(
+            state.linkedThreads.ifEmpty { listOf(state.threadId) }
+        ) { text ->
+            val current = viewModel.textFieldState.text.toString()
+            val restored = if (current.isBlank() || current == text) text else current + "\n" + text
+            viewModel.textFieldState.setTextAndPlaceCursorAtEnd(restored)
+            onSaveDraft(restored)
+        }
+        if (state.participants.size == 1 && (bottomBarState.message.isNotBlank() || bottomBarState.attachments.isNotEmpty())) {
+            TextButton(onClick = { confirm = true }) {
+                Text(stringResource(R.string.ci9_to) + " · " + state.participants.first().displayName,
+                    maxLines = 1)
+            }
+        }
         ScheduledTimeBanner(
             scheduledTime = bottomBarState.scheduledTime,
             onRemoveScheduledTime = viewModel::removeScheduledTime
@@ -288,29 +335,13 @@ fun ConversationBottomBar(
                 SendButton(
                     isScheduled = bottomBarState.scheduledTime != null,
                     enabled = (bottomBarState.message.isNotEmpty() && bottomBarState.message.isNotBlank()) || bottomBarState.attachments.isNotEmpty(),
-                    onClick = send@{
+                    onLongClick = {
+                        if (bottomBarState.attachments.isEmpty()) showSchedulerDialog = true
+                    },
+                    onClick = {
                         haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                        if (bottomBarState.scheduledTime != null && bottomBarState.attachments.isEmpty()) {
-                            onHandleConversationActions(
-                                ConversationActions.ScheduleMessage(
-                                    ScheduledMessageEntity(
-                                        threadId = state.threadId,
-                                        addresses = state.participants.fastMap { it.rawNumber },
-                                        message = bottomBarState.message,
-                                        sendAt = bottomBarState.scheduledTime ?: return@send
-                                    )
-                                )
-                            )
-                        } else {
-                            onHandleConversationActions(
-                                ConversationActions.SendMessage(
-                                    addresses = state.participants.fastMap { it.rawNumber },
-                                    message = bottomBarState.message,
-                                    attachments = bottomBarState.attachments
-                                )
-                            )
-                        }
-                        viewModel.resetState()
+                        if (state.participants.size == 1) confirm = true
+                        else if (state.participants.size > 1) submit(state.participants.fastMap { it.rawNumber },null)
                     }
                 )
             }
@@ -615,15 +646,18 @@ private fun CharCounter(message: String) {
 private fun SendButton(
     isScheduled: Boolean,
     enabled: Boolean,
+    onLongClick: () -> Unit,
     onClick: () -> Unit
 ) {
-    FilledIconButton(
-        onClick = onClick,
-        shapes = IconButtonDefaults.shapes(),
-        enabled = enabled,
-        modifier = Modifier.size(48.dp)
-    ) {
-
+    val colors = MaterialTheme.colorScheme
+    Box(modifier = Modifier.size(48.dp).clip(androidx.compose.foundation.shape.CircleShape)
+        .background(if (enabled) colors.primary else colors.surfaceContainerHighest)
+        .combinedClickable(enabled = enabled, onLongClickLabel = stringResource(R.string.schedule_message),
+            onLongClick = onLongClick, onClick = onClick),
+        contentAlignment = Alignment.Center) {
+        androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.material3.LocalContentColor provides if (enabled) colors.onPrimary else colors.onSurfaceVariant
+        ) {
         AnimatedContent(
             targetState = isScheduled,
             transitionSpec = { slideInHorizontally { -it } togetherWith slideOutHorizontally { it } }
@@ -641,6 +675,7 @@ private fun SendButton(
             }
 
         }
+    }
     }
 }
 

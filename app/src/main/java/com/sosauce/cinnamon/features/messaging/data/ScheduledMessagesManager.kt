@@ -27,7 +27,7 @@ class ScheduledMessageManager(
             scheduledMessages.fastMap { it.toCuteMessage(context) }
         }
 
-    suspend fun schedule(message: ScheduledMessageEntity) = withContext(Dispatchers.IO) {
+    suspend fun schedule(message: ScheduledMessageEntity, selectedSim: Int? = null) = withContext(Dispatchers.IO) {
         val id = dao.upsertScheduledMessage(message)
 
         val request = OneTimeWorkRequestBuilder<SendMessageWorker>()
@@ -37,7 +37,8 @@ class ScheduledMessageManager(
             )
             .setInputData(
                 workDataOf(
-                    SendMessageWorker.SCHEDULED_MESSAGE_ID to id
+                    SendMessageWorker.SCHEDULED_MESSAGE_ID to id,
+                    "chosen_subscription" to (selectedSim ?: -1)
                 )
             )
             .build()

@@ -2,6 +2,7 @@
 
 package com.sosauce.cinnamon.core.utils
 
+import com.sosauce.cinnamon.core.book.PrivateBook
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.role.RoleManager
@@ -184,7 +185,7 @@ fun String.getContactId(context: Context): Long {
 
 
     context.contentResolver.query(
-        Uri.withAppendedPath(PhoneLookup.CONTENT_FILTER_URI, Uri.encode(this)),
+        Uri.withAppendedPath(PrivateBook.lookup, Uri.encode(this)),
         arrayOf(PhoneLookup._ID),
         null,
         null,
@@ -209,7 +210,7 @@ fun String.getContactId(context: Context): Long {
 //
 //
 //    val uri = Uri.withAppendedPath(
-//        PhoneLookup.CONTENT_FILTER_URI,
+//        PrivateBook.lookup,
 //        Uri.encode(this)
 //    )
 //
@@ -673,7 +674,11 @@ suspend fun Context.blockNumbers(numbers: List<String>): Boolean = withContext(D
     }
     return@withContext try {
         contentResolver.applyBatch(BlockedNumberContract.AUTHORITY, ops)
-        runCatching { contentResolver.notifyChange(BlockedNumberContract.BlockedNumbers.CONTENT_URI, null) }
+        try {
+            contentResolver.notifyChange(BlockedNumberContract.BlockedNumbers.CONTENT_URI, null)
+        } catch (_: RuntimeException) {
+            // The provider committed the batch even if observer notification failed.
+        }
         true
     } catch (_: Exception) {
         false

@@ -21,7 +21,6 @@ import kotlinx.coroutines.withContext
 
 class CallNotificationManager(
     private val context: Context,
-    private val notificationManager: NotificationManager,
     private val numberLookup: NumberLookup
 ) {
 
@@ -82,7 +81,7 @@ class CallNotificationManager(
             .setOngoing(true)
             .setRequestPromotedOngoing(true)
             .setContentIntent(pendingIntent)
-            .setFullScreenIntent(pendingIntent, useFullScreen)
+            .apply { if (useFullScreen) setFullScreenIntent(pendingIntent, true) }
             .setStyle(
                 NotificationCompat.CallStyle.forIncomingCall(
                     person,
@@ -93,7 +92,6 @@ class CallNotificationManager(
             )
             .build()
 
-        notificationManager.notify(CALL_NOTIF_ID, builder)
 
         return builder
     }
@@ -118,7 +116,7 @@ class CallNotificationManager(
                 // Keep the chronometer right when re-posted (call waiting swap, other call ended…)
                 if (callDetails.connectTimeMillis > 0) setWhen(callDetails.connectTimeMillis)
             }
-            .setFullScreenIntent(pendingIntent, true)
+             .setOnlyAlertOnce(true)
             .setStyle(
                 NotificationCompat.CallStyle.forOngoingCall(
                     person,
@@ -128,7 +126,6 @@ class CallNotificationManager(
             )
             .build()
 
-        notificationManager.notify(CALL_NOTIF_ID, builder)
 
 
         return builder
@@ -148,7 +145,7 @@ class CallNotificationManager(
             .setRequestPromotedOngoing(true)
             .setContentIntent(pendingIntent)
             .setSilent(true)
-            .setFullScreenIntent(pendingIntent, false)
+            .setOnlyAlertOnce(true)
             .setStyle(
                 NotificationCompat.CallStyle.forOngoingCall(
                     person,
@@ -158,7 +155,6 @@ class CallNotificationManager(
             )
             .build()
 
-        notificationManager.notify(CALL_NOTIF_ID, builder)
 
         return builder
     }

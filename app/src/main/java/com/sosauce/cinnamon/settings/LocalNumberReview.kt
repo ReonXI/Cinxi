@@ -1,5 +1,6 @@
 package com.sosauce.cinnamon.settings
 
+import com.sosauce.cinnamon.core.book.PrivateBook
 import android.content.ContentProviderOperation
 import android.content.Context
 import android.provider.ContactsContract
@@ -23,7 +24,7 @@ private data class Candidate(val id: Long, val rawId: Long, val name: String, va
 
 private fun candidates(context: Context): List<Candidate> {
     val columns = arrayOf(Phone._ID, Phone.RAW_CONTACT_ID, Phone.DISPLAY_NAME, Phone.NUMBER, Phone.NORMALIZED_NUMBER)
-    return requireNotNull(context.contentResolver.query(Phone.CONTENT_URI, columns, null, null,
+    return requireNotNull(context.contentResolver.query(PrivateBook.phones, columns, null, null,
         Phone.DISPLAY_NAME + " COLLATE LOCALIZED ASC")).use { cursor ->
         buildList {
             while (cursor.moveToNext()) {
@@ -41,14 +42,14 @@ private fun updateSelected(context: Context, rows: List<Candidate>) {
     require(rows.size in 1..100)
     val operations = arrayListOf<ContentProviderOperation>()
     for (row in rows) {
-        operations.add(ContentProviderOperation.newUpdate(ContactsContract.Data.CONTENT_URI)
+        operations.add(ContentProviderOperation.newUpdate(PrivateBook.data)
             .withSelection("${Phone._ID}=? AND ${Phone.RAW_CONTACT_ID}=? AND ${Phone.MIMETYPE}=? AND ${Phone.NUMBER}=?",
                 arrayOf(row.id.toString(), row.rawId.toString(), Phone.CONTENT_ITEM_TYPE, row.old))
             .withValue(Phone.NUMBER, row.replacement)
             .withValue(Phone.NORMALIZED_NUMBER, row.replacement)
             .withExpectedCount(1).build())
     }
-    context.contentResolver.applyBatch(ContactsContract.AUTHORITY, operations)
+    context.contentResolver.applyBatch(PrivateBook.authority, operations)
 }
 
 @Composable
@@ -79,7 +80,7 @@ fun LocalNumberReview() {
             } finally { busy = false }
         }
     }
-    TextButton(onClick = { load() }, enabled = !busy) { Text(stringResource(R.string.ci6_review)) }
+    com.sosauce.nekobites.components.settings.SettingsClickable(title = stringResource(R.string.ci6_review), icon = R.drawable.phone, onClick = { if (!busy) load() })
     if (!visible) return
     AlertDialog(onDismissRequest = { if (!busy) visible = false },
         title = { Text(stringResource(R.string.ci6_review)) },

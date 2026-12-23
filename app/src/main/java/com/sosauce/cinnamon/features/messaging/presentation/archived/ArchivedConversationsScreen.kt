@@ -2,6 +2,7 @@
 
 package com.sosauce.cinnamon.features.messaging.presentation.archived
 
+import androidx.compose.ui.unit.dp
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.foundation.lazy.LazyColumn
@@ -108,14 +109,26 @@ fun SharedTransitionScope.ArchivedConversationsScreen(
             contentPadding = paddingValues
         ) {
             item {
-                androidx.compose.foundation.lazy.LazyRow {
-                    val titles = listOf(R.string.archived, R.string.blocked_folder, R.string.quarantine)
-                    items(titles.size) { index ->
-                        androidx.compose.material3.FilterChip(
-                            selected = folder == index,
-                            onClick = { sweetSelectState.clearSelected(); folder = index },
-                            label = { androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(titles[index])) }
-                        )
+                androidx.compose.foundation.lazy.LazyRow(
+                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp)
+                ) {
+                    item { androidx.compose.material3.FilterChip(folder == 0, { sweetSelectState.clearSelected(); folder = 0 },
+                        { androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(R.string.archived)) }) }
+                    item { androidx.compose.material3.FilterChip(folder != 0, { sweetSelectState.clearSelected(); folder = 1 },
+                        { androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(R.string.ci9_spam)) }) }
+                    item { com.sosauce.cinnamon.settings.ConversationBin() }
+                }
+            }
+            if (folder != 0) item {
+                androidx.compose.foundation.lazy.LazyRow(
+                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp)
+                ) {
+                    items(2) { i ->
+                        androidx.compose.material3.FilterChip(folder == i + 1, { sweetSelectState.clearSelected(); folder = i + 1 },
+                            { androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(
+                                if (i == 0) R.string.blocked_folder else R.string.quarantine)) })
                     }
                 }
             }

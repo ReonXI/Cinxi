@@ -7,7 +7,7 @@
 package com.sosauce.cinnamon.features.messaging.presentation.conversation
 
 import android.content.ClipData
-import android.telephony.PhoneNumberUtils
+import com.sosauce.cinnamon.core.utils.sameAddress
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ContentTransform
@@ -154,6 +154,7 @@ fun SharedTransitionScope.ConversationDetailsScreen(
     }
 
 
+    LaunchedEffect(state.linkedThreads) { ActiveThreadId.linked = state.linkedThreads }
     RetainedEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
@@ -164,7 +165,10 @@ fun SharedTransitionScope.ConversationDetailsScreen(
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        onRetire { lifecycleOwner.lifecycle.removeObserver(observer) }
+        onRetire {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            if (ActiveThreadId.threadId == state.threadId) ActiveThreadId.threadId = null
+        }
     }
 
     val scheduledCount = state.scheduledMessages.size
@@ -475,6 +479,19 @@ private fun LazyItemScope.ConversationMessageItem(
 
     val isSelected by sweetSelectState.isSelectedAsState(message)
     var isTimestampVisible by remember { mutableStateOf(false) }
+    var confirmRetry by remember(message.listKey) { mutableStateOf(false) }
+    fun retry() {
+        if (participants.size == 1) confirmRetry = true
+        else if (participants.size > 1) onHandleConversationActions(ConversationActions.RetryMessage(message))
+    }
+    if (confirmRetry) participants.singleOrNull()?.let { person ->
+        com.sosauce.cinnamon.features.messaging.presentation.conversation.components.bottombar.RecipientPicker(
+            person,{ confirmRetry = false }
+        ) { number,sim ->
+            confirmRetry = false
+            onHandleConversationActions(ConversationActions.RetryMessage(message,number,sim))
+        }
+    }
 
     Column(Modifier.animateItem()) {
         if (showDateHeader) {
@@ -498,6 +515,12 @@ private fun LazyItemScope.ConversationMessageItem(
             }
         }
 
+        if (isTimestampVisible) {
+            val source = listOfNotNull(message.senderAddress?.let { com.sosauce.cinnamon.core.utils.displayPhone(it) },
+                message.subId?.let { sims[it]?.name }).joinToString(" · ")
+            if (source.isNotBlank()) Text(source,style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.padding(horizontal = 14.dp))
+        }
         SelectOverlayItem(
             enabled = !sweetSelectState.isInSelectionMode,
             actions = messageSelectActions(
@@ -506,7 +529,9 @@ private fun LazyItemScope.ConversationMessageItem(
                 sims = sims,
                 senderOf = senderOf,
                 onNavigate = onNavigate,
-                onHandleConversationActions = onHandleConversationActions
+                onHandleConversationActions = { action ->
+                    if (action is ConversationActions.RetryMessage) retry() else onHandleConversationActions(action)
+                }
             ),
             onSelect = { sweetSelectState.toggle(message) }
         ) { showOverlay ->
@@ -519,9 +544,7 @@ private fun LazyItemScope.ConversationMessageItem(
                 onClick = {
                     when {
                         sweetSelectState.isInSelectionMode -> sweetSelectState.toggle(message)
-                        message.type == MessageType.FAILED -> onHandleConversationActions(
-                            ConversationActions.RetryMessage(message)
-                        )
+                        message.type == MessageType.FAILED -> retry()
 
                         else -> isTimestampVisible = !isTimestampVisible
                     }
@@ -706,12 +729,13 @@ private fun messageSelectActions(
  */
 @Composable
 private fun rememberSenderResolver(participants: List<Participant>): (CuteMessage) -> Participant? {
-    return remember(participants) {
+    val home = com.sosauce.cinnamon.core.utils.HomeCountry.iso
+    return remember(participants, home) {
         val cache = mutableMapOf<String, Participant>()
         val resolver: (CuteMessage) -> Participant? = { message ->
             message.senderAddress?.let { address ->
                 cache.getOrPut(address) {
-                    participants.firstOrNull { PhoneNumberUtils.compare(it.rawNumber, address) }
+                    participants.firstOrNull { sameAddress(it.rawNumber, address, home) }
                         ?: Participant(
                             rawNumber = address,
                             displayName = address.beautifyNumber(),
@@ -744,7 +768,7 @@ private fun GroupChatPreview() {
         alice to "\uD83C\uDF5C",
         null to "See you there"
     )
-    val messages = script.mapIndexed { index, [sender, body] ->
+    val messages = script.mapIndexed { index, (sender, body) ->
         CuteMessage(
             id = index.toLong(),
             body = body,

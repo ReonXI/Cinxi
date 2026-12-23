@@ -81,7 +81,6 @@ import com.sosauce.cinnamon.core.ui.components.text.HeaderText
 import com.sosauce.cinnamon.core.utils.SharedTransitionKeys
 import com.sosauce.cinnamon.features.contacts.presentation.components.ContactActionsRow
 import com.sosauce.cinnamon.features.contacts.presentation.components.ContactInfos
-import com.sosauce.cinnamon.features.contacts.presentation.components.dialogs.AccountPickerDialog
 import com.sosauce.cinnamon.features.contacts.presentation.components.dialogs.DeleteContactDialog
 import com.sosauce.nekobites.components.LoadingBox
 import kotlinx.coroutines.launch
@@ -94,11 +93,18 @@ fun SharedTransitionScope.ContactDetailsScreen(
     onHandleContactDetailsAction: (ContactDetailsAction) -> Unit
 ) {
 
+    val channels = rememberChannels(state.contact.id)
+    val personal = channels?.owner == true
+    val memory = channels?.memory == true
+    var organize by remember(state.contact.id) { mutableStateOf(false) }
+    val phonetic = listOfNotNull(state.details.phoneticGiven,state.details.phoneticMiddle,
+        state.details.phoneticFamily).filter(String::isNotBlank).joinToString(" ").trim()
+    val title = if (phonetic.isNotBlank() && listOf(state.details.firstName,state.details.middleName,
+        state.details.lastName).all { it.isNullOrBlank() }) phonetic else state.contact.displayName
     var showBlockDialog by remember { mutableStateOf(false) }
     var blockEmailsToo by remember { mutableStateOf(false) }
     val scrollState = rememberScrollState()
 
-    var showAccountPicker by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -116,16 +122,6 @@ fun SharedTransitionScope.ContactDetailsScreen(
         )
     }
 
-    if (showAccountPicker) {
-        AccountPickerDialog(
-            rawContacts = state.rawContacts,
-            onDismissRequest = { showAccountPicker = false },
-            onPickRawContact = { rawContactId ->
-                showAccountPicker = false
-                onNavigate(Screen.ContactEditor(rawContactId = rawContactId))
-            }
-        )
-    }
 
 
     if (showBlockDialog) {
@@ -196,17 +192,10 @@ fun SharedTransitionScope.ContactDetailsScreen(
                         color = MaterialTheme.colorScheme.surfaceContainerHigh
                     ) {
                         Row {
+                            if (channels != null && !memory) MergeContacts(state.contact, finished = onNavigateBack)
                             IconButton(
                                 onClick = {
-                                    if (state.rawContacts.size > 1) {
-                                        showAccountPicker = true
-                                    } else {
-                                        onNavigate(
-                                            Screen.ContactEditor(
-                                                rawContactId = state.rawContacts.firstOrNull()?.id
-                                            )
-                                        )
-                                    }
+                                    onNavigate(Screen.ContactEditor(rawContactId = state.contact.id))
                                 },
                                 shapes = IconButtonDefaults.shapes()
                             ) {
@@ -272,7 +261,7 @@ fun SharedTransitionScope.ContactDetailsScreen(
                                 .padding(horizontal = 10.dp)
                         ) {
                             Text(
-                                text = com.sosauce.cinnamon.core.utils.mixedText(com.sosauce.cinnamon.core.utils.displayNameOrPhone(state.contact.displayName, state.contact.phoneNumbers.firstOrNull()?.number.orEmpty())),
+                                text = com.sosauce.cinnamon.core.utils.mixedText(com.sosauce.cinnamon.core.utils.displayNameOrPhone(title, state.contact.phoneNumbers.firstOrNull()?.number.orEmpty())),
                                 modifier = Modifier
                                     .sharedBounds(
                                         sharedContentState = rememberSharedContentState(
@@ -284,39 +273,21 @@ fun SharedTransitionScope.ContactDetailsScreen(
                                 style = MaterialTheme.typography.headlineLargeEmphasized
                             )
                             ServiceLabel(state.contact.displayName, state.contact.id, state.contact.phoneNumbers.firstOrNull { com.sosauce.cinnamon.core.utils.directoryMatch(it.number) }?.number, profile = true)
-                            MergeContacts(state.contact, onOpen = { onNavigate(Screen.ContactDetails(it)) }, finished = onNavigateBack)
-                            val phonetic = listOfNotNull(state.details.phoneticGiven, state.details.phoneticMiddle,
-                                state.details.phoneticFamily).filter { it.isNotBlank() }.joinToString(" ")
-                            if (phonetic.isNotBlank()) Text(phonetic, style = MaterialTheme.typography.bodyMedium)
-                            if (state.details.company != null || state.labels.isNotEmpty()) {
-                                Spacer(Modifier.height(5.dp))
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
-                                    verticalArrangement = Arrangement.spacedBy(5.dp),
-                                    itemVerticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    state.details.company?.let { company ->
-                                        DetailsChip(
-                                            icon = R.drawable.company,
-                                            text = company
-                                        )
-                                    }
-                                    state.labels.forEach { label ->
-                                        DetailsChip(
-                                            icon = R.drawable.label,
-                                            text = label
-                                        )
-                                    }
-                                }
+                            if (phonetic.isNotBlank() && !phonetic.equals(title.trim(),true))
+                                Text(phonetic,style = MaterialTheme.typography.bodyMedium)
+                            state.details.company?.takeUnless { it.isBlank() || it.equals(title,true) }?.let {
+                                DetailsChip(icon = R.drawable.company,text = it)
                             }
                             Spacer(Modifier.height(12.dp))
-                            ContactActionsRow(
+                            if (channels != null && !memory && !personal) ContactActionsRow(
                                 state = state,
                                 onNavigate = onNavigate,
                                 onHandleContactDetailsAction = onHandleContactDetailsAction,
                                 onPlayFavoriteAnimation = {}
                             )
                             Spacer(Modifier.height(16.dp))
+                            if (memory) Text(stringResource(R.string.ci10_memory),style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.primary)
                             ContactInfos(
                                 state = state,
                                 onHandleContactDetailsAction = onHandleContactDetailsAction,
@@ -325,9 +296,28 @@ fun SharedTransitionScope.ContactDetailsScreen(
                             Spacer(Modifier.height(16.dp))
                             Column {
                                 HeaderText(stringResource(R.string.contact_settings))
-                                ContactExtras(state.contact)
                                 AddContactNote { onHandleContactDetailsAction(ContactDetailsAction.AppendNote(it)) }
-                                PlacementAndPoster(state.contact.id, state.settings.poster)
+                                if (!personal && !memory) state.contact.phoneNumbers.forEach { NumberSim(it.number) }
+                                if (!personal) ContactOption(R.drawable.label,R.string.ci10_manage) { organize = true }
+                                if (organize) androidx.compose.material3.AlertDialog(
+                                    onDismissRequest = { organize = false },
+                                    title = { Text(stringResource(R.string.ci10_manage)) },
+                                    text = {
+                                        Column(Modifier.verticalScroll(rememberScrollState())) {
+                                            if (state.labels.isNotEmpty()) Text(state.labels.joinToString(" · "),
+                                                style = MaterialTheme.typography.bodyMedium,modifier = Modifier.padding(12.dp))
+                                            ContactExtras(state.contact)
+                                            PlacementAndPoster(state.contact.id,state.settings.poster)
+                                        }
+                                    },confirmButton = {
+                                        androidx.compose.material3.TextButton(onClick = { organize = false }) {
+                                            Text(stringResource(android.R.string.ok))
+                                        }
+                                    })
+                                if (channels != null) ContactChannels(state.contact.id,channels) {
+                                    onNavigate(Screen.ContactEditor(rawContactId = state.contact.id))
+                                }
+                                if (channels != null && !memory && !personal) {
                                 ContactSettingItem(
                                     icon = R.drawable.add_to_home_screen,
                                     text = R.string.add_to_home_screen,
@@ -385,10 +375,11 @@ fun SharedTransitionScope.ContactDetailsScreen(
                                     tint = MaterialTheme.colorScheme.error,
                                     onClick = { showBlockDialog = true }
                                 )
-                                ContactSettingItem(
+                                }
+                                if (channels != null && !personal) ContactSettingItem(
                                     icon = R.drawable.delete,
                                     text = R.string.delete,
-                                    shape = CuteListItemDefaults.getItemShape(3, 4),
+                                    shape = if (memory) RoundedCornerShape(24.dp) else CuteListItemDefaults.getItemShape(3, 4),
                                     tint = MaterialTheme.colorScheme.error,
                                     onClick = { showDeleteDialog = true }
                                 )

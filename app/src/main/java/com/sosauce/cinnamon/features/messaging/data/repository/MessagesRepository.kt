@@ -79,6 +79,19 @@ class MessagesRepository(
      * One page of SMS+MMS messages for a thread, newest first, starting at [offset].
      * Used by [ThreadMessagesPagingSource].
      */
+    internal data class Point(val id: Long,val offset: Int,val date: Long)
+    // Only dates and positions are indexed. Decode media just for the requested window.
+    internal suspend fun positions(ids: List<Long>): List<Point> = withContext(Dispatchers.IO) {
+        val points = mutableListOf<Point>()
+        for (id in ids) context.contentResolver.query(
+            ContentUris.withAppendedId(MmsSms.CONTENT_CONVERSATIONS_URI,id),
+            arrayOf(Sms.DATE,MmsSms.TYPE_DISCRIMINATOR_COLUMN),null,null,"$NORMALIZED_DATE DESC"
+        )?.use { c ->
+            while(c.moveToNext()) points.add(Point(id,c.position,c.getLong(0) * (if (c.getString(1) == "mms") 1000L else 1L)))
+        }
+        points.sortedByDescending { it.date }
+    }
+
     suspend fun getMessagesPage(
         threadId: Long,
         offset: Int,
@@ -97,13 +110,13 @@ class MessagesRepository(
      */
     suspend fun getSearchableMessages(threadId: Long): List<SearchableMessage> =
         withContext(Dispatchers.IO) {
-            data class Row(val id: Long, val isMms: Boolean, val body: String?)
+            data class Row(val id: Long, val isMms: Boolean, val body: String?, val date: Long)
 
             val rows = mutableListOf<Row>()
 
             context.contentResolver.query(
                 ContentUris.withAppendedId(MmsSms.CONTENT_CONVERSATIONS_URI, threadId),
-                arrayOf(BaseColumns._ID, Sms.BODY, MmsSms.TYPE_DISCRIMINATOR_COLUMN),
+                arrayOf(BaseColumns._ID, Sms.BODY, MmsSms.TYPE_DISCRIMINATOR_COLUMN, Sms.DATE),
                 null,
                 null,
                 "$NORMALIZED_DATE DESC"
@@ -117,7 +130,7 @@ class MessagesRepository(
                         Row(
                             id = cursor.getLong(idColumn),
                             isMms = cursor.getString(transportColumn) == "mms",
-                            body = cursor.getString(bodyColumn)
+                            body = cursor.getString(bodyColumn),date = cursor.getLong(3)
                         )
                     )
                 }
@@ -131,6 +144,7 @@ class MessagesRepository(
                 SearchableMessage(
                     id = row.id,
                     isMms = row.isMms,
+                    atMillis = if (row.isMms) row.date * 1000L else row.date,
                     text = if (row.isMms) mmsTexts[row.id].orEmpty() else row.body.orEmpty()
                 )
             }

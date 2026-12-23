@@ -16,7 +16,8 @@ data class MessagesPage<T>(
 data class SearchableMessage(
     val id: Long,
     val isMms: Boolean,
-    val text: String
+    val text: String,
+    val atMillis: Long = 0
 ) {
     val key: String
         get() = messageListKey(id = id, isMms = isMms, isScheduled = false)

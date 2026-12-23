@@ -126,13 +126,20 @@ class MessageNotificationManager(
         imageUri: Uri? = null
     ) {
 
-        if (ActiveThreadId.threadId == threadId || !notificationManager.areNotificationsEnabled()) return
+        if (ActiveThreadId.includes(threadId) || !notificationManager.areNotificationsEnabled()) return
         if (com.sosauce.cinnamon.core.utils.blockedPreset(number.orEmpty()) ||
             threadId.toString() in userPreferences.archivedConversations.first()) {
             hideThread(threadId)
             return
         }
 
+        val channel = try {
+            com.sosauce.cinnamon.settings.PriorityAlerts.match(context,number.orEmpty(),message) {
+                number?.let { numberLookup.fetchContactDisplayName(it) }
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) { null }
         val threadIdAsNotif =
             notificationManager.activeNotifications.find { it.tag == conversationId(threadId) && it.id == threadId.toInt() }
 
@@ -187,6 +194,7 @@ class MessageNotificationManager(
                     .setNumber(count)
                     .addExtras(contentHiddenExtra)
                     .setContentIntent(pendingIntent)
+                    .setChannelId(channel ?: INCOMING_MESSAGES_CHANNEL_ID)
                     .setAutoCancel(true)
                     .build()
             )
@@ -264,6 +272,7 @@ class MessageNotificationManager(
                 conversationId(threadId), threadId.toInt(),
                 messageNotificationBuilder(threadId, activeStyle ?: notificationStyle, notificationActions, otp, messageId, isSms)
                     .setContentIntent(pendingIntent)
+                    .setChannelId(channel ?: INCOMING_MESSAGES_CHANNEL_ID)
                     .setAutoCancel(true)
                     .build()
             )
@@ -271,7 +280,8 @@ class MessageNotificationManager(
             conversationId(threadId), threadId.toInt(),
             messageNotificationBuilder(threadId, notificationStyle, notificationActions, otp, messageId, isSms)
                 .setContentIntent(pendingIntent)
-                .setAutoCancel(true)
+                .setChannelId(channel ?: INCOMING_MESSAGES_CHANNEL_ID)
+                    .setAutoCancel(true)
                 .build()
         )
     }
@@ -331,24 +341,14 @@ class MessageNotificationManager(
     private fun replyAction(
         threadId: Long
     ): NotificationCompat.Action {
-        val replyIntent = Intent(context, MessageReplyReceiver::class.java).apply {
-            putExtra(THREAD_ID, threadId)
+        // Keep the confirmation and SIM selection for replies started on the lock screen.
+        val intent = Intent(context,MainActivity::class.java).apply {
+            action = CuteIntents.NOTIFICATION_NAVIGATE_TO_THREAD
+            putExtra("threadId",threadId)
         }
-        val replyPendingIntent =
-            PendingIntent.getBroadcast(context, threadId.toInt(), replyIntent, flag)
-
-        val remoteInput = RemoteInput.Builder(RESULT_KEY)
-            .setLabel(context.getString(R.string.type_here))
-            .build()
-
-        return NotificationCompat.Action.Builder(
-            0,
-            context.getString(R.string.reply),
-            replyPendingIntent
-        )
-            .addRemoteInput(remoteInput)
-            .setAllowGeneratedReplies(true)
-            .build()
+        val open = PendingIntent.getActivity(context,threadId.toInt(),intent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        return NotificationCompat.Action.Builder(0,context.getString(R.string.reply),open).build()
     }
 
     private fun markAsReadAction(
@@ -518,5 +518,11 @@ private fun extractOtp(message: String): String? =
  * Used to prevent notifications for current threadId
  */
 object ActiveThreadId {
-    var threadId: Long? = null
+    @Volatile var threadId: Long? = null
+    @Volatile var linked: List<Long> = emptyList()
+    fun includes(id: Long): Boolean {
+        val active = threadId ?: return false
+        val rows = linked
+        return active == id || (active in rows && id in rows)
+    }
 }

@@ -121,7 +121,6 @@ class ContactsViewModel(
     }.distinctUntilChanged()
 
     private val pager = ContactsPager(
-        separateProfile = true,
         contactsRepository = contactsRepository,
         scope = viewModelScope,
         selection = selection,

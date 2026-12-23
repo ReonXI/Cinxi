@@ -1,5 +1,6 @@
 package com.sosauce.cinnamon.core.utils
 
+import com.sosauce.cinnamon.core.book.PrivateBook
 import com.sosauce.cinnamon.core.datastore.PreferencesKeys as Keys
 import com.sosauce.cinnamon.core.datastore.dataStore
 import kotlinx.coroutines.flow.first
@@ -27,36 +28,45 @@ object ContactPrivacyLookup {
         else raw.filter { it.isDigit() || it in "+*#" }
     }
 
-    suspend fun filter(context: Context, address: String, call: Boolean, failedVerification: Boolean = false): Boolean {
-        if (blockedPreset(address)) return true
-        if (address.isBlank()) return false
+    suspend fun filter(context: Context, address: String, call: Boolean, failedVerification: Boolean = false): Boolean =
+        reason(context,address,call,failedVerification) != null
+
+    suspend fun reason(context: Context, address: String, call: Boolean, failedVerification: Boolean = false): BlockReason? {
+        if (blockedPreset(address)) return BlockReason.RULE
+        if (address.isBlank()) return null
         return try {
             val prefs = context.dataStore.data.first()
             val value = key(address)
             when {
-                prefs[Keys.FILTER_ENABLED] == false || (prefs[Keys.FILTER_PAUSE] ?: 0L) > System.currentTimeMillis() -> false
-                isEmergency(address) || value.isBlank() || value in prefs[Keys.FILTER_EXCEPTIONS].orEmpty() -> false
-                prefs[Keys.FILTER_PREFIXES].orEmpty().any { it.isNotEmpty() && value.startsWith(it) } -> true
+                isEmergency(address) -> null
+                call && runCatching {
+                    context.contentResolver.query(Uri.withAppendedPath(PrivateBook.lookup, Uri.encode(address)),
+                        arrayOf("send_to_voicemail"),null,null,null)?.use { it.moveToFirst() && it.getInt(0) == 1 }
+                }.getOrNull() == true -> BlockReason.CONTACT
+                prefs[Keys.FILTER_ENABLED] == false || (prefs[Keys.FILTER_PAUSE] ?: 0L) > System.currentTimeMillis() -> null
+                value.isBlank() || value in prefs[Keys.FILTER_EXCEPTIONS].orEmpty() -> null
+                prefs[Keys.FILTER_PREFIXES].orEmpty().any { it.isNotEmpty() && value.startsWith(it) } -> BlockReason.RULE
                 prefs[if (call) Keys.CONTACTS_ONLY_CALLS else Keys.ARCHIVE_UNKNOWN_MESSAGES] == true ->
-                    isContact(context, address) == false
-                else -> failedVerification
+                    if (isContact(context, address) == false) BlockReason.UNKNOWN else null
+                failedVerification -> BlockReason.VERIFICATION
+                else -> null
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
-        } catch (_: Exception) { false }
+        } catch (_: Exception) { null }
     }
 
     // null means a lookup could not be completed; callers must not fail closed.
     fun isContact(context: Context, address: String): Boolean? {
-        if (address.isBlank() || !PermissionUtils.hasContactsReadPermission(context)) return null
+        if (address.isBlank() || !PermissionUtils.hasContactsPermission(context)) return null
         return try {
             val uri = if ('@' in address) {
-                Uri.withAppendedPath(ContactsContract.CommonDataKinds.Email.CONTENT_LOOKUP_URI, Uri.encode(address))
+                Uri.withAppendedPath(PrivateBook.emailLookup, Uri.encode(address))
             } else {
-                Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(address))
+                Uri.withAppendedPath(PrivateBook.lookup, Uri.encode(address))
             }
             context.contentResolver.query(uri, arrayOf(ContactsContract.Data._ID), null, null, null)
-                ?.use { it.moveToFirst() }
+                ?.use { if (PrivateBook.ready(context)) it.moveToFirst() else null }
         } catch (_: Exception) {
             null
         }

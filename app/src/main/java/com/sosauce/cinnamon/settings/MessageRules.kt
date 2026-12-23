@@ -1,5 +1,7 @@
 package com.sosauce.cinnamon.settings
 
+import com.sosauce.nekobites.components.settings.SettingsClickable
+import com.sosauce.nekobites.components.settings.SettingsSwitch
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -24,11 +26,9 @@ fun MessageRules() {
     val contacts by rememberPreference(K.RULE_CONTACTS, false)
     var icons by rememberPreference(K.BRAND_ICONS, false)
     var editing by remember { mutableStateOf(false) }
-    TextButton(onClick = { editing = true }) { Text(stringResource(R.string.ci5_rules)) }
-    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-        Text(stringResource(R.string.ci5_icons), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-        Switch(checked = icons, onCheckedChange = { icons = it })
-    }
+    SettingsClickable(title = stringResource(R.string.ci5_rules), icon = R.drawable.security, onClick = { editing = true })
+    SettingsSwitch(title = stringResource(R.string.ci8_icons), description = stringResource(R.string.ci5_icons),
+        checked = icons, onCheckedChange = { icons = it })
     if (!editing) return
     var a by remember { mutableStateOf(silent) }
     var b by remember { mutableStateOf(hidden) }

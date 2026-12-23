@@ -11,7 +11,7 @@ import androidx.compose.ui.text.style.TextOverflow
 @Composable
 fun NumberHint(value: String) {
     val locale = LocalConfiguration.current.locales[0]
-    val label = remember(value, locale, HomeCountry.iso) { numberDisplay(value).label(locale, showFlag = false) } ?: return
+    val label = remember(value, locale, HomeCountry.iso) { numberDisplay(value).label(locale, showFlag = true) } ?: return
     Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         maxLines = 1, overflow = TextOverflow.Ellipsis)
 }

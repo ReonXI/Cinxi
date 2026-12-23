@@ -20,7 +20,7 @@ import com.sosauce.nekobites.components.settings.SettingsGroup
 import com.sosauce.nekobites.components.settings.SettingsSwitch
 
 @Composable
-fun ContactProtectionSettings() {
+fun ContactProtectionSettings(onReport: () -> Unit) {
     val context = LocalContext.current
     var calls by rememberPreference(PreferencesKeys.CONTACTS_ONLY_CALLS, false)
     var sms by rememberPreference(PreferencesKeys.ARCHIVE_UNKNOWN_MESSAGES, false)
@@ -49,8 +49,9 @@ fun ContactProtectionSettings() {
     }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { active = held(); contactAccess = PermissionUtils.hasContactsReadPermission(context); now = System.currentTimeMillis() }
 
-    Text(stringResource(R.string.ci7_preset), style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
     SettingsGroup(title = stringResource(R.string.privacy_contact_protection)) {
+        SettingsClickable(title = stringResource(R.string.ci10_history),icon = R.drawable.ic_screened,
+            description = stringResource(R.string.ci10_history_hint),onClick = onReport)
         SettingsSwitch(title = stringResource(R.string.privacy_master),
             description = stringResource(R.string.privacy_master_desc), checked = enabled,
             onCheckedChange = { enabled = it })
@@ -69,7 +70,7 @@ fun ContactProtectionSettings() {
             SettingsClickable(
                 title = stringResource(R.string.privacy_enable_screening),
                 description = stringResource(R.string.privacy_role),
-                onClick = { role?.let { launcher.launch(it.createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING)) } }
+                onClick = { launcher.launch(role.createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING)) }
             )
         }
         SettingsSwitch(

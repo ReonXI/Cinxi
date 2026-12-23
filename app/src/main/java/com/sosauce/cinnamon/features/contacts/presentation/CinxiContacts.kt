@@ -1,5 +1,10 @@
 package com.sosauce.cinnamon.features.contacts.presentation
 
+import kotlinx.coroutines.flow.first
+import com.sosauce.cinnamon.core.utils.observe
+import com.sosauce.cinnamon.core.book.PrivateBook
+import androidx.datastore.preferences.core.edit
+import com.sosauce.cinnamon.core.datastore.dataStore
 import com.sosauce.cinnamon.core.utils.displayPhone
 import kotlinx.coroutines.launch
 import androidx.compose.ui.draw.clip
@@ -65,128 +70,111 @@ fun ServiceLabel(name: String, id: Long?, address: String? = null, profile: Bool
     }
 }
 
+private data class Owner(val id: Long,val name: String,val photo: String)
+
 @Composable
 fun MyProfileCard(onNavigate: (Screen) -> Unit) {
-    var profile by rememberPreference(PreferencesKeys.MY_PROFILE, "")
-    var editing by remember { mutableStateOf(false) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val resolver = context.contentResolver
+    val scope = rememberCoroutineScope()
     var menu by remember { mutableStateOf(false) }
-    val photo by rememberPreference(PreferencesKeys.PROFILE_URI, "")
+    val owner by produceState<Owner?>(null,context) {
+        resolver.observe(PrivateBook.contacts).collect {
+            value = withContext(Dispatchers.IO) {
+                resolver.query(PrivateBook.me,null,null,null,null)?.use { c ->
+                    if (c.moveToFirst()) Owner(c.getLong(0),c.getString(1).orEmpty(),c.getString(2).orEmpty()) else null
+                }
+            }
+        }
+    }
+    val previous by rememberPreference(PreferencesKeys.PROFILE_URI,"")
+    val oldName by rememberPreference(PreferencesKeys.MY_PROFILE,"")
+    var busy by remember { mutableStateOf(false) }
+    fun openProfile() {
+        menu = false
+        if (busy) return
+        busy = true
+        scope.launch {
+            try {
+                val id = owner?.id ?: withContext(Dispatchers.IO) {
+                    val prefs = context.dataStore.data.first()
+                    val photo = prefs[PreferencesKeys.PROFILE_URI].orEmpty()
+                    val picture = if (photo.isEmpty()) null else runCatching {
+                        val uri = android.net.Uri.parse(photo)
+                        val opts = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        resolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it,null,opts) }
+                        while (maxOf(opts.outHeight,opts.outWidth) / opts.inSampleSize.coerceAtLeast(1) > 600) {
+                            opts.inSampleSize = opts.inSampleSize.coerceAtLeast(1) * 2
+                        }
+                        opts.inJustDecodeBounds = false
+                        val bitmap = requireNotNull(resolver.openInputStream(uri)?.use {
+                            android.graphics.BitmapFactory.decodeStream(it,null,opts)
+                        })
+                        java.io.ByteArrayOutputStream().use {
+                            bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG,89,it)
+                            it.toByteArray()
+                        }
+                    }.getOrNull()
+                    val row = android.content.ContentValues().apply {
+                        put("identity",prefs[PreferencesKeys.MY_PROFILE].orEmpty())
+                        if (picture != null) put("picture",picture)
+                    }
+                    val created = android.content.ContentUris.parseId(requireNotNull(resolver.insert(PrivateBook.me,row)))
+                    context.dataStore.edit {
+                        it.remove(PreferencesKeys.MY_PROFILE)
+                        if (picture != null) it.remove(PreferencesKeys.PROFILE_URI)
+                    }
+                    created
+                }
+                onNavigate(Screen.ContactDetails(id))
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (_: Exception) {
+                android.widget.Toast.makeText(context,R.string.ci10_guard_error,android.widget.Toast.LENGTH_LONG).show()
+            } finally { busy = false }
+        }
+    }
     Box {
-        Surface(
-            modifier = Modifier.size(48.dp).clip(androidx.compose.foundation.shape.CircleShape)
-                .combinedClickable(onLongClick = { editing = true }, onClick = { menu = true }),
-            shape = androidx.compose.foundation.shape.CircleShape,
-            color = MaterialTheme.colorScheme.secondaryContainer
-        ) { ProfilePhoto(photo) }
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            DropdownMenuItem(text = { Text(profile.lineSequence().first().ifBlank { stringResource(R.string.my_profile) }, maxLines = 1) },
-                onClick = { menu = false; editing = true })
+        Surface(modifier = Modifier.size(48.dp).clip(androidx.compose.foundation.shape.CircleShape)
+            .combinedClickable(onLongClick = { openProfile() },onClick = { menu = true }),
+            shape = androidx.compose.foundation.shape.CircleShape,color = MaterialTheme.colorScheme.secondaryContainer
+        ) { ProfilePhoto(owner?.photo ?: previous) }
+        DropdownMenu(expanded = menu,onDismissRequest = { menu = false }) {
+            DropdownMenuItem(text = { Text((owner?.name ?: oldName.substringBefore('\n')).ifBlank {
+                stringResource(R.string.my_profile)
+            },maxLines = 1) },onClick = { openProfile() })
             DropdownMenuItem(text = { Text(stringResource(R.string.settings)) },
                 onClick = { menu = false; onNavigate(Screen.Settings) })
         }
     }
-    if (editing) ProfileEditor(null, onNavigate, profile, { profile = it }) { editing = false }
 }
 
 @Composable
-private fun ProfileEditor(contact: CuteContact?, onNavigate: (Screen) -> Unit, saved: String, save: (String) -> Unit, close: () -> Unit) {
-    var name by remember(saved) { mutableStateOf(saved.lines().first().ifBlank { contact?.displayName.orEmpty() }) }
-    val numbers = remember(saved, contact?.id) {
-        (saved.lines().drop(1) + contact?.phoneNumbers.orEmpty().map { it.number })
-            .distinctBy { dialKey(it) }.ifEmpty { listOf("") }.toMutableStateList()
-    }
-    val entries = numbers.map { it.trim() }.filter { it.isNotBlank() }.distinctBy { dialKey(it) }
-    var stored by rememberPreference(PreferencesKeys.PROFILE_URI, "")
-    var pending by remember { mutableStateOf<String?>(null) }
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val scope = rememberCoroutineScope()
-    var failed by remember { mutableStateOf(false) }
-    val picker = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) {
-            pending = uri.toString()
-            failed = false
+internal fun ContactOption(icon: Int,title: Int,detail: String? = null,click: () -> Unit) {
+    com.sosauce.cinnamon.core.ui.components.items.CuteListItem(
+        modifier = Modifier.padding(bottom = 3.dp),
+        backgroundColor = MaterialTheme.colorScheme.surfaceContainer,
+        onClick = click,leadingContent = {
+            Icon(painterResource(icon),null,Modifier.padding(start = 10.dp))
         }
+    ) {
+        Text(stringResource(title))
+        if (!detail.isNullOrBlank()) Text(detail,style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-    val valid = entries.all { dialKey(it).matches(Regex("[+]?[0-9]{3,15}")) }
-    AlertDialog(
-        onDismissRequest = close,
-        title = { Text(stringResource(R.string.my_profile)) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Surface(onClick = { picker.launch(arrayOf("image/*")) },
-                    modifier = Modifier.size(88.dp).align(Alignment.CenterHorizontally),
-                    shape = androidx.compose.foundation.shape.CircleShape, color = MaterialTheme.colorScheme.secondaryContainer
-                ) { ProfilePhoto(pending ?: stored) }
-                Row {
-                    TextButton(onClick = { picker.launch(arrayOf("image/*")) }) { Text(stringResource(R.string.ci_photo)) }
-                    if ((pending ?: stored).isNotBlank()) TextButton(onClick = { pending = ""; failed = false }) {
-                        Text(stringResource(R.string.ci_remove))
-                    }
-                }
-                if (failed) Text(stringResource(R.string.ci_photo_error), color = MaterialTheme.colorScheme.error)
-                OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true,
-                    label = { Text(stringResource(R.string.my_name)) })
-                numbers.forEachIndexed { i, number ->
-                    OutlinedTextField(value = number, onValueChange = { numbers[i] = it }, singleLine = true,
-                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Phone),
-                        textStyle = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Ltr),
-                        label = { Text(stringResource(R.string.phone)) },
-                        trailingIcon = {
-                            IconButton(onClick = { if (numbers.size == 1) numbers[0] = "" else numbers.removeAt(i) }) {
-                                Icon(painterResource(R.drawable.cancel_filled), stringResource(R.string.ci_remove))
-                            }
-                        })
-                }
-                TextButton(onClick = { numbers.add("") }) { Text(stringResource(R.string.add_phone)) }
-                if (!valid) Text(stringResource(R.string.profile_invalid), color = MaterialTheme.colorScheme.error)
-                if (contact == null && pending == null && name == saved.substringBefore('\n') &&
-                    entries == saved.lines().drop(1)) {
-                    MergeContacts(null, saved, onOpen = { close(); onNavigate(Screen.ContactDetails(it)) }, finished = close)
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(enabled = valid, onClick = {
-                scope.launch {
-                    val photo = pending
-                    if (photo != null && photo.isNotEmpty()) {
-                        try {
-                            withContext(Dispatchers.IO) {
-                                context.contentResolver.takePersistableUriPermission(android.net.Uri.parse(photo),
-                                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                            }
-                        } catch (_: SecurityException) {
-                            failed = true
-                            return@launch
-                        }
-                    }
-                    if (photo != null) stored = photo
-                    save((listOf(name.replace('\n', ' ').replace('\r', ' ').trim()) + entries).joinToString("\n"))
-                    close()
-                }
-            }) { Text(stringResource(R.string.save)) }
-        },
-        dismissButton = { TextButton(onClick = close) { Text(stringResource(R.string.cancel)) } }
-    )
 }
 
 @Composable
 fun ContactExtras(contact: CuteContact) {
     if (contact.id <= 0) return
     var menuOpen by remember(contact.id) { mutableStateOf(false) }
-    var profile by remember(contact.id) { mutableStateOf(false) }
     var saved by rememberPreference(PreferencesKeys.SERVICE_TAGS, emptySet<String>())
     val prefix = "${contact.id}:"
     val current = saved.firstOrNull { it.startsWith(prefix) }?.removePrefix(prefix) ?: "auto"
     Box {
-        TextButton(onClick = { menuOpen = true }) {
-            Text(stringResource(R.string.service_label) + " · " + stringResource(tags[current] ?: R.string.category_auto))
-        }
+        ContactOption(R.drawable.label,R.string.service_label) { menuOpen = true }
         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
             tags.forEach { (tag, label) ->
-                DropdownMenuItem(text = { Text(stringResource(label)) }, onClick = {
+                DropdownMenuItem(text = { Text((if (tag == current) "✓ " else "") + stringResource(label)) }, onClick = {
                     val rest = saved.filterNot { it.startsWith(prefix) }.toSet()
                     saved = if (tag == "auto") rest else rest + (prefix + tag)
                     menuOpen = false
@@ -194,12 +182,6 @@ fun ContactExtras(contact: CuteContact) {
             }
         }
     }
-    contact.phoneNumbers.forEach { NumberSim(it.number) }
-    if (contact.phoneNumbers.isNotEmpty()) {
-        TextButton(onClick = { profile = true }) { Text(stringResource(R.string.profile_link)) }
-    }
-    var identity by rememberPreference(PreferencesKeys.MY_PROFILE, "")
-    if (profile) ProfileEditor(contact, {}, identity, { identity = it }) { profile = false }
 }
 
 @Composable
@@ -226,9 +208,8 @@ fun NumberSim(number: String, compact: Boolean = false) {
             IconButton(onClick = { menuOpen = true }) {
                 Icon(painterResource(if (selected == null) R.drawable.sim_card else R.drawable.sim_card_filled), "$title · $label")
             }
-        } else TextButton(onClick = { menuOpen = true }) {
-            Text("$title · ${displayPhone(number)} · $label")
-        }
+        } else ContactOption(R.drawable.sim_card,R.string.cinxi_sim,
+            displayPhone(number) + if (selected == null) "" else " · $label") { menuOpen = true }
         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
             val rest = saved.filterNot { it.startsWith(prefix) }.toSet()
             DropdownMenuItem(text = { Text(stringResource(R.string.cinxi_global)) },
@@ -246,7 +227,7 @@ fun NumberSim(number: String, compact: Boolean = false) {
 @Composable
 fun AddContactNote(save: (String) -> Unit) {
     var editing by remember { mutableStateOf(false) }
-    TextButton(onClick = { editing = true }) { Text(stringResource(R.string.add_note)) }
+    ContactOption(R.drawable.note,R.string.add_note) { editing = true }
     if (editing) {
         var draft by remember { mutableStateOf("") }
         AlertDialog(

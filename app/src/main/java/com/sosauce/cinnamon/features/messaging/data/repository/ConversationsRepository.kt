@@ -2,6 +2,8 @@
 
 package com.sosauce.cinnamon.features.messaging.data.repository
 
+import kotlinx.coroutines.flow.drop
+import com.sosauce.cinnamon.core.book.PrivateBook
 import android.content.ContentUris
 import android.content.Context
 import android.database.Cursor
@@ -14,7 +16,7 @@ import android.provider.ContactsContract.PhoneLookup
 import android.provider.Telephony
 import android.provider.Telephony.Mms
 import android.provider.Telephony.MmsSms
-import android.telephony.PhoneNumberUtils
+import com.sosauce.cinnamon.core.utils.sameAddress
 import androidx.compose.ui.util.fastMap
 import androidx.core.content.contentValuesOf
 import androidx.core.net.toUri
@@ -35,6 +37,56 @@ import kotlinx.coroutines.withContext
 
 class ConversationsRepository(private val context: Context) {
 
+
+    // Build a compact index rather than resolving all attachments and snippets. A shared
+    // number, group thread, blocked address or hidden thread never bridges two histories.
+    suspend fun linkedRows(hidden: Set<String>): Map<Long,List<Long>> = withContext(Dispatchers.IO) {
+        if (!PermissionUtils.isDefaultSmsApp(context)) return@withContext emptyMap()
+        val owners = hashMapOf<String,Long>()
+        context.contentResolver.query(PrivateBook.phones,arrayOf("match_key","contact_id"),null,null,null)?.use { c ->
+            while (c.moveToNext()) {
+                val k = c.getString(0) ?: continue
+                val id = c.getLong(1)
+                if (k.isNotBlank()) owners[k] = if ((owners[k] ?: id) == id) id else -1L
+            }
+        }
+        val byRecipient = hashMapOf<String,Pair<Long,String>>()
+        context.contentResolver.query(Uri.withAppendedPath(MmsSms.CONTENT_URI,"canonical-addresses"),
+            arrayOf("_id","address"),null,null,null)?.use { c ->
+            while (c.moveToNext()) {
+                val address = c.getString(1) ?: continue
+                val owner = owners[PrivateBook.numberKey(address)] ?: continue
+                if (owner > 0) byRecipient[c.getString(0)] = owner to address
+            }
+        }
+        val groups = linkedMapOf<Long,MutableList<Pair<Long,String>>>()
+        queryThreads(null,emptyArray())?.use { c ->
+            val recipients = c.getColumnIndexOrThrow(Telephony.Threads.RECIPIENT_IDS)
+            val id = c.getColumnIndexOrThrow(Telephony.Threads._ID)
+            while (c.moveToNext()) {
+                val thread = c.getLong(id)
+                if (thread.toString() in hidden) continue
+                val (owner,address) = byRecipient[c.getString(recipients)] ?: continue
+                groups.getOrPut(owner) { mutableListOf() }.add(thread to address)
+            }
+        }
+        val links = hashMapOf<Long,List<Long>>()
+        groups.values.filter { it.size > 1 }.forEach { rows ->
+            val active = rows.filterNot {
+                com.sosauce.cinnamon.core.utils.ContactPrivacyLookup.blocked(context,it.second)
+            }.map { it.first }
+            if (active.size > 1) active.forEach { links[it] = active }
+        }
+        links
+    }
+
+    suspend fun withUnread(row: CuteConversationEntity, links: Map<Long,List<Long>>): CuteConversationEntity {
+        val ids = links[row.threadId] ?: return row
+        return withContext(Dispatchers.IO) {
+            val count = ids.sumOf { getUnreadCount(it) }
+            row.copy(read = count == 0,unreadCount = count)
+        }
+    }
 
     fun fetchLatestParticipantsForThreadId(threadId: Long) =
         context.contentResolver.observe(Telephony.Threads.CONTENT_URI)
@@ -105,6 +157,7 @@ class ConversationsRepository(private val context: Context) {
     fun observeConversationChanges(): Flow<Boolean> =
         kotlinx.coroutines.flow.merge(
             context.contentResolver.observe(Telephony.Threads.CONTENT_URI),
+            context.contentResolver.observe(PrivateBook.contacts).drop(1),
             context.contentResolver.observe(BlockedNumberContract.BlockedNumbers.CONTENT_URI)
         )
 
@@ -143,8 +196,14 @@ class ConversationsRepository(private val context: Context) {
         query: String,
         searchMessages: Boolean
     ): Map<Long, Int> = withContext(Dispatchers.IO) {
+        val filter = MessageFilter.parse(query)
+        if (filter != null && filter.start >= filter.end) return@withContext emptyMap()
+        if (filter != null && filter.sender.isBlank()) {
+            return@withContext countMessageMatches("%${filter.words.escapeLike()}%",filter)
+        }
+        val lookup = filter?.sender ?: query
         val results = mutableMapOf<Long, Int>()
-        val like = "%${query.escapeLike()}%"
+        val like = "%${lookup.escapeLike()}%"
 
         // participants
         val threadRecipients = mutableMapOf<Long, List<String>>()
@@ -178,7 +237,7 @@ class ConversationsRepository(private val context: Context) {
 
         val contactNumbers = runCatching {
             context.contentResolver.query(
-                Phone.CONTENT_URI,
+                PrivateBook.phones,
                 arrayOf(Phone.NUMBER),
                 "${Phone.DISPLAY_NAME} LIKE ? ESCAPE '\\'",
                 arrayOf(like),
@@ -189,19 +248,24 @@ class ConversationsRepository(private val context: Context) {
         }.getOrNull().orEmpty()
 
         // "06 12 34" should match "+33612345678"-like addresses, so compare digits only for number-like queries
-        val queryDigits = query.filter(Char::isDigit)
-        val isNumberQuery = queryDigits.length >= 3 && query.all { it.isDigit() || it in " +-()." }
+        val queryDigits = lookup.filter(Char::isDigit)
+        val isNumberQuery = queryDigits.length >= 3 && lookup.all { it.isDigit() || it in " +-()." }
 
+        val matchedAddresses = mutableMapOf<String, Boolean>()
         threadRecipients.forEach { (threadId, recipientIds) ->
             val matches = recipientIds.any { recipientId ->
                 val address = addresses[recipientId] ?: return@any false
-                address.contains(query, ignoreCase = true) ||
+                address.contains(lookup, ignoreCase = true) ||
                         (isNumberQuery && address.filter(Char::isDigit).contains(queryDigits)) ||
-                        contactNumbers.any { PhoneNumberUtils.compare(it, address) }
+                        matchedAddresses.getOrPut(address) { contactNumbers.any { sameAddress(it, address) } }
             }
             if (matches) results[threadId] = 0
         }
 
+        if (filter != null) {
+            val text = "%${filter.words.escapeLike()}%"
+            return@withContext countMessageMatches(text,filter).filterKeys { filter.sender.isBlank() || it in results }
+        }
         // content
         if (searchMessages) {
             countMessageMatches(like).forEach { (threadId, count) ->
@@ -225,13 +289,19 @@ class ConversationsRepository(private val context: Context) {
     /**
      * threadId -> amount of SMS/MMS whose text matches the LIKE pattern
      */
-    private fun countMessageMatches(like: String): Map<Long, Int> {
+    private fun countMessageMatches(like: String, filter: MessageFilter? = null): Map<Long, Int> {
         val counts = mutableMapOf<Long, Int>()
+        fun bounds(unit: Long, inbox: Int): String {
+            if (filter == null) return ""
+            val kind = if (unit == 1L) "type" else "msg_box"
+            val received = if (filter.sender.isBlank()) "" else " AND $kind=$inbox"
+            return " AND date >= ${filter.start / unit} AND date < ${filter.end / unit}$received"
+        }
 
         context.contentResolver.query(
             Telephony.Sms.CONTENT_URI,
             arrayOf(Telephony.Sms.THREAD_ID),
-            "${Telephony.Sms.BODY} LIKE ? ESCAPE '\\'",
+            "${Telephony.Sms.BODY} LIKE ? ESCAPE '\\'" + bounds(1L,Telephony.Sms.MESSAGE_TYPE_INBOX),
             arrayOf(like),
             null
         )?.use { cursor ->
@@ -248,7 +318,7 @@ class ConversationsRepository(private val context: Context) {
         }
 
         val matchingMmsIds = mutableSetOf<Long>()
-        context.contentResolver.query(
+        if (filter?.words?.isBlank() != true) context.contentResolver.query(
             partsUri,
             arrayOf(Mms.Part.MSG_ID),
             "${Mms.Part.CONTENT_TYPE} = 'text/plain' AND ${Mms.Part.TEXT} LIKE ? ESCAPE '\\'",
@@ -258,16 +328,16 @@ class ConversationsRepository(private val context: Context) {
             while (cursor.moveToNext()) matchingMmsIds.add(cursor.getLong(0))
         }
 
-        if (matchingMmsIds.isNotEmpty()) {
+        if (matchingMmsIds.isNotEmpty() || filter?.words?.isBlank() == true) {
             context.contentResolver.query(
                 Mms.CONTENT_URI,
                 arrayOf(Mms._ID, Mms.THREAD_ID),
-                null,
+                "1=1" + bounds(1000L,Mms.MESSAGE_BOX_INBOX),
                 null,
                 null
             )?.use { cursor ->
                 while (cursor.moveToNext()) {
-                    if (cursor.getLong(0) in matchingMmsIds) {
+                    if (filter?.words?.isBlank() == true || cursor.getLong(0) in matchingMmsIds) {
                         val threadId = cursor.getLong(1)
                         counts[threadId] = (counts[threadId] ?: 0) + 1
                     }
@@ -347,6 +417,7 @@ class ConversationsRepository(private val context: Context) {
     }
 
 
+    private val participantCache = android.util.LruCache<String, Participant>(256)
     private fun getParticipantDetails(number: String): Participant {
         if (number.isEmpty()) return Participant(
             rawNumber = number,
@@ -356,7 +427,7 @@ class ConversationsRepository(private val context: Context) {
         )
 
         val uri = Uri.withAppendedPath(
-            PhoneLookup.CONTENT_FILTER_URI,
+            PrivateBook.lookup,
             Uri.encode(number)
         )
 
@@ -368,6 +439,8 @@ class ConversationsRepository(private val context: Context) {
         )
 
         val isBlocked = com.sosauce.cinnamon.core.utils.ContactPrivacyLookup.blocked(context, number)
+        val key = "${PrivateBook.revision.get()}:${com.sosauce.cinnamon.core.utils.HomeCountry.iso}:$number"
+        participantCache.get(key)?.let { return it.copy(isBlocked = isBlocked) }
 
         context.contentResolver.query(
             uri,
@@ -394,6 +467,7 @@ class ConversationsRepository(private val context: Context) {
                     isBlocked = isBlocked,
                     contactId = cursor.getLong(contactIdColumn)
                 )
+                participantCache.put(key, participant)
                 return participant
             }
         }

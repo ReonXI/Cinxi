@@ -1,5 +1,6 @@
 package com.sosauce.cinnamon.settings
 
+import com.sosauce.cinnamon.core.book.PrivateBook
 import android.provider.BlockedNumberContract
 import android.provider.CallLog
 import android.provider.ContactsContract
@@ -26,6 +27,7 @@ fun DeviceInventory() {
     val summary = counts?.mapIndexed { i, value -> labels[i] + " · " + (value?.toString() ?: unknown) }
         ?.joinToString("\n")
     SettingsGroup(title = stringResource(R.string.inventory_title)) {
+        InstallSize()
         SettingsClickable(
             title = stringResource(if (checking) R.string.inventory_wait else R.string.inventory_check),
             description = if (summary == null) stringResource(R.string.inventory_desc)
@@ -35,7 +37,7 @@ fun DeviceInventory() {
                     checking = true
                     try {
                         counts = withContext(Dispatchers.IO) {
-                            listOf(ContactsContract.Contacts.CONTENT_URI, Telephony.Sms.CONTENT_URI,
+                            listOf(PrivateBook.contacts, Telephony.Sms.CONTENT_URI,
                                 Telephony.Mms.CONTENT_URI, CallLog.Calls.CONTENT_URI,
                                 BlockedNumberContract.BlockedNumbers.CONTENT_URI).map { uri ->
                                 try {

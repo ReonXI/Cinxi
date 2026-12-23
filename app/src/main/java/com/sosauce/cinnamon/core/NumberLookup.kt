@@ -1,5 +1,6 @@
 package com.sosauce.cinnamon.core
 
+import com.sosauce.cinnamon.core.book.PrivateBook
 import android.content.Context
 import android.net.Uri
 import android.os.Build
@@ -34,7 +35,7 @@ class NumberLookup(
         if (number.isEmpty()) return@withContext null
 
         val uri = Uri.withAppendedPath(
-            ContactsContract.PhoneLookup.CONTENT_FILTER_URI,
+            PrivateBook.lookup,
             Uri.encode(number)
         )
 
@@ -91,7 +92,7 @@ class NumberLookup(
         details: Call.Details?,
         number: String,
         fullQuality: Boolean
-    ): Uri? = details?.telecomContactPhotoUri ?: fetchPhoto(number, fullQuality)?.toUri()
+    ): Uri? = fetchPhoto(number, fullQuality)?.toUri()
 
     /**
      * Combined lookup for [fetchContactDisplayName] + [fetchPhoto] in a single
@@ -103,14 +104,18 @@ class NumberLookup(
     suspend fun fetchContactInfo(number: String, fullQuality: Boolean): Pair<String?, String?> =
         fetchContactWithId(number, fullQuality).let { it.first to it.second }
 
+    private val contacts = android.util.LruCache<String, Triple<String?, String?, Long?>>(384)
+
     suspend fun fetchContactWithId(
         number: String,
         fullQuality: Boolean
     ): Triple<String?, String?, Long?> = withContext(Dispatchers.IO) {
         if (number.isEmpty()) return@withContext Triple(null, null, null)
+        val key = "${PrivateBook.revision.get()}:${com.sosauce.cinnamon.core.utils.HomeCountry.iso}:$fullQuality:$number"
+        contacts.get(key)?.let { return@withContext it }
 
         val uri = Uri.withAppendedPath(
-            ContactsContract.PhoneLookup.CONTENT_FILTER_URI,
+            PrivateBook.lookup,
             Uri.encode(number)
         )
 
@@ -131,20 +136,22 @@ class NumberLookup(
             val photoColumn = cursor.getColumnIndexOrThrow(photoQuality)
 
             if (cursor.moveToFirst()) {
-                return@withContext Triple(cursor.getString(nameColumn), cursor.getString(photoColumn), cursor.getLong(2))
+                val result = Triple(cursor.getString(nameColumn), cursor.getString(photoColumn), cursor.getLong(2))
+                contacts.put(key,result)
+                return@withContext result
             }
         }
         return@withContext Triple(null, null, null)
     }
 
     /**
-     * Name of the contact on a call: the one Telecom resolved (API 30+), else our own lookup for [number].
+     * Resolve [number] against the private book, ignoring stale Telecom contact names.
      * @return null when the caller isn't a contact
      */
     fun fetchCallerName(
         details: Call.Details?,
         number: String
-    ): String? = details?.telecomContactName ?: fetchContactDisplayName(number)
+    ): String? = fetchContactDisplayName(number)
 
 
     /**
@@ -154,7 +161,7 @@ class NumberLookup(
         number: String
     ): String? {
         val uri = Uri.withAppendedPath(
-            ContactsContract.PhoneLookup.CONTENT_FILTER_URI,
+            PrivateBook.lookup,
             Uri.encode(number)
         )
 

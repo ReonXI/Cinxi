@@ -1,4 +1,4 @@
-# Cinxi Alpha 7
+# Cinxi Alpha 10
 
 This personal fork continues Cinnamon Privacy Alpha 2. The original GPL license and upstream credits are included. Changes were made with AI assistance.
 
@@ -9,7 +9,56 @@ This personal fork continues Cinnamon Privacy Alpha 2. The original GPL license 
 3. Sync using compile SDK 37.2. This release selects Android Gradle plugin 9.4.0 for the Studio version that reported that limit. The Gradle wrapper is unchanged.
 4. Use the same build variant and signing key as your working build. For a normal Android Studio debug build, use the same Windows user and PC, select your phone and press Shift + F10. The application ID remains com.sosauce.cinnamon.privacy with the usual .debug suffix for debug builds. If Android reports a signature mismatch, stop and locate the old signing key. Uninstalling can erase local data.
 
-## Alpha 7
+## Alpha 10
+
+The cumulative changes ZIP works over Alpha 8 or 9. Extract its contents beside settings.gradle.kts, keeping your local files, then sync and run with the same variant and key. For the full source ZIP, follow the instructions above.
+
+- Open a contact and choose Number privacy → Keep in memory. This keeps the card while preventing calls and texts through Cinxi to its numbers. Restore active contact reverses the contact setting. A phone labeled Former number stays protected until you change its type.
+- In the editor, use Former number for a single retired line or Cinxi only for an active private line. Both are excluded from WhatsApp shortcuts and vCard phone fields. Memorial cards are omitted from vCards. Keep separate copies of irreplaceable information. Free text such as notes may still contain numbers.
+- Check any numbers saved separately in Android, Google or WhatsApp. Cinxi leaves those copies alone and cannot control WhatsApp profile visibility. Review your WhatsApp privacy settings separately.
+- Use Organize contact for labels and placement. Search with a tag such as #family. Open your own card from the profile menu.
+- Settings → Privacy & security → Blocked calls shows recent rejections by Cinxi with call screening active. The report keeps up to 200 entries for 30 days, pruning on access. Clearing the report leaves the system call log intact. Optional quiet alerts can be limited to three or more distinct callers in ten minutes.
+- Before relying on protection, try a spare test contact, check the vCard and verify call screening on the device. Avoid testing with a reassigned number.
+
+## Alpha 9
+
+If upgrading from Alpha 8, back up contacts and messages first. Copy the contents of the changes ZIP over the existing project beside settings.gradle.kts. Keep .git, local.properties and the signing key. Open the project in Android Studio, sync, select the same variant and run on the phone. Do not uninstall or clear app data. No Google reimport is needed. A fresh checkout can use the full source ZIP.
+
+### What to check on the phone
+
+- Check a contact saved only under a phonetic name. The local index refreshes once. For Arabic-region SIMs or contact numbers, names starting with a digit immediately followed by a letter, such as 3m, sort after S in ascending order. Pure numbers and service codes retain separate handling.
+- Verify a contact with two active mobile numbers and a fixed line. Eligible one-to-one threads share the inbox and timeline without modifying Android thread IDs. Shared numbers, group chats and hidden folders stay separate. Tap a message for extra information. Media and conversation-specific settings still belong to the underlying thread. Archive and bin operations on an inbox group affect the linked threads.
+- Tap Send for the destination and SIM prompt. Check the preselected number and SIM. The first eligible number prefers the primary contact number. A saved calling SIM, phone default and SMS default are tried in order. If Android does not expose SIM information, system defaults apply. Fixed-only numbering patterns and office, fax and former labels are excluded from this picker. Numbering data cannot guarantee SMS support. The picker covers one-to-one conversations, including retries. Existing group sending is separate. Notification Reply opens the chat.
+- Hold Send on a text message to choose a time. Confirm the number and SIM when scheduling. Android background work can run late. Confirm the SIM remains available. A carrier failure is different from a missing delivery report. Failed SMS text appears under Restore draft. Recovery never automatically resends or replaces newer text. Discard or restore saved copies as needed. A multipart SMS may have delivered some parts. Check before resending. Attachments are not included in text recovery.
+- In Messages, the folder icon opens Archived, Spam and Bin. Spam contains Blocked and Quarantine. Tap the magnifier for inline search. Hold it for global search. Try from:"My Bank" contains:"your balance" after:2026-12-01 before:2027-01-01 or date:2026-12-23. Use ISO dates. Before and after exclude the named day. The filters narrow matching conversations. Opening one shows its full timeline.
+- Open Settings → Messages → Priority alerts. Match an exact name, sender ID or number, a text fragment or both. Vibration wins a tie. Use Customize selected alert to choose the sound or vibration in Android. Rules share one channel per mode. Android notification controls and Do Not Disturb still apply. Spam, silence and hidden-thread rules run first. A sender match does not authenticate a bank.
+- In Phone → Ringtone editor, select up to 30 seconds. Release the fade slider to hear the join, tap Check loop to repeat it, or play the whole clip once. Preview uses media volume.
+
+This source update has standalone Kotlin checks and simulated database checks. It needs Android Studio compilation and testing on your own device before daily use.
+
+## Alpha 8
+
+For an existing Alpha 7 project, back up your contacts as VCF first. Extract the changes ZIP directly beside settings.gradle.kts and allow replacement. Keep .git, local.properties, your key and the existing app installation. For a fresh project use the source ZIP instead. This is a source release. Verify on your phone before relying on the new call or privacy behavior.
+
+### Check the first copy
+
+1. Grant contact access and open Settings → Contacts → Private address book. Check the local count. If the copy failed, tap to retry. Wait for success before editing or enabling contacts-only filtering.
+2. Cinxi takes a one-time copy of supported Android contact fields. Multiple accounts linked in Android become one editable card. WhatsApp-only records are skipped. Imported pictures use available contact thumbnails. Later Android or Google changes do not sync. Earlier changes already made to Google are not reversed.
+3. Try merging two test cards from the contact menu. The destination keeps its name and defaults. The source disappears from the private list. Merging into Me transfers numbers and retires the private card. Me is a separate profile and does not display every source field.
+4. To move active contacts back to Google, export contacts in Backup and import the VCF in Google Contacts. Review duplicates. VCF excludes Me and former numbers and is not a full copy of Cinxi data. Clearing storage or uninstalling deletes private data.
+5. Use the Former number label to keep a reference without ordinary caller matching or VCF sharing. This does not remove numbers from Google, Android or WhatsApp or change WhatsApp privacy settings. Opening a WhatsApp chat passes that number to WhatsApp.
+
+### Verify on ColorOS
+
+- In Settings, search for a setting and open the matching section. Enable Birthday reminders under Contacts if wanted. Background checks run roughly every six hours during the day for today and tomorrow, with at most one notification per day.
+- In Phone, review the default sound, ringer mode and volume. On Android 10+ choose an audio file, trim 1–45 seconds, set the crossfade to zero or up to three seconds, preview the loop, then save it. The rendered WAV is in Ringtones/Cinxi. Grant Modify system settings only to apply it directly. Otherwise pick it in phone settings.
+- Preview uses media volume even in silent mode. Android controls ringing. SIM choices, contact overrides and Do Not Disturb may change the result. A ringtone preference stored solely on a Cinxi card cannot force Android to use it.
+- Test incoming calls while unlocked and locked. Android chooses the banner or full-screen notification. Check notification and full-screen permissions, default phone and SMS roles, and caller ID and spam screening. Test a known and unknown caller separately.
+- In Calls, open a saved contact and edit it. Recheck the entry after saving. The app caches contact lookups and invalidates them on edits. Backup shows app, data and cache sizes. Recheck frame times in Diagnostics on your own phone.
+
+## Earlier release notes
+
+### Alpha 7
 
 For an existing Alpha 5, 6 or 7 checkout with the cumulative repair archive, extract the changes archive at the root next to settings.gradle.kts. Keep .git, local.properties and your existing signing configuration. Use the full archive for a fresh checkout.
 

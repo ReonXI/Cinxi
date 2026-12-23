@@ -34,14 +34,17 @@ import com.sosauce.nekobites.components.settings.SettingsSwitch
 import org.koin.androidx.compose.koinViewModel
 
 @Composable
-fun SettingsPrivacy() {
+fun SettingsPrivacy(onReport: () -> Unit) {
     val viewModel = koinViewModel<AppLockSettingsViewModel>()
     val state by viewModel.state.collectAsStateWithLifecycle()
 
-    MessageRules()
-    ConversationBin()
-    DeviceChecks()
-    ContactProtectionSettings()
+    ContactProtectionSettings(onReport)
+    SettingsGroup(title = stringResource(R.string.messages)) {
+        MessageRules()
+    }
+    SettingsGroup(title = stringResource(R.string.ci8_diagnostics)) {
+        DeviceChecks()
+    }
     SettingsPrivacyContent(
         state = state,
         onAction = viewModel::onAction

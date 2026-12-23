@@ -91,8 +91,8 @@ class CallService : InCallService(), KoinComponent, CallAudioController {
         if (state == Call.STATE_SELECT_PHONE_ACCOUNT) selectFallbackPhoneAccount(call)
 
         val launchUi = when (state) {
-            Call.STATE_ACTIVE, Call.STATE_HOLDING, Call.STATE_DISCONNECTING, Call.STATE_DISCONNECTED -> false
-            else -> true // ringing, or an outgoing call that's still being set up
+            Call.STATE_RINGING, Call.STATE_SIMULATED_RINGING, Call.STATE_ACTIVE, Call.STATE_HOLDING, Call.STATE_DISCONNECTING, Call.STATE_DISCONNECTED -> false
+            else -> true // Only outgoing setup needs an explicit launch.
         }
         // Read by the notification job after its first suspension, so it's set in time
         val id = inCallRepository.onCallAdded(call)
@@ -169,7 +169,7 @@ class CallService : InCallService(), KoinComponent, CallAudioController {
 
             if (launchUiFor == primary.id) {
                 launchUiFor = null
-                if (useFullScreen) launchCallActivity()
+                if (type != NotificationType.INCOMING) launchCallActivity()
             }
         }
     }

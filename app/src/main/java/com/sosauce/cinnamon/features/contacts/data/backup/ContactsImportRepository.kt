@@ -1,5 +1,6 @@
 package com.sosauce.cinnamon.features.contacts.data.backup
 
+import com.sosauce.cinnamon.core.book.PrivateBook
 import android.content.Context
 import android.net.Uri
 import android.provider.ContactsContract.CommonDataKinds.Email
@@ -49,7 +50,7 @@ class ContactsImportRepository(
 ) {
 
     suspend fun parseVcf(uri: Uri): List<ImportableContact> = withContext(Dispatchers.IO) {
-        if (!PermissionUtils.hasContactsReadPermission(context)) {
+        if (!PermissionUtils.hasContactsPermission(context)) {
             throw SecurityException(context.getString(R.string.backup_needs_contacts_permission))
         }
         val vcards = context.contentResolver.openInputStream(uri)?.use { stream ->
@@ -126,7 +127,7 @@ class ContactsImportRepository(
     private fun existingNormalizedPhones(): Set<String> {
         val out = mutableSetOf<String>()
         context.contentResolver.query(
-            Phone.CONTENT_URI,
+            PrivateBook.phones,
             arrayOf(Phone.NUMBER),
             null, null, null
         )?.use { cursor ->
@@ -141,7 +142,7 @@ class ContactsImportRepository(
     private fun existingEmails(): Set<String> {
         val out = mutableSetOf<String>()
         context.contentResolver.query(
-            Email.CONTENT_URI,
+            PrivateBook.emails,
             arrayOf(Email.ADDRESS),
             null, null, null
         )?.use { cursor ->

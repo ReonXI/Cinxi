@@ -52,6 +52,12 @@ class MainActivity : ComponentActivity() {
                     var showSetup by remember { mutableStateOf<Boolean?>(null) }
                     androidx.compose.runtime.LaunchedEffect(Unit) {
                         com.sosauce.cinnamon.core.repository.SimCountry.awaitReady()
+                        lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                            if (PermissionUtils.hasContactsReadPermission(this@MainActivity)) {
+                                contentResolver.query(com.sosauce.cinnamon.core.book.PrivateBook.status,
+                                    null,null,null,null)?.close()
+                            }
+                        }
                         showSetup = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                             !PermissionUtils.isDefaultSmsApp(this@MainActivity) && !userPreferences.setupCompleted.first()
                         }
