@@ -34,7 +34,7 @@ import com.sosauce.cinnamon.R
 fun DefaultContactIcon(
     modifier: Modifier = Modifier,
     firstLetter: Char?,
-    size: Dp = 50.dp,
+    size: Dp = 40.dp,
     color: Color = MaterialTheme.colorScheme.primary,
     contactPfp: Uri? = null,
     shape: Shape = MaterialShapes.Circle.toShape(),

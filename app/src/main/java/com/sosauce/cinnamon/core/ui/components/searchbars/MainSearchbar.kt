@@ -1,51 +1,29 @@
 package com.sosauce.cinnamon.core.ui.components.searchbars
 
-import androidx.compose.animation.AnimatedContent
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.*
 import androidx.compose.animation.SharedTransitionScope
-import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import com.sosauce.cinnamon.app.navigation.Screen
-import com.sosauce.cinnamon.core.ui.barsContentTransform
-import com.sosauce.cinnamon.core.utils.SharedTransitionKeys
-import com.sosauce.cinnamon.core.utils.selfAlignHorizontally
+import androidx.compose.ui.unit.dp
 
 val MainTabs: List<Screen> = listOf(Screen.Dialer(), Screen.Calls, Screen.Contacts, Screen.Conversations)
 
 @Composable
 fun SharedTransitionScope.MainSearchbar(
-    textFieldState: TextFieldState,
     isInSelectionMode: Boolean,
-    sortingMenu: @Composable () -> Unit,
     fab: @Composable () -> Unit,
     selectedBar: @Composable () -> Unit,
     onNavigate: (Screen) -> Unit
 ) {
-    val navAnimatedScope = LocalNavAnimatedContentScope.current
-
-    AnimatedContent(
-        targetState = isInSelectionMode,
-        transitionSpec = { barsContentTransform }
-    ) { inSelectionMode ->
-        if (inSelectionMode) {
-            selectedBar()
-        } else {
-            CuteSearchbar2(
-                modifier = Modifier.selfAlignHorizontally(),
-                barModifier = Modifier.sharedElement(
-                    sharedContentState = rememberSharedContentState(SharedTransitionKeys.MAIN_SEARCHBAR),
-                    animatedVisibilityScope = navAnimatedScope
-                ),
-                fabRowModifier = Modifier.sharedBounds(
-                    sharedContentState = rememberSharedContentState(SharedTransitionKeys.MAIN_SEARCHBAR_FAB),
-                    animatedVisibilityScope = navAnimatedScope
-                ),
-                textFieldState = textFieldState,
-                sortingMenu = sortingMenu,
-                fab = fab,
-                onNavigate = onNavigate
-            )
+    if (isInSelectionMode) {
+        selectedBar()
+    } else {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding()
+            .padding(horizontal = 12.dp, vertical = 8.dp)) {
+            Box(Modifier.align(Alignment.End).padding(bottom = 6.dp)) { fab() }
+            com.sosauce.cinnamon.core.ui.components.ScreenSelection(onNavigate, {})
         }
     }
 }

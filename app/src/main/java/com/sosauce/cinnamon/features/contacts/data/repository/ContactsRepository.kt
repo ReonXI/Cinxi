@@ -2,6 +2,7 @@
 
 package com.sosauce.cinnamon.features.contacts.data.repository
 
+import androidx.datastore.preferences.core.edit
 import android.content.ContentProviderOperation
 import android.content.ContentUris
 import android.content.Context
@@ -148,7 +149,7 @@ class ContactsRepository(
     }
 
     private fun findBlockedContact(value: String): BlockedContact? {
-        val [lookupUri, projection] = if ('@' in value) {
+        val (lookupUri, projection) = if ('@' in value) {
             Email.CONTENT_LOOKUP_URI to arrayOf(
                 Email.CONTACT_ID,
                 Email.DISPLAY_NAME_PRIMARY,
@@ -279,7 +280,7 @@ class ContactsRepository(
             }
 
             if (existingNote != null) {
-                val [dataId, note] = existingNote
+                val (dataId, note) = existingNote
                 return@withContext resolver.update(
                     ContentUris.withAppendedId(ContactsContract.Data.CONTENT_URI, dataId),
                     contentValuesOf(
@@ -354,9 +355,13 @@ class ContactsRepository(
             totalCount = 0
         )
 
-        val placement = try { specialContacts().toMutableMap() }
-        catch (e: CancellationException) { throw e }
-        catch (_: Exception) { mutableMapOf<Long, Int>() }
+        val placement = try {
+            specialContacts().toMutableMap()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            mutableMapOf<Long, Int>()
+        }
         context.dataStore.data.first()[PreferencesKeys.PLACEMENTS].orEmpty().forEach { value ->
             val id = value.substringBefore(':').toLongOrNull() ?: return@forEach
             placement[id] = when (value.substringAfter(':')) {
@@ -716,7 +721,8 @@ class ContactsRepository(
                 ContactsContract.CommonDataKinds.Phone.CONTACT_ID,
                 ContactsContract.CommonDataKinds.Phone.NUMBER,
                 ContactsContract.CommonDataKinds.Phone.NORMALIZED_NUMBER,
-                ContactsContract.Data.MIMETYPE,
+                ContactsContract.CommonDataKinds.Phone.TYPE,
+                ContactsContract.CommonDataKinds.Phone.LABEL,
                 ContactsContract.CommonDataKinds.Phone.IS_PRIMARY,
             ),
             contactIds?.let {
@@ -742,8 +748,8 @@ class ContactsRepository(
                 cursor.getColumnIndexOrThrow(
                     ContactsContract.CommonDataKinds.Phone.NORMALIZED_NUMBER
                 )
-            val typeColumn =
-                cursor.getColumnIndexOrThrow(ContactsContract.Data.MIMETYPE)
+            val typeColumn = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.TYPE)
+            val labelColumn = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.LABEL)
             val primColumn =
                 cursor.getColumnIndexOrThrow(
                     ContactsContract.CommonDataKinds.Phone.IS_PRIMARY
@@ -765,6 +771,7 @@ class ContactsRepository(
                     phones[key] = ContactPhone(
                         number = number.beautifyNumber(),
                         type = cursor.getInt(typeColumn),
+                        customLabel = cursor.getString(labelColumn),
                         isDefault = isDefault,
                         isBlocked = isBlockedSafely(number)
                     )
@@ -1027,6 +1034,7 @@ class ContactsRepository(
                             phoneNumbers.add(
                                 ContactPhone(
                                     number = number,
+                                    customLabel = cursor.getString(data3Col),
                                     type = cursor.getInt(data2Col),
                                     isDefault = isDefault,
                                     isBlocked = isBlockedSafely(number)
@@ -1258,6 +1266,7 @@ class ContactsRepository(
                             )
                             .withValue(ContactsContract.CommonDataKinds.Phone.NUMBER, phone.number)
                             .withValue(ContactsContract.CommonDataKinds.Phone.TYPE, phone.type)
+                            .withValue(ContactsContract.CommonDataKinds.Phone.LABEL, phone.customLabel?.trim()?.takeIf { phone.type == 0 && it.isNotEmpty() })
                             .withValue(
                                 ContactsContract.CommonDataKinds.Phone.IS_PRIMARY,
                                 if (phone.isDefault) 1 else 0
@@ -1489,6 +1498,7 @@ class ContactsRepository(
                             )
                             .withValue(ContactsContract.CommonDataKinds.Phone.NUMBER, phone.number)
                             .withValue(ContactsContract.CommonDataKinds.Phone.TYPE, phone.type)
+                            .withValue(ContactsContract.CommonDataKinds.Phone.LABEL, phone.customLabel?.trim()?.takeIf { phone.type == 0 && it.isNotEmpty() })
                             .withValue(
                                 ContactsContract.CommonDataKinds.Phone.IS_PRIMARY,
                                 if (phone.isDefault) 1 else 0
@@ -1638,7 +1648,27 @@ class ContactsRepository(
                 }
             }
 
-            context.contentResolver.applyBatch(ContactsContract.AUTHORITY, operations)
+            val result = context.contentResolver.applyBatch(ContactsContract.AUTHORITY, operations)
+            // The Android write already succeeded. A local preference failure must not repeat the insert.
+            rawContact.placementChange?.let { category ->
+                try {
+                    val uri = if (rawId == null) result.firstOrNull()?.uri else
+                        android.content.ContentUris.withAppendedId(ContactsContract.RawContacts.CONTENT_URI, rawId)
+                    val id = uri?.let {
+                        context.contentResolver.query(it, arrayOf(ContactsContract.RawContacts.CONTACT_ID), null, null, null)
+                            ?.use { c -> if (c.moveToFirst()) c.getLong(0) else null }
+                    } ?: rawContact.contactId
+                    if (id > 0) context.dataStore.edit { prefs ->
+                        val key = PreferencesKeys.PLACEMENTS
+                        val rest = prefs[key].orEmpty().filterNot { it.startsWith("$id:") }.toSet()
+                        prefs[key] = if (category == "auto") rest else rest + "$id:$category"
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    android.util.Log.w("Cinxi", "Unable to save local category")
+                }
+            }
             true
         } catch (e: Exception) {
             e.printStackTrace()

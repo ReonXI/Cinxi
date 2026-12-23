@@ -220,8 +220,8 @@ fun SharedTransitionScope.ContactDetailsScreen(
                 }
             }
         ) { pv ->
-            val posterHeight = if (state.settings.poster.isBlank()) 164.dp else 280.dp
-            val iconSize = 112.dp
+            val posterHeight = if (state.settings.poster.isBlank()) 136.dp else 240.dp
+            val iconSize = 88.dp
             val cardOverlap = 25.dp
             val seamY = posterHeight - cardOverlap
             Column(
@@ -308,14 +308,14 @@ fun SharedTransitionScope.ContactDetailsScreen(
                                     }
                                 }
                             }
-                            Spacer(Modifier.height(15.dp))
+                            Spacer(Modifier.height(12.dp))
                             ContactActionsRow(
                                 state = state,
                                 onNavigate = onNavigate,
                                 onHandleContactDetailsAction = onHandleContactDetailsAction,
                                 onPlayFavoriteAnimation = {}
                             )
-                            Spacer(Modifier.height(25.dp))
+                            Spacer(Modifier.height(16.dp))
                             ContactInfos(
                                 state = state,
                                 onHandleContactDetailsAction = onHandleContactDetailsAction,

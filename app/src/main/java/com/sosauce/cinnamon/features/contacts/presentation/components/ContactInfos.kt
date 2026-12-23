@@ -152,7 +152,7 @@ fun ContactInfos(
                             typeLabel = ContactsContract.CommonDataKinds.Phone.getTypeLabel(
                                 resources,
                                 number.type,
-                                stringResource(R.string.custom_label)
+                                number.customLabel ?: stringResource(R.string.custom_label)
                             ),
                             isDefault = number.isDefault
                         )

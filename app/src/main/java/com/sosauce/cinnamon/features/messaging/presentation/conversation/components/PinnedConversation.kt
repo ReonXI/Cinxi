@@ -30,7 +30,7 @@ fun PinnedConversation(
         {
             Badge(
                 containerColor = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.defaultMinSize(25.dp, 25.dp)
+                modifier = Modifier.defaultMinSize(18.dp, 18.dp)
             ) {
                 Text(
                     text = if (conversation.unreadCount > 99) {
@@ -52,18 +52,18 @@ fun PinnedConversation(
         onClick = onClick,
         onLongClick = onLongClick,
         favoriteBubble = {
-            FavoriteBubble(
+            if (badge != null) badge() else FavoriteBubble(
                 icon = R.drawable.pin_filled
             )
         },
         visual = {
             ConversationIcon(
                 conversation = conversation,
-                size = 90.dp,
+                size = 38.dp,
                 highQuality = true
             )
         },
-        extraBadge = badge
+        extraBadge = null
     )
 }
 

@@ -4,7 +4,6 @@ package com.sosauce.cinnamon.core.ui.components
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -21,7 +20,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -82,7 +80,7 @@ fun ScreenSelection(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .height(TextFieldDefaults.MinHeight)
+            .height(48.dp)
     ) {
         val ordered = if (androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl)
             screens.asReversed() else screens
@@ -90,14 +88,7 @@ fun ScreenSelection(
             val selected = currentScreen::class == screen.screen::class
             val interactionSource = rememberInteractionSource()
             val isPressed by interactionSource.collectIsPressedAsState()
-            val weight by animateFloatAsState(
-                targetValue = when {
-                    selected -> 2.2f
-                    isPressed -> 1.5f
-                    else -> 1f
-                },
-                animationSpec = motion.fastSpatialSpec()
-            )
+            val weight = if (selected) 2.2f else 1f
             val corner by animateDpAsState(
                 targetValue = when {
                     isPressed -> 12.dp
@@ -117,7 +108,7 @@ fun ScreenSelection(
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                     dismiss()
-                    screen.onClick()
+                    if (!selected) screen.onClick()
                 },
                 shape = RoundedCornerShape(corner),
                 color = containerColor,
@@ -130,7 +121,7 @@ fun ScreenSelection(
                 Row(
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 8.dp)
+                    modifier = Modifier.padding(horizontal = 4.dp)
                 ) {
                     val icon = if (selected) screen.selectedIcon else screen.unselectedIcon
                     Icon(
@@ -138,12 +129,12 @@ fun ScreenSelection(
                         contentDescription = stringResource(screen.name)
                     )
                     if (selected) {
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(4.dp))
                         Text(
                             text = stringResource(screen.name),
                             style = MaterialTheme.typography.labelMediumEmphasized,
                             maxLines = 1,
-                            softWrap = false
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, softWrap = false
                         )
                     }
                 }

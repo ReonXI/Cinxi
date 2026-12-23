@@ -28,7 +28,6 @@ import com.sosauce.nekobites.components.SelectOverlayHost
 import com.sosauce.nekobites.components.rememberSelectOverlayState
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import org.koin.android.ext.android.inject
 
 class MainActivity : ComponentActivity() {
@@ -50,11 +49,11 @@ class MainActivity : ComponentActivity() {
                 ) {
                     // Setup is only shown once: the roles can be skipped there, the screens needing
                     // them ask again later
-                    var showSetup by remember {
-                        mutableStateOf(
-                            !PermissionUtils.isDefaultSmsApp(this) &&
-                                    !runBlocking { userPreferences.setupCompleted.first() }
-                        )
+                    var showSetup by remember { mutableStateOf<Boolean?>(null) }
+                    androidx.compose.runtime.LaunchedEffect(Unit) {
+                        showSetup = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            !PermissionUtils.isDefaultSmsApp(this@MainActivity) && !userPreferences.setupCompleted.first()
+                        }
                     }
                     var lastCrash by rememberLastCrash()
 
@@ -64,7 +63,8 @@ class MainActivity : ComponentActivity() {
                             onClose = { lastCrash = "" }
                         )
 
-                        showSetup -> SetupScreen {
+                        showSetup == null -> Unit
+                        showSetup == true -> SetupScreen {
                             lifecycleScope.launch { userPreferences.saveSetupCompleted() }
                             showSetup = false
                         }

@@ -1,5 +1,6 @@
 package com.sosauce.cinnamon.core.ui.components.items
 
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -50,7 +51,7 @@ fun CuteListItem(
                 scaleX = cardScale
                 scaleY = cardScale
             }
-            .padding(horizontal = 5.dp, vertical = 1.dp)
+            .padding(horizontal = 8.dp, vertical = 1.dp)
             .clip(shape)
             .background(backgroundColor)
             .combinedClickable(
@@ -62,7 +63,7 @@ fun CuteListItem(
     ) {
         Row(
             modifier = Modifier
-                .padding(vertical = 15.dp),
+                .heightIn(min = 52.dp).padding(horizontal = 4.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             leadingContent()
