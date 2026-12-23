@@ -137,7 +137,7 @@ fun Conversation(
         }
     ) {
         Text(
-            text = com.sosauce.cinnamon.core.utils.mixedText(conversation.name),
+            text = com.sosauce.cinnamon.core.utils.mixedText(com.sosauce.cinnamon.core.utils.senderTitle(conversation.participants.singleOrNull()?.rawNumber, conversation.name, conversation.snippet)),
             style = MaterialTheme.typography.titleMediumEmphasized,
             maxLines = 1,
             modifier = Modifier.basicMarquee()

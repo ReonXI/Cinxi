@@ -1,4 +1,4 @@
-# Cinxi Alpha 4
+# Cinxi Alpha 5
 
 Open this folder in Android Studio. Read [the Cinxi upgrade guide](CINXI.md) before updating your phone. The [earlier fork notes](PRIVACY-FORK.md) describe the inherited privacy settings.
 
@@ -59,7 +59,7 @@ The links below refer to the original project.
 
 Cinnamon is built so your data stays on **your** device. Period.
 
-- 🚫 **No internet permission.** Nothing leaves or enters your device, so no tracking, analytics or ads are even possible.
+- Cinxi adds Internet permission for optional public business icons. The lookup is off by default. See CINXI.md for privacy details.
 - 📱 **Official Android APIs only.** Messages and calls go through the standard Android APIs, nothing sketchy.
 - 🔐 **PIN lock.** Lock the app so nobody else can snoop. (Incoming calls do not require the pin to answer)
 - 🔓 **Open source.** Read the code yourself, it's all here.

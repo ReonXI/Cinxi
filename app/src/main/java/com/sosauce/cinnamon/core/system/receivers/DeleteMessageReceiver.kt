@@ -34,7 +34,7 @@ class DeleteMessageReceiver : BroadcastReceiver(), KoinComponent {
             } else {
                 messagesRepository.deleteMmsFromId(messageId)
             }
-            notifManager.cancel(threadId.toInt())
+            notifManager.cancel("thread_$threadId", threadId.toInt())
         }
     }
 }

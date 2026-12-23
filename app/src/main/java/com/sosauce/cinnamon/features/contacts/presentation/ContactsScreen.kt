@@ -124,7 +124,7 @@ fun SharedTransitionScope.ContactsScreen(
                                 },
                                 text = { Text(stringResource(R.string.all)) }
                             )
-                            state.labelsToCount.onEachIndexed { index, entry ->
+                            state.labelsToCount.entries.forEachIndexed { index, entry ->
                                 val label = entry.key
                                 val count = entry.value
                                 SelectableDropdownMenuItem(
@@ -145,7 +145,7 @@ fun SharedTransitionScope.ContactsScreen(
                             }
                         }
                     ) {
-                        state.accountsToCount.onEachIndexed { index, (account, count) ->
+                        state.accountsToCount.entries.forEachIndexed { index, (account, count) ->
                             SelectableDropdownMenuItem(
                                 selected = state.accountFilter == account,
                                 onClick = {

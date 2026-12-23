@@ -49,7 +49,7 @@ fun ContactListItem(
             ) {
                 DefaultContactIcon(
                     firstLetter = contact.displayName.firstOrNull(),
-                    contactPfp = contact.thumbnail
+                    contactPfp = contact.thumbnail ?: com.sosauce.cinnamon.core.utils.senderIcon(contact.phoneNumbers.firstOrNull()?.number)
                 )
             }
         }

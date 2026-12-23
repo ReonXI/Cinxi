@@ -1,5 +1,6 @@
 package com.sosauce.cinnamon.core.system.receivers
 
+import com.sosauce.cinnamon.core.utils.RuleResult
 import android.content.ContentUris
 import android.content.Context
 import android.net.Uri
@@ -38,7 +39,7 @@ class MmsReceiver : MmsReceivedReceiver(), KoinComponent {
             )?.use { cursor ->
                 if (cursor.moveToFirst()) cursor.getLong(0) to cursor.getLong(1) else null
             } ?: return@launch
-            val [mmsId, threadId] = mms
+            val (mmsId, threadId) = mms
 
             val archiveConversations = userPreferences.archivedConversations.first()
 
@@ -60,9 +61,10 @@ class MmsReceiver : MmsReceivedReceiver(), KoinComponent {
                 if (cursor.moveToFirst()) cursor.getString(0) else null
             }
 
-            if (sender != null && com.sosauce.cinnamon.core.utils.ContactPrivacyLookup.blocked(context, sender)) return@launch
+            if (sender != null && com.sosauce.cinnamon.core.utils.ContactPrivacyLookup.blocked(context, sender)) { messageNotificationManager.hideThread(threadId); return@launch }
             if (sender != null && com.sosauce.cinnamon.core.utils.ContactPrivacyLookup.filter(context, sender, call = false)) {
                 userPreferences.quarantineThread(threadId)
+                messageNotificationManager.hideThread(threadId)
                 return@launch
             }
             var imageUri: Uri? = null
@@ -107,6 +109,15 @@ class MmsReceiver : MmsReceivedReceiver(), KoinComponent {
                 }
             }.orEmpty()
 
+            when (com.sosauce.cinnamon.core.utils.messageRule(context, sender, body)) {
+                RuleResult.HIDE -> {
+                    userPreferences.quarantineThread(threadId)
+                    messageNotificationManager.hideThread(threadId)
+                    return@launch
+                }
+                RuleResult.SILENT -> return@launch
+                RuleResult.PASS -> Unit
+            }
             messageNotificationManager.sendOrAppendMessageNotification(
                 threadId = threadId,
                 message = body,

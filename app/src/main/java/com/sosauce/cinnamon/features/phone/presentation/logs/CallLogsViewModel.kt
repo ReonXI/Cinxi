@@ -229,7 +229,7 @@ class CallLogsViewModel(
     }
 
     companion object {
-        private const val PAGE_SIZE = 50
+        private const val PAGE_SIZE = 24
     }
 }
 

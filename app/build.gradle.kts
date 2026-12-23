@@ -33,8 +33,8 @@ android {
         applicationId = "com.sosauce.cinnamon.privacy"
         minSdk = 26
         targetSdk = 37
-        versionCode = 19
-        versionName = "1.6.0-cinxi-alpha.4"
+        versionCode = 20
+        versionName = "1.6.0-cinxi-alpha.5"
 
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

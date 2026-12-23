@@ -22,12 +22,12 @@ fun <T> rememberPreference(
 ): MutableState<T> {
     val coroutineScope = rememberCoroutineScope()
     val context = LocalContext.current
-    val state by remember {
+    val state by remember(context, key) {
         context.dataStore.data
             .map { it[key] ?: defaultValue }.distinctUntilChanged()
     }.collectAsStateWithLifecycle(defaultValue)
 
-    return remember(state) {
+    return remember(context, key, state) {
         object : MutableState<T> {
             override var value: T
                 get() = state

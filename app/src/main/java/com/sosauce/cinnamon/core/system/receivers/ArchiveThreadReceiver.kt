@@ -23,7 +23,7 @@ class ArchiveThreadReceiver : BroadcastReceiver(), KoinComponent {
 
         ioScope.launch {
             userPreferences.archiveThreads(listOf(threadId))
-            notifManager.cancel(threadId.toInt())
+            notifManager.cancel("thread_$threadId", threadId.toInt())
         }
     }
 }

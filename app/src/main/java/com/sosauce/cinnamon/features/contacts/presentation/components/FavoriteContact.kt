@@ -44,7 +44,7 @@ fun FavoriteContact(
         visual = {
             DefaultContactIcon(
                 firstLetter = contact.displayName.firstOrNull(),
-                contactPfp = contact.photo ?: contact.thumbnail,
+                contactPfp = contact.thumbnail ?: com.sosauce.cinnamon.core.utils.senderIcon(contact.phoneNumbers.firstOrNull()?.number),
                 size = 38.dp
             )
         }

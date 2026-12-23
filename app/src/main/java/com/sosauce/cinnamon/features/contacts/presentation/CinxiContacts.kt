@@ -36,11 +36,23 @@ private val tags = linkedMapOf(
 )
 
 @Composable
-fun ServiceLabel(name: String, id: Long?) {
-    val saved by rememberPreference(PreferencesKeys.SERVICE_TAGS, emptySet<String>())
-    val tag = remember(name, id, saved) {
-        saved.firstOrNull { it.startsWith("$id:") }?.substringAfter(':') ?: serviceTag(name)
+fun ServiceLabel(name: String, id: Long?, address: String? = null, profile: Boolean = false) {
+    val local = com.sosauce.cinnamon.core.utils.LocalTags.current
+    val manual = if (local != null) id?.let { local[it] } else
+        rememberPreference(PreferencesKeys.SERVICE_TAGS, emptySet<String>()).value
+            .firstOrNull { it.startsWith("$id:") }?.substringAfter(':')
+    if (manual == "none") return
+    if (profile && com.sosauce.cinnamon.core.utils.directoryMatch(address)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Icon(painterResource(R.drawable.check), null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+            Text(stringResource(R.string.ci5_match), style = MaterialTheme.typography.labelSmall)
+        }
+        return
     }
+    if (manual == null) return
+    val inferred = remember(name) { serviceTag(name) }
+    if (inferred == manual) return
+    val tag = manual
     val color = when (tag) {
         "orange" -> Color(0xFFFF8A20)
         "ooredoo" -> Color(0xFFE6374B)
@@ -78,8 +90,6 @@ fun MyProfileCard(onNavigate: (Screen) -> Unit) {
 
 @Composable
 private fun ProfileEditor(contact: CuteContact?, onNavigate: (Screen) -> Unit, saved: String, save: (String) -> Unit, close: () -> Unit) {
-    val repository = koinInject<ContactsRepository>()
-    val linked by remember(repository) { repository.profileContacts() }.collectAsState(emptySet<Long>())
     var name by remember(saved) { mutableStateOf(saved.lines().first().ifBlank { contact?.displayName.orEmpty() }) }
     val numbers = remember(saved, contact?.id) {
         (saved.lines().drop(1) + contact?.phoneNumbers.orEmpty().map { it.number })
@@ -131,10 +141,9 @@ private fun ProfileEditor(contact: CuteContact?, onNavigate: (Screen) -> Unit, s
                 }
                 TextButton(onClick = { numbers.add("") }) { Text(stringResource(R.string.add_phone)) }
                 if (!valid) Text(stringResource(R.string.profile_invalid), color = MaterialTheme.colorScheme.error)
-                if (contact == null) linked.sorted().forEachIndexed { index, id ->
-                    TextButton(onClick = { close(); onNavigate(Screen.ContactDetails(id)) }) {
-                        Text(stringResource(R.string.profile_open) + if (linked.size > 1) " · ${index + 1}" else "")
-                    }
+                if (contact == null && pending == null && name == saved.substringBefore('\n') &&
+                    entries == saved.lines().drop(1)) {
+                    MergeContacts(null, saved, onOpen = { close(); onNavigate(Screen.ContactDetails(it)) }, finished = close)
                 }
             }
         },
