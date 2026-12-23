@@ -24,7 +24,7 @@ fun FavoriteContact(
     val moreLabel = if (contact.phoneNumbers.size > 1) stringResource(R.string.and_x_more, contact.phoneNumbers.size - 1) else ""
     val subtitle = if (showNumber && contact.phoneNumbers.isNotEmpty()) {
         buildString {
-            append(com.sosauce.cinnamon.core.utils.isolatedNumber(contact.phoneNumbers.first().number))
+            append(com.sosauce.cinnamon.core.utils.displayPhone(contact.phoneNumbers.first().number))
             if (contact.phoneNumbers.size > 1) {
                 append(" " + moreLabel)
             }
@@ -33,7 +33,7 @@ fun FavoriteContact(
 
     FavoriteItem(
         modifier = modifier,
-        title = contact.displayName,
+        title = com.sosauce.cinnamon.core.utils.displayNameOrPhone(contact.displayName, contact.phoneNumbers.firstOrNull()?.number.orEmpty()),
         subtitle = subtitle,
         onClick = onClick,
         onLongClick = onLongClick,

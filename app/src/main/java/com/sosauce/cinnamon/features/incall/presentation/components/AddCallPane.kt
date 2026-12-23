@@ -335,7 +335,7 @@ private fun AddCallContactRow(
         )
         contact.phoneNumbers.firstOrNull()?.number?.let { number ->
             Text(
-                text = number.beautifyNumber(),
+                text = com.sosauce.cinnamon.core.utils.displayPhone(number),
                 style = MaterialTheme.typography.bodyMediumEmphasized,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,

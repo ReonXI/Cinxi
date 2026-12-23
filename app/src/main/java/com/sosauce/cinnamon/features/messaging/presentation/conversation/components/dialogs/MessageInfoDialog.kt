@@ -47,7 +47,8 @@ fun MessageInfoDialog(
 
     val people = correspondents.joinToString { participant ->
         val number = participant.rawNumber.beautifyNumber()
-        if (participant.displayName == number) number else "${participant.displayName} ($number)"
+        val display = com.sosauce.cinnamon.core.utils.displayPhone(participant.rawNumber)
+        if (participant.displayName == number) display else "${participant.displayName} ($display)"
     }
 
     val rows = buildList {

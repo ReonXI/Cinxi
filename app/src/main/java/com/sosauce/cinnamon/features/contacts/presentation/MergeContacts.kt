@@ -1,5 +1,6 @@
 package com.sosauce.cinnamon.features.contacts.presentation
 
+import com.sosauce.cinnamon.core.utils.displayPhone
 import android.content.ContentProviderOperation as Op
 import android.content.ContentResolver
 import android.content.ContentUris
@@ -23,14 +24,13 @@ import com.sosauce.cinnamon.R
 import com.sosauce.cinnamon.core.datastore.PreferencesKeys as K
 import com.sosauce.cinnamon.core.datastore.dataStore
 import com.sosauce.cinnamon.core.utils.dialKey
-import com.sosauce.cinnamon.core.utils.isolatedNumber
 import com.sosauce.cinnamon.features.contacts.domain.CuteContact
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 
 private data class Card(val id: Long, val name: String, val numbers: List<String>, val lookup: String = "") {
     val keys get() = numbers.map(::dialKey).filter(String::isNotEmpty).toSet()
-    fun summary() = name + " · " + numbers.size + "\n" + numbers.joinToString("  ") { isolatedNumber(it) }
+    fun summary() = name + " · " + numbers.size + "\n" + numbers.joinToString("  ") { displayPhone(it) }
 }
 
 private fun ContentResolver.card(id: Long): Card {

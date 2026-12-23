@@ -345,7 +345,7 @@ private fun CallerInfo(
 
         Spacer(Modifier.height(20.dp))
         Text(
-            text = callUiState.displayName?.let { com.sosauce.cinnamon.core.utils.mixedText(it) } ?: callUiState.number.ifBlank { stringResource(R.string.unknown) },
+            text = com.sosauce.cinnamon.core.utils.mixedText(com.sosauce.cinnamon.core.utils.displayNameOrPhone(callUiState.displayName.orEmpty(), callUiState.number)).ifBlank { stringResource(R.string.unknown) },
             maxLines = 1,
             textAlign = TextAlign.Center,
             style = MaterialTheme.typography.displaySmallEmphasized,
@@ -354,6 +354,7 @@ private fun CallerInfo(
                 .fillMaxWidth()
                 .basicMarquee()
         )
+        com.sosauce.cinnamon.core.utils.NumberHint(callUiState.number)
         com.sosauce.cinnamon.features.contacts.presentation.ServiceLabel(
             callUiState.displayName.orEmpty(), callUiState.contactId
         )
@@ -363,7 +364,7 @@ private fun CallerInfo(
             exit = fadeOut()
         ) {
             Text(
-                text = com.sosauce.cinnamon.core.utils.isolatedNumber(callUiState.number),
+                text = com.sosauce.cinnamon.core.utils.displayPhone(callUiState.number),
                 style = MaterialTheme.typography.titleLargeEmphasized,
                 color = colors.secondary,
                 textAlign = TextAlign.Center,
@@ -427,7 +428,7 @@ private fun ConferenceParticipants(
             Column(modifier = Modifier.padding(8.dp)) {
                 participants.forEach { participant ->
                     val name = participant.displayName
-                        ?: participant.number.ifBlank { stringResource(R.string.unknown) }
+                        ?: com.sosauce.cinnamon.core.utils.numberDisplay(participant.number).text.ifBlank { stringResource(R.string.unknown) }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
@@ -584,7 +585,7 @@ private fun OtherCallPill(
     val status =
         stringResource(if (otherCall.isHolding) R.string.on_hold else R.string.ongoing_call)
     val name =
-        otherCall.displayName ?: otherCall.number.ifBlank { stringResource(R.string.unknown) }
+        otherCall.displayName ?: com.sosauce.cinnamon.core.utils.numberDisplay(otherCall.number).text.ifBlank { stringResource(R.string.unknown) }
 
     Surface(
         shape = CircleShape,

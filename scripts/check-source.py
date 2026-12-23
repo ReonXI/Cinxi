@@ -48,3 +48,10 @@ icons = (src/'core/utils/SenderDirectory.kt').read_text()
 assert 'connection.instanceFollowRedirects = false' in icons and 'failed.lastModified()' in icons
 assert 'URL("https://" + host + "/favicon.ico")' in icons
 print('Import, notification routing, rule order and icon cache checks passed.')
+
+utils = src / 'core/utils'
+plans = (utils / 'CallingPlans.kt').read_text()
+assert 'package com.sosauce.cinnamon.core.utils' in plans
+assert 'object CallingPlans' in plans and 'fun parse(' in plans
+assert 'fun LocalNumberReview(' in (src / 'settings/LocalNumberReview.kt').read_text()
+print('Number display and contact settings dependencies present.')

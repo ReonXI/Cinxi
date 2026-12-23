@@ -118,7 +118,7 @@ fun ContactInfos(
                             )
                         },
                         onLongClick = {
-                            copyValue(number.number, R.string.number_copied)
+                            copyValue(com.sosauce.cinnamon.core.utils.internationalContact(number.number), R.string.number_copied)
                         },
                         shape = CuteListItemDefaults.getItemShape(index, infoItemCount),
                         backgroundColor = MaterialTheme.colorScheme.surfaceContainer,
@@ -144,10 +144,11 @@ fun ContactInfos(
                         }
                     ) {
                         Text(
-                            text = com.sosauce.cinnamon.core.utils.isolatedNumber(number.number),
+                            text = com.sosauce.cinnamon.core.utils.displayPhone(number.number),
                             maxLines = 1,
                             modifier = Modifier.basicMarquee()
                         )
+                        com.sosauce.cinnamon.core.utils.NumberHint(number.number)
                         InfoTypeLabel(
                             typeLabel = ContactsContract.CommonDataKinds.Phone.getTypeLabel(
                                 resources,
