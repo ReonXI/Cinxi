@@ -218,6 +218,9 @@ fun Nav(
 
                         ObserveAsEvents(viewModel.events) { event ->
                             when (event) {
+                                is ContactDetailsEvent.NoteSaved -> Toast.makeText(context,
+                                    if (event.ok) R.string.saved_to_contact_notes else R.string.couldnt_save_to_contact_notes,
+                                    Toast.LENGTH_SHORT).show()
                                 is ContactDetailsEvent.Error -> {
                                     Toast.makeText(
                                         context,
@@ -270,6 +273,7 @@ fun Nav(
 
                         ObserveAsEvents(viewModel.events) { event ->
                             when (event) {
+                                CallLogsEvent.NoteFailed -> Toast.makeText(context, R.string.cinxi_save_error, Toast.LENGTH_SHORT).show()
                                 is CallLogsEvent.RequestDefaultDialer -> requestDefaultDialer()
                             }
                         }

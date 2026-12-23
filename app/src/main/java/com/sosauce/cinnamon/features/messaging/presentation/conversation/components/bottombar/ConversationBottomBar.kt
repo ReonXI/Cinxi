@@ -362,7 +362,7 @@ private fun ScrollToBottomCookie(
                 Modifier
                     .matchParentSize()
                     .graphicsLayer { rotationZ = spin }
-                    .background(container, MaterialShapes.Cookie9Sided.toShape())
+                    .background(container, MaterialShapes.Circle.toShape())
             )
             Icon(
                 painter = painterResource(R.drawable.down),
@@ -513,7 +513,7 @@ private fun AttachmentPicker(
     val attachShape = rememberAnimatedShape(
         condition = expanded,
         shapeA = MaterialShapes.Circle,
-        shapeB = MaterialShapes.Cookie9Sided
+        shapeB = MaterialShapes.Circle
     )
 
     Column {
@@ -571,6 +571,7 @@ private fun MessageTextField(
 ) {
     TextField(
         state = textFieldState,
+        textStyle = MaterialTheme.typography.bodyLarge.copy(textDirection = androidx.compose.ui.text.style.TextDirection.ContentOrLtr),
         shape = RoundedCornerShape(cornerRadius),
         lineLimits = TextFieldLineLimits.MultiLine(
             minHeightInLines = 1,

@@ -1,0 +1,31 @@
+"""Offline source checks. Requires Python 3.10+ and no third-party packages."""
+from pathlib import Path
+import re, xml.etree.ElementTree as ET
+root=Path(__file__).resolve().parents[1]
+main=root/'app/src/main'
+src=main/'java/com/sosauce/cinnamon'
+res=main/'res'
+xml=list((root/'app/src').rglob('*.xml'))
+for p in xml: ET.parse(p)
+names=[node.get('name') for node in ET.parse(res/'values/strings.xml').getroot().findall('string')]
+assert len(names)==len(set(names))
+for p in src.rglob('*.kt'):
+ s=p.read_text()
+ for k in re.findall(r'(?<!android\.)\bR\.string\.(\w+)',s):
+  if k not in names: print('Review string reference',p.name,k)
+ for k in re.findall(r'(?<!android\.)\bR\.drawable\.(\w+)',s):
+  if not list((res/'drawable').glob(k+'.*')):print('Review drawable reference',p.name,k)
+for variant,suffix in [('main',''),('debug','.debug')]:
+ shortcuts=ET.parse(root/f'app/src/{variant}/res/xml/shortcuts.xml')
+ for intent in shortcuts.iter('intent'):
+  assert intent.get('{http://schemas.android.com/apk/res/android}targetPackage')=='com.sosauce.cinnamon.privacy'+suffix
+for f in ['SmsReceiver','MmsReceiver']:
+ s=(src/f'core/system/receivers/{f}.kt').read_text()
+ assert s.index('quarantineThread') < s.index('sendOrAppendMessageNotification')
+s=(src/'features/contacts/data/repository/ContactsRepository.kt').read_text()
+for a in ['GIVEN','MIDDLE','FAMILY']:
+ assert s.count('StructuredName.PHONETIC_'+a+'_NAME')==2
+for k in ['FIRST','MIDDLE','LAST']:
+ for f in ['ContactsImportRepository','ContactsBackupRepository']:
+  assert 'X-PHONETIC-'+k+'-NAME' in (src/f'features/contacts/data/backup/{f}.kt').read_text()
+print(len(xml),'XML documents,',len(names),'base strings. Source checks complete.')

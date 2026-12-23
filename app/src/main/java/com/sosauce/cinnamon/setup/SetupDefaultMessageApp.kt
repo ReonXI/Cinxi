@@ -25,7 +25,7 @@ fun SetupDefaultMessageApp(
         icon = R.drawable.messages_filled,
         title = stringResource(R.string.default_sms_app),
         description = stringResource(R.string.default_sms_app_desc),
-        shape = MaterialShapes.Cookie12Sided,
+        shape = MaterialShapes.Circle,
         buttonText = stringResource(R.string.request_permission),
         onClick = { launcher.launchRoleRequest(context.createDefaultSmsIntent()) },
         onSkip = onSkip

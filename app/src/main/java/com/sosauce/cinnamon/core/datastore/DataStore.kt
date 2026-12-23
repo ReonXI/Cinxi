@@ -31,6 +31,17 @@ private const val PREFERENCES_NAME = "settings"
 val Context.dataStore: DataStore<Preferences> by preferencesDataStore(PREFERENCES_NAME)
 
 data object PreferencesKeys {
+    val FILTER_ENABLED = booleanPreferencesKey("filter_enabled")
+    val FILTER_PAUSE = longPreferencesKey("filter_pause")
+    val FILTER_EXCEPTIONS = stringSetPreferencesKey("filter_exceptions")
+    val FILTER_PREFIXES = stringSetPreferencesKey("filter_prefixes")
+    val MY_PROFILE = stringPreferencesKey("cinxi_profile")
+    val NUMBER_ACCOUNTS = stringSetPreferencesKey("cinxi_call_accounts")
+    val SERVICE_TAGS = stringSetPreferencesKey("cinxi_service_tags")
+    val QUARANTINE = stringSetPreferencesKey("quarantine_threads")
+    val PLACEMENTS = stringSetPreferencesKey("contact_placements")
+    val CONTACTS_ONLY_CALLS = booleanPreferencesKey("privacy_contacts_only_calls")
+    val ARCHIVE_UNKNOWN_MESSAGES = booleanPreferencesKey("privacy_archive_unknown_messages")
     val THEME = stringPreferencesKey("theme")
     val USE_SYSTEM_FONT = booleanPreferencesKey("use_sys_font")
     val PALETTE_STYLE = stringPreferencesKey("PALETTE_STYLE")
@@ -210,7 +221,7 @@ fun rememberCallLogSwipeLeft() =
     rememberPreference(PreferencesKeys.CALL_LOG_SWIPE_LEFT, SwipeAction.DELETE)
 
 @Composable
-fun rememberInitialScreen() = rememberPreference(DEFAULT_TAB, DefaultTabOption.MESSAGES)
+fun rememberInitialScreen() = rememberPreference(DEFAULT_TAB, DefaultTabOption.DIALER)
 
 @Composable
 fun rememberLastCrash() = rememberPreference(LAST_CRASH_LOG, "")
@@ -220,6 +231,6 @@ fun rememberInitialScreenBlocking(): Int {
     val context = LocalContext.current
 
     return runBlocking {
-        context.dataStore.data.map { it[DEFAULT_TAB] ?: DefaultTabOption.MESSAGES }.first()
+        context.dataStore.data.map { it[DEFAULT_TAB] ?: DefaultTabOption.DIALER }.first()
     }
 }

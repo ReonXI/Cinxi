@@ -28,7 +28,7 @@ fun SettingsNavigation() {
         ScreenOption(DefaultTabOption.CONTACTS, R.drawable.contacts_filled, R.string.contacts),
         ScreenOption(DefaultTabOption.CALLS, R.drawable.phone_filled, R.string.calls),
         ScreenOption(DefaultTabOption.DIALER, R.drawable.dialpad, R.string.dialer)
-    )
+    ).reversed()
 
     SettingsGroup(title = stringResource(R.string.navigation)) {
         SettingsPicker(

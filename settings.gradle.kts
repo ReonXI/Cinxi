@@ -24,5 +24,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Cinnamon"
+rootProject.name = "Cinxi"
 include(":app")

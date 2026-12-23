@@ -83,7 +83,7 @@ fun AudioSwitcher(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .size(42.dp)
-                            .background(badge, MaterialShapes.Cookie9Sided.toShape())
+                            .background(badge, MaterialShapes.Circle.toShape())
                     ) {
                         Icon(
                             painter = painterResource(route.type.routeToIcon()),

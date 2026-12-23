@@ -46,10 +46,15 @@ class ContactsPager(
     scope: CoroutineScope,
     selection: Flow<String?>,
     sortAscending: Flow<Boolean>,
-    refresh: Flow<*> = flowOf(Unit)
+    refresh: Flow<*> = flowOf(Unit),
+    separateProfile: Boolean = false
 ) {
 
-    private val query = combine(selection, sortAscending, ::Pair).distinctUntilChanged()
+    private val filteredSelection = if (!separateProfile) selection else
+        combine(selection, contactsRepository.profileContacts()) { filter, ids ->
+            if (ids.isEmpty()) filter else filter.and("${ContactsContract.Contacts._ID} NOT IN (${ids.joinToString(",")})")
+        }
+    private val query = combine(filteredSelection, sortAscending, ::Pair).distinctUntilChanged()
 
     // true once the first page of contacts has been loaded, never goes back to false
     // so later refreshes (contact changes, searching) keep the list visible

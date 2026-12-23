@@ -375,7 +375,7 @@ private fun ChatPreview(
                             .graphicsLayer { rotationZ = spin }
                             .background(
                                 colors.primaryContainer.copy(alpha = 0.5f),
-                                MaterialShapes.Cookie12Sided.toShape()
+                                MaterialShapes.Circle.toShape()
                             )
                     )
                     Box(
@@ -386,7 +386,7 @@ private fun ChatPreview(
                             .graphicsLayer { rotationZ = -spin }
                             .background(
                                 colors.tertiaryContainer.copy(alpha = 0.5f),
-                                MaterialShapes.Cookie9Sided.toShape()
+                                MaterialShapes.Circle.toShape()
                             )
                     )
                 }
@@ -551,7 +551,7 @@ private fun ColorSwatch(color: Color?) {
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .size(44.dp)
-            .background(fill, MaterialShapes.Flower.toShape())
+            .background(fill, MaterialShapes.Circle.toShape())
     ) {
         Icon(
             painter = painterResource(if (color != null) R.drawable.edit_filled else R.drawable.colorize),

@@ -231,6 +231,9 @@ class ContactsImportRepository(
         return RawContactEdit(
             rawContactId = null,
             displayName = formattedName?.value.orEmpty(),
+            phoneticFirstName = extendedProperties.firstOrNull { it.propertyName.equals("X-PHONETIC-FIRST-NAME", true) }?.value,
+            phoneticMiddleName = extendedProperties.firstOrNull { it.propertyName.equals("X-PHONETIC-MIDDLE-NAME", true) }?.value,
+            phoneticLastName = extendedProperties.firstOrNull { it.propertyName.equals("X-PHONETIC-LAST-NAME", true) }?.value,
             firstName = structuredName?.given,
             middleName = structuredName?.additionalNames?.firstOrNull(),
             lastName = structuredName?.family,

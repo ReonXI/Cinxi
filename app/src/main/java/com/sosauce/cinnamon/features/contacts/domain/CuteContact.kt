@@ -24,6 +24,9 @@ data class CuteRawContact(
 )
 
 data class CuteContactDetails(
+    val phoneticGiven: String? = null,
+    val phoneticMiddle: String? = null,
+    val phoneticFamily: String? = null,
     val photoString: String? = null,
     val emails: List<ContactEmail> = emptyList(),
     val addresses: List<ContactAddress> = emptyList(),
@@ -82,6 +85,9 @@ data class ContactEvent(
 )
 
 class CuteContactDetailsBuilder {
+    var phoneticGiven: String? = null
+    var phoneticMiddle: String? = null
+    var phoneticFamily: String? = null
     private var note: String? = null
     private var company: String? = null
     private var firstName: String? = null
@@ -106,7 +112,7 @@ class CuteContactDetailsBuilder {
     fun addEvent(event: ContactEvent) = events.add(event)
 
     fun setNote(contactNote: String?) {
-        note = contactNote
+        if (!contactNote.isNullOrBlank() && note != contactNote) note = listOfNotNull(note, contactNote).joinToString("\n")
     }
 
     fun setCompany(contactCompany: String?) {
@@ -144,6 +150,7 @@ class CuteContactDetailsBuilder {
 
     fun build(): CuteContactDetails {
         return CuteContactDetails(
+            phoneticGiven = phoneticGiven, phoneticMiddle = phoneticMiddle, phoneticFamily = phoneticFamily,
             emails = emails.toList(),
             addresses = addresses.toList(),
             websites = websites.toList(),

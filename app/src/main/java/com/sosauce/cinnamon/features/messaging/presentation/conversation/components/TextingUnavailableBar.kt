@@ -63,7 +63,7 @@ fun TextingUnavailableBar(
                     .size(42.dp)
                     .background(
                         MaterialTheme.colorScheme.errorContainer,
-                        MaterialShapes.Cookie9Sided.toShape()
+                        MaterialShapes.Circle.toShape()
                     )
             ) {
                 Icon(

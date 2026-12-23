@@ -69,10 +69,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import coil3.compose.AsyncImage
-import com.airbnb.lottie.compose.LottieAnimation
-import com.airbnb.lottie.compose.LottieCompositionSpec
-import com.airbnb.lottie.compose.animateLottieCompositionAsState
-import com.airbnb.lottie.compose.rememberLottieComposition
 import com.skydoves.cloudy.cloudy
 import com.sosauce.cinnamon.R
 import com.sosauce.cinnamon.app.navigation.Screen
@@ -101,7 +97,7 @@ fun SharedTransitionScope.ContactDetailsScreen(
     var showBlockDialog by remember { mutableStateOf(false) }
     var blockEmailsToo by remember { mutableStateOf(false) }
     val scrollState = rememberScrollState()
-    var playFavoriteAnimation by remember { mutableStateOf(false) }
+
     var showAccountPicker by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
     val context = LocalContext.current
@@ -181,39 +177,6 @@ fun SharedTransitionScope.ContactDetailsScreen(
             }
         )
     }
-    AnimatedVisibility(
-        visible = playFavoriteAnimation,
-        enter = fadeIn(),
-        exit = fadeOut(),
-        modifier = Modifier.zIndex(999f)
-    ) {
-        val raw = if (state.contact.isFavorite) R.raw.heart else R.raw.broken_heart
-
-        val composition by rememberLottieComposition(
-            LottieCompositionSpec.RawRes(raw)
-        )
-        val progress by animateLottieCompositionAsState(
-            composition = composition
-        )
-
-        Box(
-            modifier = Modifier
-                .fillMaxSize(),
-            contentAlignment = Alignment.Center
-        ) {
-            LottieAnimation(
-                composition = composition,
-                progress = { progress },
-                modifier = Modifier.size(120.dp)
-            )
-        }
-
-        LaunchedEffect(progress) {
-            if (progress == 1f) playFavoriteAnimation = false
-        }
-    }
-
-
     LoadingBox(
         isLoading = state.isLoading
     ) {
@@ -257,8 +220,8 @@ fun SharedTransitionScope.ContactDetailsScreen(
                 }
             }
         ) { pv ->
-            val posterHeight = 280.dp
-            val iconSize = 170.dp
+            val posterHeight = if (state.settings.poster.isBlank()) 164.dp else 280.dp
+            val iconSize = 112.dp
             val cardOverlap = 25.dp
             val seamY = posterHeight - cardOverlap
             Column(
@@ -290,13 +253,12 @@ fun SharedTransitionScope.ContactDetailsScreen(
                             model = state.settings.poster,
                             contentDescription = null,
                             modifier = Modifier
-                                .fillMaxSize()
-                                .cloudy(5),
+                                .fillMaxSize(),
                             contentScale = ContentScale.Crop
                         )
                     }
                     Surface(
-                        shape = RoundedCornerShape(50.dp),
+                        shape = RoundedCornerShape(24.dp),
                         color = MaterialTheme.colorScheme.surface,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -310,7 +272,7 @@ fun SharedTransitionScope.ContactDetailsScreen(
                                 .padding(horizontal = 10.dp)
                         ) {
                             Text(
-                                text = state.contact.displayName,
+                                text = com.sosauce.cinnamon.core.utils.mixedText(state.contact.displayName),
                                 modifier = Modifier
                                     .sharedBounds(
                                         sharedContentState = rememberSharedContentState(
@@ -321,6 +283,10 @@ fun SharedTransitionScope.ContactDetailsScreen(
                                     .basicMarquee(),
                                 style = MaterialTheme.typography.headlineLargeEmphasized
                             )
+                            ServiceLabel(state.contact.displayName, state.contact.id)
+                            val phonetic = listOfNotNull(state.details.phoneticGiven, state.details.phoneticMiddle,
+                                state.details.phoneticFamily).filter { it.isNotBlank() }.joinToString(" ")
+                            if (phonetic.isNotBlank()) Text(phonetic, style = MaterialTheme.typography.bodyMedium)
                             if (state.details.company != null || state.labels.isNotEmpty()) {
                                 Spacer(Modifier.height(5.dp))
                                 FlowRow(
@@ -347,7 +313,7 @@ fun SharedTransitionScope.ContactDetailsScreen(
                                 state = state,
                                 onNavigate = onNavigate,
                                 onHandleContactDetailsAction = onHandleContactDetailsAction,
-                                onPlayFavoriteAnimation = { playFavoriteAnimation = true }
+                                onPlayFavoriteAnimation = {}
                             )
                             Spacer(Modifier.height(25.dp))
                             ContactInfos(
@@ -358,6 +324,9 @@ fun SharedTransitionScope.ContactDetailsScreen(
                             Spacer(Modifier.height(16.dp))
                             Column {
                                 HeaderText(stringResource(R.string.contact_settings))
+                                ContactExtras(state.contact)
+                                AddContactNote { onHandleContactDetailsAction(ContactDetailsAction.AppendNote(it)) }
+                                PlacementAndPoster(state.contact.id, state.settings.poster)
                                 ContactSettingItem(
                                     icon = R.drawable.add_to_home_screen,
                                     text = R.string.add_to_home_screen,
@@ -441,7 +410,7 @@ fun SharedTransitionScope.ContactDetailsScreen(
                                 ),
                             size = iconSize,
                             contactPfp = state.details.photo,
-                            shape = MaterialShapes.Cookie9Sided.toShape()
+                            shape = MaterialShapes.Circle.toShape()
                         )
 
                     }

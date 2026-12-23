@@ -179,12 +179,12 @@ fun CallLogItem(
                 )
             }
         }
-        if (callLog.note != null) {
+        if (callLog.noteKey > 0) {
             add(
                 MoreOptions(
                     onClick = { showNote = true },
                     icon = R.drawable.note,
-                    text = R.string.view_note
+                    text = if (callLog.note.isNullOrBlank()) R.string.add_note else R.string.call_notes
                 )
             )
         }
@@ -285,6 +285,7 @@ fun CallLogItem(
     }
 
     if (showNote) {
+        var draft by remember(callLog.noteKey) { mutableStateOf(callLog.note.orEmpty()) }
         AlertDialog(
             onDismissRequest = { showNote = false },
             icon = {
@@ -295,17 +296,22 @@ fun CallLogItem(
             },
             title = { Text(stringResource(R.string.call_notes)) },
             text = {
-                SelectionContainer {
-                    Text(callLog.note.orEmpty())
-                }
+                androidx.compose.material3.OutlinedTextField(
+                    value = draft, onValueChange = { draft = it }, minLines = 3, maxLines = 8,
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(textDirection = androidx.compose.ui.text.style.TextDirection.ContentOrLtr)
+                )
             },
             confirmButton = {
                 TextButton(
-                    onClick = { showNote = false },
+                    onClick = {
+                        onCallLogsAction(CallLogsAction.SaveNote(callLog.noteKey, draft))
+                        showNote = false
+                    },
                     shapes = ButtonDefaults.shapes()
-                ) {
-                    Text(stringResource(R.string.done))
-                }
+                ) { Text(stringResource(R.string.save)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showNote = false }) { Text(stringResource(R.string.cancel)) }
             }
         )
     }
@@ -364,11 +370,12 @@ fun CallLogItem(
                 }
             ) {
                 Text(
-                    text = if (numberOfAppearance <= 1) callLog.displayName else "${callLog.displayName} ($numberOfAppearance)",
+                    text = com.sosauce.cinnamon.core.utils.mixedText(callLog.displayName) + if (numberOfAppearance > 1) " \u2066($numberOfAppearance)\u2069" else "",
                     style = MaterialTheme.typography.titleMediumEmphasized,
                     maxLines = 1,
                     modifier = Modifier.basicMarquee()
                 )
+                com.sosauce.cinnamon.features.contacts.presentation.ServiceLabel(callLog.displayName, callLog.contactId)
                 Row(
                     verticalAlignment = Alignment.CenterVertically
                 ) {

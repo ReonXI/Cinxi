@@ -85,6 +85,9 @@ class ContactsBackupRepository(
         val vcard = ezvcard.VCard()
         vcard.formattedName = FormattedName(entity.displayName)
 
+        details?.phoneticGiven?.takeIf { it.isNotBlank() }?.let { vcard.addExtendedProperty("X-PHONETIC-FIRST-NAME", it) }
+        details?.phoneticMiddle?.takeIf { it.isNotBlank() }?.let { vcard.addExtendedProperty("X-PHONETIC-MIDDLE-NAME", it) }
+        details?.phoneticFamily?.takeIf { it.isNotBlank() }?.let { vcard.addExtendedProperty("X-PHONETIC-LAST-NAME", it) }
         val structuredName = StructuredName()
         var hasStructuredName = false
         details?.firstName?.takeIf { it.isNotBlank() }?.let {

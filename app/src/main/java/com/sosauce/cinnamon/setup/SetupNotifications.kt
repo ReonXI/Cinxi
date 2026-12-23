@@ -21,7 +21,7 @@ fun SetupNotificationsScreen(
         icon = R.drawable.notification_settings,
         title = stringResource(R.string.notifications),
         description = stringResource(R.string.notifications_setup_desc),
-        shape = MaterialShapes.Cookie9Sided,
+        shape = MaterialShapes.Circle,
         buttonText = stringResource(R.string.open_notification_settings),
         onClick = {
             context.startActivity(

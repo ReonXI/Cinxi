@@ -89,7 +89,7 @@ fun ReadyToSendAttachment(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .size(48.dp)
-                            .clip(MaterialShapes.Cookie9Sided.toShape())
+                            .clip(MaterialShapes.Circle.toShape())
                             .background(MaterialTheme.colorScheme.secondaryContainer)
                     ) {
                         Icon(

@@ -38,7 +38,7 @@ fun CuteHero(
     title: String,
     description: String,
     modifier: Modifier = Modifier,
-    shape: RoundedPolygon = MaterialShapes.Cookie12Sided,
+    shape: RoundedPolygon = MaterialShapes.Circle,
     size: Dp = 200.dp
 ) {
     val colors = MaterialTheme.colorScheme

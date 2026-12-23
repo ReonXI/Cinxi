@@ -139,6 +139,10 @@ class ContactDetailsViewModel(
                 }
             }
 
+            is ContactDetailsAction.AppendNote -> viewModelScope.launch {
+                val success = contactsRepository.appendContactNote(contactId, action.text)
+                _events.send(ContactDetailsEvent.NoteSaved(success))
+            }
             is ContactDetailsAction.ShareContact -> {}
             is ContactDetailsAction.DeleteContact -> {
                 viewModelScope.launch(Dispatchers.IO) {
@@ -246,6 +250,7 @@ data class ContactDetailsState(
 )
 
 sealed interface ContactDetailsEvent {
+    data class NoteSaved(val ok: Boolean) : ContactDetailsEvent
     data object Error : ContactDetailsEvent
     data object Success : ContactDetailsEvent
 
@@ -263,6 +268,7 @@ sealed interface ContactDetailsEvent {
 }
 
 sealed interface ContactDetailsAction {
+    data class AppendNote(val text: String) : ContactDetailsAction
     data object ToggleFavorite : ContactDetailsAction
     data object ShareContact : ContactDetailsAction
     data object DeleteContact : ContactDetailsAction

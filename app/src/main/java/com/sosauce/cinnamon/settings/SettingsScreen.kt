@@ -149,12 +149,22 @@ private fun SettingsHome(
     contentPadding: PaddingValues
 ) {
     val colors = MaterialTheme.colorScheme
-    val palettes = listOf(
-        colors.primary,
-        colors.secondary,
-        colors.tertiary
-    )
-    val entries = listOf(
+    val local = androidx.compose.ui.platform.LocalContext.current
+    val phoneRole by com.sosauce.cinnamon.core.utils.PermissionUtils.observeHasDefaultApp(com.sosauce.cinnamon.core.utils.PermissionUtils.DIALER)
+    val smsRole by com.sosauce.cinnamon.core.utils.PermissionUtils.observeHasDefaultApp(com.sosauce.cinnamon.core.utils.PermissionUtils.SMS)
+    val entries = listOfNotNull(
+        SettingsEntry(
+            icon = R.drawable.security,
+            name = stringResource(R.string.privacy_security),
+            description = stringResource(R.string.privacy_security_desc),
+            onClick = { backStack.add(SettingsScreens.Privacy) }
+        ),
+        SettingsEntry(
+            icon = R.drawable.block,
+            name = stringResource(R.string.privacy_system),
+            description = stringResource(R.string.privacy_system_desc),
+            onClick = { backStack.add(SettingsScreens.Blocked) }
+        ).takeIf { (phoneRole || smsRole) && android.provider.BlockedNumberContract.canCurrentUserBlockNumbers(local) },
         SettingsEntry(
             icon = R.drawable.palette,
             name = stringResource(R.string.look_and_feel),
@@ -186,12 +196,6 @@ private fun SettingsHome(
             onClick = { backStack.add(SettingsScreens.Phone) }
         ),
         SettingsEntry(
-            icon = R.drawable.security,
-            name = stringResource(R.string.privacy_security),
-            description = stringResource(R.string.privacy_security_desc),
-            onClick = { backStack.add(SettingsScreens.Privacy) }
-        ),
-        SettingsEntry(
             icon = R.drawable.backup,
             name = stringResource(R.string.backup_and_restore),
             description = stringResource(R.string.backup_desc),
@@ -207,22 +211,18 @@ private fun SettingsHome(
             .padding(bottom = contentPadding.calculateBottomPadding() + 16.dp)
             .padding(horizontal = 16.dp)
     ) {
-        AboutCard(
-            icon = R.drawable.message_rounded,
-            appName = "Cinnamon",
-            updateLink = GITHUB_RELEASES
-        )
-        Spacer(Modifier.height(20.dp))
+        Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium,
+            modifier = Modifier.padding(vertical = 16.dp))
         FeaturedCard(
             icon = R.drawable.check,
             title = stringResource(R.string.default_apps),
             description = stringResource(R.string.permissions_desc),
             onClick = { backStack.add(SettingsScreens.Permissions) }
         )
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(12.dp))
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             entries.fastForEachIndexed { index, entry ->
-                val containerColor = palettes[index % palettes.size]
+                val containerColor = colors.primary
                 SettingsCard(
                     entry = entry,
                     isFirst = index == 0,
@@ -250,7 +250,7 @@ fun FeaturedCard(
     )
     val shape = rememberAnimatedShape(
         condition = isPressed,
-        shapeA = MaterialShapes.Cookie9Sided,
+        shapeA = MaterialShapes.Circle,
         shapeB = MaterialShapes.Circle
     )
 

@@ -205,8 +205,7 @@ fun SharedTransitionScope.ConversationsScreen(
                     contentPadding = paddingValues,
                     state = listState
                 ) {
-                    if (state.hasArchivedThreads) {
-                        item(LazyListKeys.ARCHIVED) {
+                    item(LazyListKeys.ARCHIVED) {
                             FilledTonalButton(
                                 onClick = { onNavigate(Screen.ArchivedThreads) },
                                 shapes = ButtonDefaults.shapes(),
@@ -219,10 +218,9 @@ fun SharedTransitionScope.ConversationsScreen(
                                     contentDescription = null
                                 )
                                 Spacer(Modifier.width(5.dp))
-                                Text(stringResource(R.string.archived))
+                                Text(stringResource(R.string.folder_entry))
                             }
                             Spacer(Modifier.height(10.dp))
-                        }
                     }
 
                     threadsList(

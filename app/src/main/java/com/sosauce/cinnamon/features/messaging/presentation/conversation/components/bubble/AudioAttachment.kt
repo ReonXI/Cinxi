@@ -124,7 +124,7 @@ fun AudioAttachment(
     val playShape = rememberAnimatedShape(
         condition = isPlayerPlaying,
         shapeA = MaterialShapes.Circle,
-        shapeB = MaterialShapes.Cookie9Sided
+        shapeB = MaterialShapes.Circle
     )
     val rotation = remember { Animatable(0f) }
 

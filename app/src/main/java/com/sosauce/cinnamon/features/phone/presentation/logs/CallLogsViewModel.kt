@@ -180,6 +180,16 @@ class CallLogsViewModel(
 
     fun handleCallLogsAction(action: CallLogsAction) {
         when (action) {
+            is CallLogsAction.SaveNote -> viewModelScope.launch {
+                try {
+                    callLogsRepository.saveNote(action.key, action.text.trim().ifBlank { null })
+                    pagingSourceFactory?.invalidate()
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    _events.send(CallLogsEvent.NoteFailed)
+                }
+            }
             is CallLogsAction.ChangeFilter -> filter.value = action.filter
             is CallLogsAction.ChangeSort -> Unit
             is CallLogsAction.DefaultDialerChanged -> isDefaultDialer.value = action.isDefault
@@ -254,6 +264,7 @@ sealed interface CallLogsListItem {
 }
 
 sealed interface CallLogsAction {
+    data class SaveNote(val key: Long, val text: String) : CallLogsAction
     data class ChangeFilter(val filter: CallLogsFilter) : CallLogsAction
     data object ChangeSort : CallLogsAction
     data class DeleteLogs(val ids: List<Long>) : CallLogsAction
@@ -264,6 +275,7 @@ sealed interface CallLogsAction {
 }
 
 sealed interface CallLogsEvent {
+    data object NoteFailed : CallLogsEvent
     /**
      * The call couldn't be launched because Cinnamon isn't the default dialer app
      */

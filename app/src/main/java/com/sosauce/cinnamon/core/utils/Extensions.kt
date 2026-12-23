@@ -673,6 +673,7 @@ suspend fun Context.blockNumbers(numbers: List<String>): Boolean = withContext(D
     }
     return@withContext try {
         contentResolver.applyBatch(BlockedNumberContract.AUTHORITY, ops)
+        runCatching { contentResolver.notifyChange(BlockedNumberContract.BlockedNumbers.CONTENT_URI, null) }
         true
     } catch (_: Exception) {
         false

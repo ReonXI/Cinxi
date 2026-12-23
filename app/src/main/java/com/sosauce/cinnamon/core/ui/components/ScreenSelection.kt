@@ -76,7 +76,7 @@ fun ScreenSelection(
             unselectedIcon = R.drawable.dialpad,
             selectedIcon = R.drawable.dialpad
         )
-    )
+    ).reversed()
 
     Row(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -84,8 +84,10 @@ fun ScreenSelection(
             .fillMaxWidth()
             .height(TextFieldDefaults.MinHeight)
     ) {
-        screens.forEach { screen ->
-            val selected = currentScreen == screen.screen
+        val ordered = if (androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl)
+            screens.asReversed() else screens
+        ordered.forEach { screen ->
+            val selected = currentScreen::class == screen.screen::class
             val interactionSource = rememberInteractionSource()
             val isPressed by interactionSource.collectIsPressedAsState()
             val weight by animateFloatAsState(

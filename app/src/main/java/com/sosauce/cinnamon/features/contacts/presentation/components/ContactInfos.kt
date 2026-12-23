@@ -144,7 +144,7 @@ fun ContactInfos(
                         }
                     ) {
                         Text(
-                            text = number.number,
+                            text = com.sosauce.cinnamon.core.utils.isolatedNumber(number.number),
                             maxLines = 1,
                             modifier = Modifier.basicMarquee()
                         )

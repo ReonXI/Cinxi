@@ -41,6 +41,49 @@ class CallLogsRepository(
     private val callLogDetailsDao: CallLogDetailsDao
 ) {
 
+    suspend fun saveNote(key: Long, note: String?) = callLogDetailsDao.setNote(key, note)
+
+    // Older scratchpad notes use the call start timestamp, which can differ from the provider date.
+    suspend fun notesFor(dates: List<Long>): Map<Long, com.sosauce.cinnamon.features.phone.data.local.callLogs.CallLogDetailsEntity> {
+        if (dates.isEmpty()) return emptyMap()
+        val rows = callLogDetailsDao.getCallLogDetailsBetween(
+            dates.min() - DETAILS_MATCH_TOLERANCE_MS, dates.max() + DETAILS_MATCH_TOLERANCE_MS
+        ).sortedBy { it.callStartMillis }
+        if (rows.isEmpty()) return emptyMap()
+        // A note must never follow a nearby call into a selective backup.
+        // Resolve legacy timestamps against the full interval, including unselected calls.
+        val lower = dates.min() - 2 * DETAILS_MATCH_TOLERANCE_MS
+        val upper = dates.max() + 2 * DETAILS_MATCH_TOLERANCE_MS
+        val allDates by lazy {
+            context.contentResolver.query(
+                CallLog.Calls.CONTENT_URI, arrayOf(CallLog.Calls.DATE),
+                "${CallLog.Calls.DATE} BETWEEN ? AND ?",
+                arrayOf(lower.toString(), upper.toString()), null
+            )?.use { cursor ->
+                buildList<Long> { while (cursor.moveToNext()) add(cursor.getLong(0)) }.sorted()
+            }.orEmpty()
+        }
+        return dates.mapNotNull { date ->
+            val index = rows.binarySearchBy(date) { it.callStartMillis }
+            val match = if (index >= 0) rows[index] else {
+                val pos = -index - 1
+                listOfNotNull(rows.getOrNull(pos - 1), rows.getOrNull(pos))
+                    .minByOrNull { abs(it.callStartMillis - date) }
+                    ?.takeIf { abs(it.callStartMillis - date) <= DETAILS_MATCH_TOLERANCE_MS }
+                    ?.takeIf { note ->
+                        val position = allDates.binarySearch(note.callStartMillis)
+                        if (position >= 0) false else {
+                            val next = -position - 1
+                            val candidates = listOfNotNull(allDates.getOrNull(next - 1), allDates.getOrNull(next))
+                            candidates.filter { abs(it - note.callStartMillis) <= DETAILS_MATCH_TOLERANCE_MS }
+                                .singleOrNull() == date
+                        }
+                    }
+            }
+            match?.let { date to it }
+        }.toMap()
+    }
+
     fun fetchLatestCallLog(): Flow<List<CuteCallLog>> {
         return context.contentResolver.observe(CallLog.Calls.CONTENT_URI).mapLatest {
             fetchCallLogs().fastMap { it.toDomain(context) }
@@ -53,7 +96,7 @@ class CallLogsRepository(
         val logs = mutableListOf<CuteCallLogEntity>()
 
         // key = raw number, value = pair of display name to photo uri
-        val lookupCache = mutableMapOf<String, Pair<String?, String?>>()
+        val lookupCache = mutableMapOf<String, Triple<String?, String?, Long?>>()
 
 
         val projection = CALL_LOG_PROJECTION
@@ -110,7 +153,7 @@ class CallLogsRepository(
         columns: CallLogColumns,
         sims: Map<Int, CuteSimCard>,
         accountSubIds: Map<String, Int>,
-        lookupCache: MutableMap<String, Pair<String?, String?>>
+        lookupCache: MutableMap<String, Triple<String?, String?, Long?>>
     ): CuteCallLogEntity {
         val id = cursor.getLong(columns.id)
         val number = cursor.getString(columns.number).orEmpty()
@@ -134,13 +177,14 @@ class CallLogsRepository(
 
         if (fetchContactInfo) {
             val cached = lookupCache.getOrPut(number) {
-                numberLookup.fetchContactInfo(
+                numberLookup.fetchContactWithId(
                     number = number,
                     fullQuality = false
                 )
             }
 
-            val (lookupName, lookupPhoto) = cached
+            val lookupName = cached.first
+            val lookupPhoto = cached.second
             isContact = lookupName != null
 
             if (needsName) resolvedName = lookupName
@@ -151,6 +195,7 @@ class CallLogsRepository(
         return CuteCallLogEntity(
             id = id,
             number = number.ifEmpty { context.getString(R.string.private_number) },
+            contactId = lookupCache[number]?.third,
             cachedName = cachedName.ifEmpty { resolvedName },
             hasCarrierName = cachedName.isNotEmpty() && !isContact,
             date = date,
@@ -190,7 +235,7 @@ class CallLogsRepository(
             totalRows = 0
         )
 
-        val lookupCache = mutableMapOf<String, Pair<String?, String?>>()
+        val lookupCache = mutableMapOf<String, Triple<String?, String?, Long?>>()
         val sims = if (simsRepository.hasMultipleSims()) simsRepository.simLookup() else emptyMap()
         val accountSubIds = if (sims.isNotEmpty()) simsRepository.accountIdToSubId() else emptyMap()
 
@@ -240,18 +285,13 @@ class CallLogsRepository(
                 cursor.moveToPosition(rows.first)
                 readCallLog(cursor, columns, sims, accountSubIds, lookupCache) to rows
             }
-            val details = entities.takeIf { it.isNotEmpty() }?.let {
-                val dates = it.map { (entity, _) -> entity.date }
-                callLogDetailsDao.getCallLogDetailsBetween(
-                    dates.min() - DETAILS_MATCH_TOLERANCE_MS,
-                    dates.max() + DETAILS_MATCH_TOLERANCE_MS
-                )
-            }.orEmpty()
+            val details = notesFor(entities.map { it.first.date })
 
             val logs = entities.map { (entity, rows) ->
                 GroupedCallLog(
                     log = entity.toDomain(context).copy(
-                        note = details.firstOrNull { abs(it.callStartMillis - entity.date) <= DETAILS_MATCH_TOLERANCE_MS }?.note
+                        noteKey = details[entity.date]?.callStartMillis ?: entity.date,
+                        note = details[entity.date]?.note
                     ),
                     count = rows.last - rows.first + 1,
                     startRow = rows.first

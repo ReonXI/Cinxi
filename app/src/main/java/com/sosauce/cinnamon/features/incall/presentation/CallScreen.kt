@@ -293,7 +293,7 @@ private fun CallerInfo(
                     }
                     .background(
                         colors.surfaceContainerHighest.copy(alpha = 0.55f),
-                        MaterialShapes.Cookie9Sided.toShape()
+                        MaterialShapes.Circle.toShape()
                     )
             )
             Box(
@@ -306,7 +306,7 @@ private fun CallerInfo(
                     }
                     .background(
                         colors.primaryContainer.copy(alpha = 0.09f),
-                        MaterialShapes.Cookie12Sided.toShape()
+                        MaterialShapes.Circle.toShape()
                     )
             )
             Box {
@@ -328,7 +328,7 @@ private fun CallerInfo(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .size(44.dp)
-                            .background(statusColor, MaterialShapes.Sunny.toShape())
+                            .background(statusColor, MaterialShapes.Circle.toShape())
                     ) {
                         Icon(
                             painter = painterResource(
@@ -345,7 +345,7 @@ private fun CallerInfo(
 
         Spacer(Modifier.height(20.dp))
         Text(
-            text = callUiState.displayName ?: callUiState.number.ifBlank { stringResource(R.string.unknown) },
+            text = callUiState.displayName?.let { com.sosauce.cinnamon.core.utils.mixedText(it) } ?: callUiState.number.ifBlank { stringResource(R.string.unknown) },
             maxLines = 1,
             textAlign = TextAlign.Center,
             style = MaterialTheme.typography.displaySmallEmphasized,
@@ -354,13 +354,16 @@ private fun CallerInfo(
                 .fillMaxWidth()
                 .basicMarquee()
         )
+        com.sosauce.cinnamon.features.contacts.presentation.ServiceLabel(
+            callUiState.displayName.orEmpty(), callUiState.contactId
+        )
         AnimatedVisibility(
             visible = callUiState.displayName != null && callUiState.number.isNotBlank(),
             enter = fadeIn(),
             exit = fadeOut()
         ) {
             Text(
-                text = callUiState.number,
+                text = com.sosauce.cinnamon.core.utils.isolatedNumber(callUiState.number),
                 style = MaterialTheme.typography.titleLargeEmphasized,
                 color = colors.secondary,
                 textAlign = TextAlign.Center,
@@ -498,7 +501,7 @@ private fun Avatar(
         firstLetter = firstLetter,
         size = size,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shape = MaterialShapes.Cookie9Sided.toShape(),
+        shape = MaterialShapes.Circle.toShape(),
         contactPfp = photo,
         modifier = modifier
     )

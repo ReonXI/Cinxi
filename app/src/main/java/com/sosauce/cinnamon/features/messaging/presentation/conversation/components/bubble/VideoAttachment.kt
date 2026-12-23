@@ -241,7 +241,7 @@ fun VideoAttachment(
     )
     val badgeShape = rememberAnimatedShape(
         condition = isPressed,
-        shapeA = MaterialShapes.Cookie9Sided,
+        shapeA = MaterialShapes.Circle,
         shapeB = MaterialShapes.Circle
     )
 

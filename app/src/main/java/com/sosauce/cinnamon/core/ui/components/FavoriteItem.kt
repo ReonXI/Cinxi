@@ -98,14 +98,14 @@ fun FavoriteItem(
             }
             Spacer(Modifier.height(10.dp))
             Text(
-                text = title,
+                text = com.sosauce.cinnamon.core.utils.mixedText(title),
                 style = MaterialTheme.typography.titleSmallEmphasized,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
                 modifier = Modifier.basicMarquee()
             )
             Text(
-                text = subtitle,
+                text = com.sosauce.cinnamon.core.utils.mixedText(subtitle),
                 style = MaterialTheme.typography.labelMediumEmphasized.copy(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center

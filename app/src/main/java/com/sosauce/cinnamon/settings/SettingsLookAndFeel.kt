@@ -37,8 +37,6 @@ import com.sosauce.nekobites.components.settings.SettingsSwitch
 fun SettingsLookAndFeel(onNavigateToGlobalChatTheme: () -> Unit) {
 
     var theme by rememberAppTheme()
-    var useSystemFont by rememberUseSystemFont()
-    var paletteStyle by rememberPaletteStyle()
     var incomingFullscreen by rememberIncomingCallFullscreen()
     var swipeToRespond by rememberSwipeToRespond()
     val isSystemDark = isSystemInDarkTheme()
@@ -76,16 +74,6 @@ fun SettingsLookAndFeel(onNavigateToGlobalChatTheme: () -> Unit) {
         )
     )
 
-    val palettes = listOf(
-        CutePaletteStyle.TONAL_SPOT,
-        CutePaletteStyle.EXPRESSIVE,
-        CutePaletteStyle.VIBRANT,
-        CutePaletteStyle.FIDELITY,
-        CutePaletteStyle.NEUTRAL,
-        CutePaletteStyle.MONOCHROME,
-        CutePaletteStyle.FRUIT_SALAD
-    )
-
     SettingsGroup(title = stringResource(R.string.appearance)) {
         SettingsPicker(title = stringResource(R.string.theme)) {
             items(themes, key = { it.value }, contentType = { "theme" }) { option ->
@@ -101,33 +89,6 @@ fun SettingsLookAndFeel(onNavigateToGlobalChatTheme: () -> Unit) {
                         tint = option.iconColor
                     )
                 }
-            }
-        }
-        SettingsPicker(title = stringResource(R.string.palette)) {
-            items(palettes, key = { it }, contentType = { "palette" }) { palette ->
-                PaletteTile(
-                    paletteStyle = palette,
-                    selected = palette == paletteStyle,
-                    onClick = { paletteStyle = palette }
-                )
-            }
-        }
-        SettingsPicker(title = stringResource(R.string.font)) {
-            item {
-                FontTile(
-                    selected = !useSystemFont,
-                    onClick = { useSystemFont = false },
-                    icon = R.drawable.match_case,
-                    label = R.string.default_text
-                )
-            }
-            item {
-                FontTile(
-                    selected = useSystemFont,
-                    onClick = { useSystemFont = true },
-                    icon = R.drawable.system_font,
-                    label = R.string.system_font_option
-                )
             }
         }
         SettingsItem(onClick = onNavigateToGlobalChatTheme) {
@@ -150,27 +111,6 @@ fun SettingsLookAndFeel(onNavigateToGlobalChatTheme: () -> Unit) {
             title = stringResource(R.string.swipe_to_respond),
             checked = swipeToRespond,
             onCheckedChange = { swipeToRespond = !swipeToRespond }
-        )
-    }
-}
-
-@Composable
-private fun FontTile(
-    selected: Boolean,
-    onClick: () -> Unit,
-    @DrawableRes icon: Int,
-    @StringRes label: Int
-) {
-    SelectableTile(
-        selected = selected,
-        onClick = onClick,
-        label = stringResource(label)
-    ) {
-        Icon(
-            painter = painterResource(icon),
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.size(26.dp)
         )
     }
 }

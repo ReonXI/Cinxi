@@ -20,6 +20,8 @@ data class CuteCallLog(
     val presentation: CallPresentation,
     val photo: Uri?,
     val sim: CuteSimCard?,
+    val contactId: Long? = null,
+    val noteKey: Long = 0,
     val note: String? = null
 ) {
     // in most case this should do it

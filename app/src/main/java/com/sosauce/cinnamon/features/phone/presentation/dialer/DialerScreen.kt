@@ -132,6 +132,7 @@ fun SharedTransitionScope.DialerScreen(
                     DisableSoftKeyboard {
                         TextField(
                             state = textFieldState,
+                            textStyle = MaterialTheme.typography.titleLarge.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr),
                             lineLimits = TextFieldLineLimits.SingleLine,
                             shape = RoundedCornerShape(50.dp),
                             modifier = Modifier
@@ -161,6 +162,12 @@ fun SharedTransitionScope.DialerScreen(
                                 }
                             },
                             trailingIcon = {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (textFieldState.text.isNotBlank()) {
+                                        com.sosauce.cinnamon.features.contacts.presentation.NumberSim(
+                                            textFieldState.text.toString(), compact = true
+                                        )
+                                    }
                                 IconButton(
                                     onClick = { textFieldState.backspace() },
                                     shapes = IconButtonDefaults.shapes(),
@@ -170,6 +177,7 @@ fun SharedTransitionScope.DialerScreen(
                                         painter = painterResource(R.drawable.backspace),
                                         contentDescription = stringResource(R.string.backspace)
                                     )
+                                }
                                 }
                             }
                         )
@@ -265,6 +273,7 @@ fun SharedTransitionScope.DialerScreen(
                         }
                     }
                 }
+                com.sosauce.cinnamon.core.ui.components.ScreenSelection(onNavigate, {})
             }
         }
     ) { paddingValues ->
@@ -315,7 +324,7 @@ fun SharedTransitionScope.DialerScreen(
                                             .size(50.dp)
                                             .background(
                                                 color = MaterialTheme.colorScheme.primary,
-                                                shape = MaterialShapes.Cookie9Sided.toShape()
+                                                shape = MaterialShapes.Circle.toShape()
                                             ),
                                         contentAlignment = Alignment.Center
                                     ) {

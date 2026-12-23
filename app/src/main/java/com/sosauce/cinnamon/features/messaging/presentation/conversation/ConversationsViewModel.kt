@@ -15,6 +15,7 @@ import androidx.paging.Pager
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
 import androidx.paging.map
+import androidx.paging.filter
 import com.sosauce.cinnamon.core.datastore.UserPreferences
 import com.sosauce.cinnamon.core.telephony.message.MessageNotificationManager
 import com.sosauce.cinnamon.core.utils.listPagingConfig
@@ -173,7 +174,7 @@ class ConversationsViewModel(
                 config = listPagingConfig(PAGE_SIZE),
                 pagingSourceFactory = factory
             ).flow.map { pagingData ->
-                pagingData.map { entity ->
+                pagingData.filter { !it.blocked }.map { entity ->
                     entity.toCuteConversation().copy(
                         matchingMessagesCount = results?.get(entity.threadId) ?: 0
                     )
@@ -208,7 +209,7 @@ class ConversationsViewModel(
         ConversationsState(
             isLoading = !loaded,
             pinnedConversations = pinnedConversations
-                .fastFilter { results == null || it.threadId in results }
+                .fastFilter { !it.blocked && it.threadId.toString() !in archived && (results == null || it.threadId in results) }
                 .fastMap {
                     val draft = allDrafts[it.threadId].orEmpty()
 
@@ -216,7 +217,6 @@ class ConversationsViewModel(
                         matchingMessagesCount = results?.get(it.threadId) ?: 0
                     )
                 },
-            hasArchivedThreads = archived.isNotEmpty(),
             searchQuery = if (results != null) query.trim() else ""
         )
     }.stateIn(
@@ -271,7 +271,6 @@ class ConversationsViewModel(
 @Stable
 data class ConversationsState(
     val isLoading: Boolean = false,
-    val hasArchivedThreads: Boolean = false,
     val pinnedConversations: List<CuteConversation> = emptyList(),
     val searchQuery: String = ""
 )
@@ -305,13 +304,15 @@ suspend fun ConversationsAction.perform(
     messageNotificationManager: MessageNotificationManager
 ) {
     when (this) {
-        is ConversationsAction.ArchiveConversations -> userPreferences.toggleArchiveThreads(
-            threadIds
-        )
+        is ConversationsAction.ArchiveConversations -> {
+            userPreferences.toggleArchiveThreads(threadIds)
+            threadIds.forEach { messageNotificationManager.clearThreadNotifications(it) }
+        }
 
         is ConversationsAction.PinConversations -> userPreferences.pinThreads(threadIds)
         is ConversationsAction.DeleteConversations -> {
             conversationsRepository.deleteThreads(threadIds)
+            userPreferences.forgetFolders(threadIds)
             messageNotificationManager.forgetConversations(threadIds)
         }
 

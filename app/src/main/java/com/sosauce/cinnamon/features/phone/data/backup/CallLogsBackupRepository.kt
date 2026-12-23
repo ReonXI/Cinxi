@@ -16,7 +16,7 @@ import kotlinx.serialization.json.Json
  * Builds a JSON-serializable snapshot of the selected call log entries and
  * persists it through the Storage Access Framework [Uri] supplied by the UI.
  *
- * Only provider-owned columns are exported. Display-oriented cached columns
+ * Selected calls include any local notes. Display-oriented cached columns
  * (photo, lookup keys) are intentionally omitted: the system recomputes them
  * from the contacts database on read. Numbers for non-allowed presentations
  * (private/payphone/unknown) are stored blank with their presentation intact.
@@ -43,9 +43,10 @@ class CallLogsBackupRepository(
         val entities = callLogsRepository.fetchCallLogs()
             .filter { it.id in logIds }
 
+        val notes = callLogsRepository.notesFor(entities.map { it.date })
         val calls = ArrayList<BackupCallLog>(entities.size)
         entities.forEachIndexed { index, entity ->
-            calls.add(entity.toBackupCall())
+            calls.add(entity.toBackupCall().copy(note = notes[entity.date]?.note))
             if (entities.isNotEmpty()) {
                 onProgress(index + 1, entities.size)
             }

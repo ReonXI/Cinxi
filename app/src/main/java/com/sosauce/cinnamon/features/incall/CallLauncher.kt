@@ -49,7 +49,7 @@ class CallLauncher(
             if (telecomManager.isInCall || number.isBlank()) return LaunchCallResult.Failed
             if (!allowInCall && telecomManager.isInCall) return LaunchCallResult.Failed
 
-            val phoneAccountHandle = when (val resolution = resolvePhoneAccountHandle(forcedHandle)) {
+            val phoneAccountHandle = when (val resolution = resolvePhoneAccountHandle(number, forcedHandle)) {
                 is HandleResolution.Use -> resolution.handle
                 is HandleResolution.AskUser -> {
                     val choices = fetchSimChoices()
@@ -143,11 +143,20 @@ class CallLauncher(
         length > 1 && (startsWith('*') || startsWith('#')) && endsWith('#')
 
     @SuppressLint("MissingPermission")
-    private suspend fun resolvePhoneAccountHandle(forcedHandle: PhoneAccountHandle?): HandleResolution {
+    private suspend fun resolvePhoneAccountHandle(number: String, forcedHandle: PhoneAccountHandle?): HandleResolution {
         if (forcedHandle != null) return HandleResolution.Use(forcedHandle)
 
         return try {
             val accounts = telecomManager.callCapablePhoneAccounts.orEmpty()
+            val key = com.sosauce.cinnamon.core.utils.dialKey(number) + "|"
+            val preferred = userPreferences.numberAccounts.first().firstOrNull { it.startsWith(key) }?.removePrefix(key)
+            val useOverride = preferred != null && (number.isServiceCode() || runCatching {
+                !com.sosauce.cinnamon.core.utils.ContactPrivacyLookup.isEmergency(number)
+            }.getOrDefault(false))
+            if (useOverride) {
+                val match = accounts.firstOrNull { it.componentName.flattenToString() + "|" + it.id == preferred }
+                return if (match != null) HandleResolution.Use(match) else HandleResolution.AskUser
+            }
             if (accounts.size <= 1) {
                 return HandleResolution.Use(
                     accounts.firstOrNull()

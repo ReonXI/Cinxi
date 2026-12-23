@@ -36,6 +36,8 @@ fun CuteCallLogEntity.toDomain(context: Context): CuteCallLog {
 
     return CuteCallLog(
         id = id,
+        contactId = contactId,
+        noteKey = date,
         number = number,
         displayName = cachedName?.ifEmpty { null } ?: number.beautifyNumber(),
         hasCarrierName = hasCarrierName,

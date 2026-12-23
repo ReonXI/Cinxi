@@ -34,8 +34,8 @@ fun CinnamonTheme(
 
     val theme by rememberAppTheme()
     val isSystemInDarkTheme = isSystemInDarkTheme()
-    val useSystemFont by rememberUseSystemFont()
-    val paletteStyle by rememberPaletteStyle()
+
+
 
     val isDark = when (theme) {
         CuteTheme.SYSTEM -> isSystemInDarkTheme
@@ -51,7 +51,7 @@ fun CinnamonTheme(
         isDark = isDark,
         isAmoled = theme == CuteTheme.AMOLED,
         specVersion = ColorSpec.SpecVersion.SPEC_2025,
-        style = paletteStyle.toPaletteStyle()
+        style = com.sosauce.cinnamon.core.utils.CutePaletteStyle.TONAL_SPOT.toPaletteStyle()
     )
 
     LaunchedEffect(isDark) {
@@ -66,36 +66,15 @@ fun CinnamonTheme(
 
     DynamicMaterialExpressiveTheme(
         state = state,
-        motionScheme = MotionScheme.expressive(),
-        typography = if (useSystemFont) MaterialTheme.typography else GoogleSansFlexTypography,
+        motionScheme = MotionScheme.standard(),
+        typography = Typography(),
         content = content
     )
 
 }
 
-val googleSansFlexFontFamily = FontFamily(
-    Font(
-        resId = R.font.google_sans_flex,
-        variationSettings = FontVariation.Settings(
-            FontVariation.Setting("ROND", 100f),
-            FontVariation.weight(750),
-            FontVariation.width(110f)
-        )
-    )
-)
-
-fun sansFlexCustomWidth(width: Float): FontFamily {
-    return FontFamily(
-        Font(
-            resId = R.font.google_sans_flex,
-            variationSettings = FontVariation.Settings(
-                FontVariation.Setting("ROND", 100f),
-                FontVariation.Setting("wght", 900f),
-                FontVariation.width(width)
-            )
-        )
-    )
-}
+val googleSansFlexFontFamily = FontFamily.SansSerif
+fun sansFlexCustomWidth(width: Float): FontFamily = FontFamily.SansSerif
 
 val GoogleSansFlexTypography = Typography().run {
     copy(

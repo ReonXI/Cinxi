@@ -1,0 +1,212 @@
+package com.sosauce.cinnamon.features.contacts.presentation
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.unit.dp
+import com.sosauce.cinnamon.R
+import com.sosauce.cinnamon.app.navigation.Screen
+import com.sosauce.cinnamon.core.datastore.PreferencesKeys
+import com.sosauce.cinnamon.core.datastore.rememberPreference
+import com.sosauce.cinnamon.core.repository.SimsRepository
+import com.sosauce.cinnamon.core.utils.dialKey
+import com.sosauce.cinnamon.core.utils.isolatedNumber
+import com.sosauce.cinnamon.core.utils.serviceTag
+import com.sosauce.cinnamon.features.contacts.data.repository.ContactsRepository
+import com.sosauce.cinnamon.features.contacts.domain.CuteContact
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.koin.compose.koinInject
+
+private val tags = linkedMapOf(
+    "auto" to R.string.category_auto, "orange" to R.string.cinxi_orange,
+    "ooredoo" to R.string.cinxi_ooredoo, "public" to R.string.cinxi_public,
+    "none" to R.string.cinxi_none
+)
+
+@Composable
+fun ServiceLabel(name: String, id: Long?) {
+    val saved by rememberPreference(PreferencesKeys.SERVICE_TAGS, emptySet<String>())
+    val tag = remember(name, id, saved) {
+        saved.firstOrNull { it.startsWith("$id:") }?.substringAfter(':') ?: serviceTag(name)
+    }
+    val color = when (tag) {
+        "orange" -> Color(0xFFFF8A20)
+        "ooredoo" -> Color(0xFFE6374B)
+        "public" -> Color(0xFF3387DB)
+        else -> return
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Surface(modifier = Modifier.size(8.dp), shape = androidx.compose.foundation.shape.CircleShape, color = color) {}
+        Text(stringResource(tags.getValue(tag)), style = MaterialTheme.typography.labelSmall)
+    }
+}
+
+@Composable
+fun MyProfileCard(onNavigate: (Screen) -> Unit) {
+    var profile by rememberPreference(PreferencesKeys.MY_PROFILE, "")
+    var editing by remember { mutableStateOf(false) }
+    val lines = profile.lines()
+    Surface(
+        onClick = { editing = true }, shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
+    ) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Icon(painterResource(R.drawable.person_filled), null)
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.me) + lines.first().takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty(),
+                    style = MaterialTheme.typography.titleMedium)
+                Text(lines.drop(1).joinToString("  ·  ") { isolatedNumber(it) }
+                    .ifEmpty { stringResource(R.string.my_profile) }, style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+    }
+    if (editing) ProfileEditor(null, onNavigate, profile, { profile = it }) { editing = false }
+}
+
+@Composable
+private fun ProfileEditor(contact: CuteContact?, onNavigate: (Screen) -> Unit, saved: String, save: (String) -> Unit, close: () -> Unit) {
+    val repository = koinInject<ContactsRepository>()
+    val linked by remember(repository) { repository.profileContacts() }.collectAsState(emptySet<Long>())
+    var name by remember(saved) { mutableStateOf(saved.lines().first().ifBlank { contact?.displayName.orEmpty() }) }
+    var numbers by remember(saved) {
+        mutableStateOf((saved.lines().drop(1) + contact?.phoneNumbers.orEmpty().map { it.number })
+            .distinctBy { dialKey(it) }.joinToString("\n"))
+    }
+    val entries = numbers.lines().map { it.trim() }.filter { it.isNotBlank() }.distinctBy { dialKey(it) }
+    val valid = entries.all { dialKey(it).matches(Regex("[+]?[0-9]{3,15}")) }
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text(stringResource(R.string.my_profile)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(stringResource(R.string.profile_help))
+                OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true,
+                    label = { Text(stringResource(R.string.my_name)) })
+                OutlinedTextField(value = numbers, onValueChange = { numbers = it }, minLines = 2,
+                    isError = !valid, textStyle = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Ltr),
+                    label = { Text(stringResource(R.string.my_numbers)) })
+                if (!valid) Text(stringResource(R.string.profile_invalid), color = MaterialTheme.colorScheme.error)
+                if (contact == null) linked.sorted().forEachIndexed { index, id ->
+                    TextButton(onClick = { close(); onNavigate(Screen.ContactDetails(id)) }) {
+                        Text(stringResource(R.string.profile_open) + if (linked.size > 1) " · ${index + 1}" else "")
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = valid, onClick = {
+                save((listOf(name.replace('\n', ' ').replace('\r', ' ').trim()) + entries).joinToString("\n"))
+                close()
+            }) { Text(stringResource(R.string.save)) }
+        },
+        dismissButton = { TextButton(onClick = close) { Text(stringResource(R.string.cancel)) } }
+    )
+}
+
+@Composable
+fun ContactExtras(contact: CuteContact) {
+    if (contact.id <= 0) return
+    var menuOpen by remember(contact.id) { mutableStateOf(false) }
+    var profile by remember(contact.id) { mutableStateOf(false) }
+    var saved by rememberPreference(PreferencesKeys.SERVICE_TAGS, emptySet<String>())
+    val prefix = "${contact.id}:"
+    val current = saved.firstOrNull { it.startsWith(prefix) }?.removePrefix(prefix) ?: "auto"
+    Box {
+        TextButton(onClick = { menuOpen = true }) {
+            Text(stringResource(R.string.service_label) + " · " + stringResource(tags[current] ?: R.string.category_auto))
+        }
+        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            tags.forEach { (tag, label) ->
+                DropdownMenuItem(text = { Text(stringResource(label)) }, onClick = {
+                    val rest = saved.filterNot { it.startsWith(prefix) }.toSet()
+                    saved = if (tag == "auto") rest else rest + (prefix + tag)
+                    menuOpen = false
+                })
+            }
+        }
+    }
+    contact.phoneNumbers.forEach { NumberSim(it.number) }
+    if (contact.phoneNumbers.isNotEmpty()) {
+        TextButton(onClick = { profile = true }) { Text(stringResource(R.string.profile_link)) }
+    }
+    var identity by rememberPreference(PreferencesKeys.MY_PROFILE, "")
+    if (profile) ProfileEditor(contact, {}, identity, { identity = it }) { profile = false }
+}
+
+@Composable
+fun NumberSim(number: String, compact: Boolean = false) {
+    val repository = koinInject<SimsRepository>()
+    var saved by rememberPreference(PreferencesKeys.NUMBER_ACCOUNTS, emptySet<String>())
+    val prefix = dialKey(number) + "|"
+    if (prefix.length <= 1 || '|' in number) return
+    val selected = saved.firstOrNull { it.startsWith(prefix) }?.removePrefix(prefix)
+    var menuOpen by remember(number) { mutableStateOf(false) }
+    val choices by produceState(emptyMap<String, String>(), repository, menuOpen) {
+        value = withContext(Dispatchers.IO) {
+            repository.fetchPhoneHandles().entries.associate { (account, handle) ->
+                (handle.componentName.flattenToString() + "|" + handle.id) to account.label?.toString().orEmpty()
+            }
+        }
+    }
+    val title = stringResource(R.string.cinxi_sim)
+    val label = if (selected == null) stringResource(R.string.cinxi_global)
+        else choices[selected] ?: stringResource(R.string.cinxi_missing)
+    Box {
+        if (compact) {
+            IconButton(onClick = { menuOpen = true }) {
+                Icon(painterResource(if (selected == null) R.drawable.sim_card else R.drawable.sim_card_filled), "$title · $label")
+            }
+        } else TextButton(onClick = { menuOpen = true }) {
+            Text("$title · ${isolatedNumber(number)} · $label")
+        }
+        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            val rest = saved.filterNot { it.startsWith(prefix) }.toSet()
+            DropdownMenuItem(text = { Text(stringResource(R.string.cinxi_global)) },
+                onClick = { saved = rest; menuOpen = false })
+            if (choices.isEmpty()) DropdownMenuItem(enabled = false,
+                text = { Text(stringResource(R.string.cinxi_missing)) }, onClick = {})
+            choices.entries.forEachIndexed { index, (key, name) ->
+                DropdownMenuItem(text = { Text((if (selected == key) "✓ " else "") + "${index+1} · $name") },
+                    onClick = { saved = rest + (prefix + key); menuOpen = false })
+            }
+        }
+    }
+}
+
+@Composable
+fun AddContactNote(save: (String) -> Unit) {
+    var editing by remember { mutableStateOf(false) }
+    TextButton(onClick = { editing = true }) { Text(stringResource(R.string.add_note)) }
+    if (editing) {
+        var draft by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { editing = false },
+            title = { Text(stringResource(R.string.add_note)) },
+            text = {
+                Column {
+                    Text(stringResource(R.string.contact_note_export))
+                    OutlinedTextField(value = draft, onValueChange = { draft = it }, minLines = 3, maxLines = 7,
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.ContentOrLtr))
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = draft.isNotBlank(), onClick = {
+                    save(draft.trim())
+                    editing = false
+                }) { Text(stringResource(R.string.save)) }
+            },
+            dismissButton = { TextButton(onClick = { editing = false }) { Text(stringResource(R.string.cancel)) } }
+        )
+    }
+}

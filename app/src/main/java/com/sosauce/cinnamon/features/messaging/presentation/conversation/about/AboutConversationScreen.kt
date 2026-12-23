@@ -340,14 +340,14 @@ fun AboutConversationScreen(
                         if (state.participants.isGroupChat()) {
                             DefaultGroupChatIcon(
                                 size = iconSize,
-                                shape = MaterialShapes.Cookie9Sided.toShape()
+                                shape = MaterialShapes.Circle.toShape()
                             )
                         } else {
                             DefaultContactIcon(
                                 firstLetter = name.firstOrNull(),
                                 contactPfp = state.participants.firstOrNull()?.hqPhotoUri,
                                 size = iconSize,
-                                shape = MaterialShapes.Cookie9Sided.toShape()
+                                shape = MaterialShapes.Circle.toShape()
                             )
                         }
                     }

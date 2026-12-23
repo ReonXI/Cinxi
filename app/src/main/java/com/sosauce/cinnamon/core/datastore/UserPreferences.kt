@@ -50,12 +50,26 @@ class UserPreferences(
     private val telecomManager: TelecomManager
 ) {
 
+    val numberAccounts = context.dataStore.data.map { it[PreferencesKeys.NUMBER_ACCOUNTS].orEmpty() }
+
+    val contactsOnlyCalls = context.dataStore.data.map { it[PreferencesKeys.CONTACTS_ONLY_CALLS] ?: false }
+    val archiveUnknownMessages = context.dataStore.data.map { it[PreferencesKeys.ARCHIVE_UNKNOWN_MESSAGES] ?: false }
+
     val pinnedConversations = context.dataStore.data.map {
         it[PINNED_CONVOS] ?: emptySet()
     }
 
     val archivedConversations = context.dataStore.data.map {
-        it[ARCHIVED_CONVOS] ?: emptySet()
+        it[ARCHIVED_CONVOS].orEmpty() + it[PreferencesKeys.QUARANTINE].orEmpty()
+    }
+
+    val quarantined = context.dataStore.data.map { it[PreferencesKeys.QUARANTINE].orEmpty() }
+
+    suspend fun quarantineThread(id: Long) {
+        context.dataStore.edit {
+            it[PreferencesKeys.QUARANTINE] = it[PreferencesKeys.QUARANTINE].orEmpty() + id.toString()
+            it[ARCHIVED_CONVOS] = it[ARCHIVED_CONVOS].orEmpty() - id.toString()
+        }
     }
 
     val searchMessageContent = context.dataStore.data.map {
@@ -115,7 +129,9 @@ class UserPreferences(
      */
     suspend fun toggleArchiveThreads(threadIds: List<Long>) {
         context.dataStore.edit {
-            val alreadyArchived = it[ARCHIVED_CONVOS] ?: emptySet()
+            val held = it[PreferencesKeys.QUARANTINE].orEmpty()
+            it[PreferencesKeys.QUARANTINE] = held - threadIds.map(Long::toString).toSet()
+            val alreadyArchived = it[ARCHIVED_CONVOS].orEmpty() + held.intersect(threadIds.map(Long::toString).toSet())
 
 
             val newArchived = alreadyArchived.copyMutate {
@@ -131,6 +147,15 @@ class UserPreferences(
         }
     }
 
+
+    suspend fun forgetFolders(threadIds: List<Long>) {
+        val ids = threadIds.map(Long::toString).toSet()
+        context.dataStore.edit {
+            for (key in listOf(ARCHIVED_CONVOS, PreferencesKeys.QUARANTINE, PINNED_CONVOS)) {
+                it[key] = it[key].orEmpty() - ids
+            }
+        }
+    }
 
     suspend fun archiveThreads(threadIds: List<Long>) {
         context.dataStore.edit {

@@ -118,7 +118,7 @@ fun SharedTransitionScope.StartConversation(
                                 val threadId = state.selectedNumbers.getThreadIdOrCreate(context)
                                 onNavigate(Screen.ConversationDetails(threadId))
                             },
-                            shape = MaterialShapes.Cookie9Sided.toShape(),
+                            shape = MaterialShapes.Circle.toShape(),
                             modifier = Modifier.size(56.dp),
                             enabled = state.selectedNumbers.size > 1
                         ) {

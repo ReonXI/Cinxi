@@ -1,5 +1,5 @@
 [versions]
-agp = "9.5.3"
+agp = "9.4.0"
 biometric = "1.4.0"
 coilGif = "3.7.0"
 mmslib = "1.0.1"

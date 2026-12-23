@@ -97,6 +97,7 @@ fun SettingsBackup() {
             }
         }
 
+    DeviceInventory()
     SettingsGroup(title = stringResource(R.string.export_backups)) {
         SettingsClickable(
             title = stringResource(R.string.backup_messages),

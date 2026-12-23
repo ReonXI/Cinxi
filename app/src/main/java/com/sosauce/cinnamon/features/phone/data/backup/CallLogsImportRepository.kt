@@ -29,7 +29,8 @@ data class ImportableCallLog(
  * Inserting requires [android.Manifest.permission.WRITE_CALL_LOG].
  */
 class CallLogsImportRepository(
-    private val context: Context
+    private val context: Context,
+    private val details: com.sosauce.cinnamon.features.phone.data.local.callLogs.CallLogDetailsDao
 ) {
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -63,6 +64,9 @@ class CallLogsImportRepository(
             } else {
                 val ok = insertCall(item.log)
                 if (!ok) error(context.getString(R.string.backup_failed))
+                item.log.note?.takeIf { it.isNotBlank() }?.let { text ->
+                    details.insertCallLogDetails(com.sosauce.cinnamon.features.phone.data.local.callLogs.CallLogDetailsEntity(item.log.dateMillis, text))
+                }
                 imported++
             }
             if (items.isNotEmpty()) {

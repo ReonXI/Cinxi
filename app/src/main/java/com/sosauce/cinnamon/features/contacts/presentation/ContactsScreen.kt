@@ -240,6 +240,9 @@ fun SharedTransitionScope.ContactsScreen(
                 LazyColumn(
                     contentPadding = paddingValues
                 ) {
+                    if (textFieldState.text.isBlank() && !sweetSelectState.isInSelectionMode) {
+                        item(key = "cinxi_me") { MyProfileCard(onNavigate) }
+                    }
                     // selects the contact while in selection mode, opens it otherwise
                     val onContactClick: (CuteContact) -> Unit = { contact ->
                         if (sweetSelectState.isInSelectionMode) {

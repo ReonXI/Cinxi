@@ -1,3 +1,11 @@
+# Cinxi Alpha 3
+
+Open this folder in Android Studio. Read [the Cinxi upgrade guide](CINXI.md) before updating your phone. The [earlier fork notes](PRIVACY-FORK.md) describe the inherited privacy settings.
+
+## Upstream Cinnamon documentation
+
+The links below refer to the original project.
+
 <p align=center><image src="https://i.ibb.co/JwshXQrr/cinnamon-logo.png" height="200" style="border-radius: 50%;" /></p>
 <h1 align="center">Cinnamon</h1>
 <p align="center">Cinnamon is a 3 in 1 messages/contacts/dialer app aiming to combine communication experiences into one cohesive, beautiful and functional design!</p>

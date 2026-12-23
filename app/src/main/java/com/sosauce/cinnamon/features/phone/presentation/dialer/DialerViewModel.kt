@@ -81,6 +81,7 @@ class DialerViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     private val pager = ContactsPager(
+        separateProfile = true,
         contactsRepository = contactsRepository,
         scope = viewModelScope,
         // only contacts that can be called

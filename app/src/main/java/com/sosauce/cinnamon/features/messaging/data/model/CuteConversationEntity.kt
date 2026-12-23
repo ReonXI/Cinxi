@@ -10,7 +10,9 @@ data class CuteConversationEntity(
     val date: Long = 0,
     val unreadCount: Int = 0,
     val read: Boolean
-)
+) {
+    val blocked: Boolean get() = participants.any { it.isBlocked }
+}
 
 
 fun CuteConversationEntity.matches(query: String): Boolean {
