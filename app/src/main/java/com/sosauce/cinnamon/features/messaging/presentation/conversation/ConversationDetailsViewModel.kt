@@ -74,6 +74,8 @@ import kotlin.time.Duration.Companion.milliseconds
 
 class ConversationDetailsViewModel(
     private val application: Application,
+    private val userPreferences: com.sosauce.cinnamon.core.datastore.UserPreferences,
+    private val applicationScope: kotlinx.coroutines.CoroutineScope,
     private val threadId: Long,
     private val messagesRepository: MessagesRepository,
     private val conversationsRepository: ConversationsRepository,
@@ -265,9 +267,9 @@ class ConversationDetailsViewModel(
 
 
     fun deleteConversation() =
-        viewModelScope.launch(Dispatchers.IO) {
-            messagesRepository.deleteConversation(threadId)
-            messageNotificationManager.forgetConversations(listOf(threadId))
+        applicationScope.launch(Dispatchers.IO) {
+            userPreferences.binThreads(listOf(threadId))
+            messageNotificationManager.hideThread(threadId)
         }
 
     fun handleConversationSettingsActions(action: ConversationSettingActions) {

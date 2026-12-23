@@ -22,11 +22,12 @@ class CuteCallScreeningService : CallScreeningService() {
     private val handler = Handler(Looper.getMainLooper())
 
     override fun onScreenCall(callDetails: Call.Details) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+        val fixedBlock = com.sosauce.cinnamon.core.utils.blockedPreset(callDetails.handle?.schemeSpecificPart.orEmpty())
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q && !fixedBlock) {
             respondToCall(callDetails, CallResponse.Builder().build())
             return
         }
-        if (callDetails.callDirection != Call.Details.DIRECTION_INCOMING) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && callDetails.callDirection != Call.Details.DIRECTION_INCOMING) return
         val answered = AtomicBoolean(false)
         fun finish(block: Boolean) {
             if (!answered.compareAndSet(false, true)) return
@@ -34,11 +35,12 @@ class CuteCallScreeningService : CallScreeningService() {
                 .setDisallowCall(true)
                 .setRejectCall(true)
                 .setSkipCallLog(false)
-                .setSkipNotification(false)
+                .setSkipNotification(fixedBlock)
                 .build()
             else CallResponse.Builder().build()
             respondToCall(callDetails, response)
         }
+        if (fixedBlock) { finish(true); return }
         // Android requires a response within five seconds. On provider failure,
         // prefer an incoming call over accidentally rejecting a saved contact.
         val fallback = Runnable { finish(false) }

@@ -59,9 +59,9 @@ class ArchivedConversationsViewModel(
     val state = combine(
         userPreferences.archivedConversations,
         conversationsRepository.fetchLatestConversations(),
-        searchQuery, userPreferences.quarantined
-    ) { archived, conversations, search, held ->
-        val matches = conversations.filter { thread ->
+        searchQuery, userPreferences.quarantined, userPreferences.binnedThreads
+    ) { archived, conversations, search, held, binned ->
+        val matches = conversations.filterNot { it.threadId.toString() in binned }.filter { thread ->
             search.isBlank() || thread.participants.any {
                 it.displayName.contains(search, true) || it.rawNumber.contains(search, true)
             }

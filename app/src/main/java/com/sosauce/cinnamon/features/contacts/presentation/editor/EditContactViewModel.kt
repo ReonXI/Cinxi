@@ -152,7 +152,13 @@ class EditContactViewModel(
 
             is EditContactAction.SaveEditedContact -> {
                 viewModelScope.launch {
-                    val edited = action.editedRawContact
+                    val draft = action.editedRawContact
+                    val original = if (draft.rawContactId == null) emptySet<String>()
+                        else state.value.rawContact.phoneNumbers.map { it.number }.toSet()
+                    val edited = draft.copy(phoneNumbers = draft.phoneNumbers.map { phone ->
+                        if (phone.number in original) phone
+                        else phone.copy(number = com.sosauce.cinnamon.core.utils.savedNumber(phone.number))
+                    })
                     val success = contactsRepository.createOrEditContact(edited, action.account)
 
                     if (success) {

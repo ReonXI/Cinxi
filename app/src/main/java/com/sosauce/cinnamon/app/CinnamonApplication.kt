@@ -28,6 +28,7 @@ class CinnamonApplication : Application(), KoinStartup, SingletonImageLoader.Fac
 
     override fun onCreate() {
         super.onCreate()
+        com.sosauce.cinnamon.core.repository.SimCountry.update(this)
 
         val defaultHandler = Thread.getDefaultUncaughtExceptionHandler()
         val userPreferences by inject<UserPreferences>()

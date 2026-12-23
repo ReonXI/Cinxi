@@ -51,6 +51,7 @@ class MainActivity : ComponentActivity() {
                     // them ask again later
                     var showSetup by remember { mutableStateOf<Boolean?>(null) }
                     androidx.compose.runtime.LaunchedEffect(Unit) {
+                        com.sosauce.cinnamon.core.repository.SimCountry.awaitReady()
                         showSetup = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                             !PermissionUtils.isDefaultSmsApp(this@MainActivity) && !userPreferences.setupCompleted.first()
                         }
@@ -97,6 +98,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        com.sosauce.cinnamon.core.repository.SimCountry.update(this)
         appLockManager.onActivityResumed()
     }
 

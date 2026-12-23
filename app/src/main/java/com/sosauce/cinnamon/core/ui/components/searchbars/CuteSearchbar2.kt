@@ -69,10 +69,7 @@ fun CuteSearchbar2(
                         )
                     },
                     leadingIcon = {
-                        Icon(
-                            painter = painterResource(R.drawable.search),
-                            contentDescription = null
-                        )
+                        UniversalSearch(textFieldState.text.toString(), onNavigate)
                     },
                     trailingIcon = {
                         Row {

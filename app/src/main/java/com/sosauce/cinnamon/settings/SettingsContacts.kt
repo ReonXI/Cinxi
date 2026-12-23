@@ -96,6 +96,9 @@ fun SettingsContacts(onNavigateToBlocked: () -> Unit) {
     }
 
 
+    val home = com.sosauce.cinnamon.core.utils.HomeCountry.iso
+    Text(stringResource(R.string.ci7_country, home.ifEmpty { stringResource(R.string.unknown) }))
+    if (home == "TN") LocalNumberReview()
     SettingsGroup(title = stringResource(R.string.contacts)) {
         SettingsClickable(
             title = stringResource(R.string.manage_labels),

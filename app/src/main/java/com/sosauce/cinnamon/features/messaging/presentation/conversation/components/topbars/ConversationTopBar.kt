@@ -63,7 +63,7 @@ fun ConversationTopBar(
     var showDeleteDialog by remember { mutableStateOf(false) }
     val isSoloParticipantBlocked = state.participants.firstOrNull()?.isBlocked == true
     val name = state.participants.name()
-    val actions = listOf(
+    val actions = listOfNotNull(
         MoreOptions(
             onClick = { onHandleConversationActions(ConversationActions.OpenSearch) },
             text = R.string.search,
@@ -74,7 +74,7 @@ fun ConversationTopBar(
             text = R.string.customize,
             icon = R.drawable.palette
         ),
-        MoreOptions(
+        if (state.participants.any { com.sosauce.cinnamon.core.utils.blockedPreset(it.rawNumber) }) null else MoreOptions(
             onClick = { showBlockDialog = true },
             text = if (isSoloParticipantBlocked) R.string.unblock else R.string.block,
             icon = R.drawable.block,
@@ -159,7 +159,7 @@ fun ConversationTopBar(
                         state.participants.size,
                         state.participants.size
                     )
-                } else null
+                } else state.participants.singleOrNull()?.let { com.sosauce.cinnamon.core.utils.numberDisplay(it.rawNumber).label(java.util.Locale.getDefault(), showFlag = it.contactId != null) }
                 subtitle?.let {
                     Text(
                         text = it,
