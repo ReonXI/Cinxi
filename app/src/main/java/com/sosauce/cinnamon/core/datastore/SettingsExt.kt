@@ -1,5 +1,6 @@
 package com.sosauce.cinnamon.core.datastore
 
+import kotlinx.coroutines.flow.distinctUntilChanged
 import android.content.res.Configuration
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
@@ -23,7 +24,7 @@ fun <T> rememberPreference(
     val context = LocalContext.current
     val state by remember {
         context.dataStore.data
-            .map { it[key] ?: defaultValue }
+            .map { it[key] ?: defaultValue }.distinctUntilChanged()
     }.collectAsStateWithLifecycle(defaultValue)
 
     return remember(state) {

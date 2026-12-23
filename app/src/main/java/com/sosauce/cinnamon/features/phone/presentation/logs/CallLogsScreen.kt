@@ -91,10 +91,9 @@ fun SharedTransitionScope.CallLogsScreen(
     }
 
     Scaffold(
-        bottomBar = {
-            MainSearchbar(
+        topBar = {
+            com.sosauce.cinnamon.core.ui.components.searchbars.CuteSearchbar2(
                 textFieldState = textFieldState,
-                isInSelectionMode = sweetSelectState.isInSelectionMode,
                 sortingMenu = {
                     SortingDropdownMenu(
                         isSortedAscending = sortLogsAscending,
@@ -138,6 +137,12 @@ fun SharedTransitionScope.CallLogsScreen(
                         }
                     }
                 },
+                onNavigate = onNavigate
+            )
+        },
+        bottomBar = {
+            MainSearchbar(
+                isInSelectionMode = sweetSelectState.isInSelectionMode,
                 fab = {},
                 selectedBar = {
                     // loaded logs only
@@ -202,7 +207,7 @@ fun SharedTransitionScope.CallLogsScreen(
                 }
             ) {
                 LazyColumn(
-                    contentPadding = paddingValues
+                    modifier = Modifier.fillMaxSize().padding(paddingValues)
                 ) {
                     item(LazyListKeys.VOICEMAIL) {
 
@@ -250,7 +255,7 @@ fun SharedTransitionScope.CallLogsScreen(
                                         ),
                                         modifier = Modifier
                                             .animateItem()
-                                            .padding(horizontal = 20.dp, vertical = 10.dp)
+                                            .padding(horizontal = 16.dp, vertical = 6.dp)
                                     )
                                 }
 

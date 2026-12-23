@@ -43,8 +43,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -79,10 +77,8 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.retain.retain
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -117,7 +113,6 @@ import com.sosauce.nekobites.animations.AnimatedFab
 import com.sosauce.nekobites.animations.bouncySpec
 import com.sosauce.nekobites.components.LoadingBox
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import java.io.File
 import java.time.Instant
@@ -428,70 +423,60 @@ fun SharedTransitionScope.EditContactScreen(
                     }
                 }
 
-                Spacer(Modifier.height(25.dp))
+                Spacer(Modifier.height(14.dp))
 
+                val placements by com.sosauce.cinnamon.core.datastore.rememberPreference(
+                    com.sosauce.cinnamon.core.datastore.PreferencesKeys.PLACEMENTS, emptySet<String>())
+                val category = rawContact.placementChange ?: placements.firstOrNull {
+                    it.startsWith("${rawContact.contactId}:")
+                }?.substringAfter(':') ?: "auto"
+                val kinds = listOf("auto" to R.string.category_auto, "people" to R.string.category_people,
+                    "business" to R.string.category_business, "service" to R.string.category_service,
+                    "bottom" to R.string.category_bottom)
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    kinds.forEach { (kind, title) ->
+                        androidx.compose.material3.FilterChip(selected = category == kind,
+                            onClick = { rawContact = rawContact.copy(placementChange = kind) },
+                            label = { Text(stringResource(title)) })
+                    }
+                }
+                var more by remember(state.rawContact) { mutableStateOf(false) }
+                val business = category == "business" || (category == "auto" && !rawContact.company.isNullOrBlank())
+                val service = category == "service"
                 FieldGroup {
                     ContactEditTextField(
-                        value = rawContact.firstName ?: "",
-                        label = R.string.first_name,
-                        leadingIcon = R.drawable.contact,
-                        onValueChange = {
-                            rawContact = rawContact.copy(firstName = it)
-                        },
-                        onClickRemove = null
-                    )
-                    ContactEditTextField(
-                        value = rawContact.middleName ?: "",
-                        label = R.string.middle_name,
-                        leadingIcon = R.drawable.contact,
-                        onValueChange = {
-                            rawContact = rawContact.copy(middleName = it)
-                        },
-                        onClickRemove = null
-                    )
-                    ContactEditTextField(
-                        value = rawContact.lastName ?: "",
-                        label = R.string.last_name,
-                        leadingIcon = R.drawable.contact,
-                        onValueChange = {
-                            rawContact = rawContact.copy(lastName = it)
-                        },
-                        onClickRemove = null
-                    )
-                    ContactEditTextField(
-                        value = rawContact.phoneticFirstName ?: "",
-                        label = R.string.phonetic_first_name,
-                        leadingIcon = R.drawable.contact,
-                        onValueChange = { rawContact = rawContact.copy(phoneticFirstName = it) },
-                        onClickRemove = null
-                    )
-                    ContactEditTextField(
-                        value = rawContact.phoneticMiddleName ?: "",
-                        label = R.string.phonetic_middle_name,
-                        leadingIcon = R.drawable.contact,
-                        onValueChange = { rawContact = rawContact.copy(phoneticMiddleName = it) },
-                        onClickRemove = null
-                    )
-                    ContactEditTextField(
-                        value = rawContact.phoneticLastName ?: "",
-                        label = R.string.phonetic_last_name,
-                        leadingIcon = R.drawable.contact,
-                        onValueChange = { rawContact = rawContact.copy(phoneticLastName = it) },
-                        onClickRemove = null
-                    )
-                    ContactEditTextField(
-                        value = rawContact.company ?: "",
-                        label = R.string.company,
-                        leadingIcon = R.drawable.company,
-                        onValueChange = {
-                            rawContact = rawContact.copy(company = it)
-                        },
-                        onClickRemove = null
-                    )
+                        value = listOfNotNull(rawContact.phoneticFirstName, rawContact.phoneticMiddleName,
+                            rawContact.phoneticLastName).filter { it.isNotEmpty() }.joinToString(" "),
+                        label = R.string.ci_phonetic, leadingIcon = R.drawable.contact,
+                        onValueChange = { rawContact = rawContact.copy(phoneticFirstName = it,
+                            phoneticMiddleName = null, phoneticLastName = null) }, onClickRemove = null)
+                    if (business || more || !rawContact.company.isNullOrBlank()) {
+                        ContactEditTextField(value = rawContact.company.orEmpty(), label = R.string.company,
+                            leadingIcon = R.drawable.company, onValueChange = { rawContact = rawContact.copy(company = it) },
+                            onClickRemove = null)
+                    }
+                    if (!business || more || !rawContact.firstName.isNullOrBlank()) {
+                        ContactEditTextField(value = rawContact.firstName.orEmpty(), label = R.string.first_name,
+                            leadingIcon = R.drawable.contact, onValueChange = { rawContact = rawContact.copy(firstName = it) },
+                            onClickRemove = null)
+                    }
+                    if (more || !rawContact.middleName.isNullOrBlank()) {
+                        ContactEditTextField(value = rawContact.middleName.orEmpty(), label = R.string.middle_name,
+                            leadingIcon = R.drawable.contact, onValueChange = { rawContact = rawContact.copy(middleName = it) },
+                            onClickRemove = null)
+                    }
+                    if ((!business && !service) || more || !rawContact.lastName.isNullOrBlank()) {
+                        ContactEditTextField(value = rawContact.lastName.orEmpty(), label = R.string.last_name,
+                            leadingIcon = R.drawable.contact, onValueChange = { rawContact = rawContact.copy(lastName = it) },
+                            onClickRemove = null)
+                    }
+                }
+                androidx.compose.material3.TextButton(onClick = { more = !more }) {
+                    Text(stringResource(if (more) R.string.ci_less else R.string.ci_more))
                 }
 
                 if (assignedGroups.isNotEmpty()) {
-                    Spacer(Modifier.height(25.dp))
+                    Spacer(Modifier.height(14.dp))
                     FieldGroup {
                         assignedGroups.forEach { group ->
                             LabelRow(
@@ -504,7 +489,7 @@ fun SharedTransitionScope.EditContactScreen(
                     }
                 }
 
-                Spacer(Modifier.height(25.dp))
+                Spacer(Modifier.height(14.dp))
 
                 ContactDataSection(
                     items = rawContact.phoneNumbers,
@@ -514,6 +499,18 @@ fun SharedTransitionScope.EditContactScreen(
                     addLabelRes = R.string.add_phone,
                     valueProvider = { it.number },
                     rowExtras = { index, phone ->
+                        if (phone.type == ContactsContract.CommonDataKinds.Phone.TYPE_CUSTOM) {
+                            androidx.compose.material3.OutlinedTextField(
+                                value = phone.customLabel.orEmpty(),
+                                onValueChange = { label ->
+                                    rawContact = rawContact.copy(phoneNumbers = rawContact.phoneNumbers.copyMutate {
+                                        this[index] = this[index].copy(customLabel = label)
+                                    })
+                                },
+                                label = { Text(stringResource(R.string.ci_label)) }, singleLine = true,
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)
+                            )
+                        }
                         TypeAndDefaultRow(
                             type = phone.type,
                             types = PhoneTypes,
@@ -925,16 +922,6 @@ private fun ContactEditTextField(
     bottomContent: (@Composable () -> Unit)? = null
 ) {
 
-    val state = rememberTextFieldState(initialText = value)
-    val currentOnValueChange by rememberUpdatedState(onValueChange)
-
-    LaunchedEffect(state) {
-        snapshotFlow { state.text.toString() }
-            .distinctUntilChanged()
-            .collect(currentOnValueChange)
-    }
-
-
     val colors = MaterialTheme.colorScheme
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
@@ -953,7 +940,7 @@ private fun ContactEditTextField(
     ) {
         Column {
             TextField(
-                state = state,
+                value = value, onValueChange = onValueChange,
                 label = {
                     Text(
                         text = stringResource(label),
@@ -967,7 +954,7 @@ private fun ContactEditTextField(
                         contentDescription = null
                     )
                 },
-                lineLimits = TextFieldLineLimits.SingleLine,
+                singleLine = true,
                 keyboardOptions = KeyboardOptions(
                     keyboardType = keyboardType
                 ),
@@ -1173,6 +1160,7 @@ private fun <T> ContactDataSection(
 }
 
 private val PhoneTypes = listOf(
+    ContactsContract.CommonDataKinds.Phone.TYPE_CUSTOM,
     ContactsContract.CommonDataKinds.Phone.TYPE_MOBILE,
     ContactsContract.CommonDataKinds.Phone.TYPE_HOME,
     ContactsContract.CommonDataKinds.Phone.TYPE_WORK,

@@ -110,12 +110,16 @@ fun SharedTransitionScope.ConversationsScreen(
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
-        bottomBar = {
-
-            MainSearchbar(
+        topBar = {
+            com.sosauce.cinnamon.core.ui.components.searchbars.CuteSearchbar2(
                 textFieldState = textFieldState,
-                isInSelectionMode = sweetSelectState.isInSelectionMode,
                 sortingMenu = {},
+                onNavigate = onNavigate
+            )
+        },
+        bottomBar = {
+            MainSearchbar(
+                isInSelectionMode = sweetSelectState.isInSelectionMode,
                 fab = {
                     AnimatedVisibility(
                         visible = isDefaultSmsApp,
@@ -201,8 +205,8 @@ fun SharedTransitionScope.ConversationsScreen(
             ) {
                 LazyColumn(
                     modifier = Modifier
-                        .fillMaxSize(),
-                    contentPadding = paddingValues,
+                        .fillMaxSize().padding(paddingValues),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 4.dp),
                     state = listState
                 ) {
                     item(LazyListKeys.ARCHIVED) {
@@ -324,7 +328,7 @@ private fun LazyListScope.threadsList(
 ) {
     item(LazyListKeys.PINNED_CONVERSATIONS) {
         LazyRow(
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier
                 .fillMaxWidth()

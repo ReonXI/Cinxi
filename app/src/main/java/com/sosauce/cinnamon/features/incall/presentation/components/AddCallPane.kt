@@ -2,16 +2,14 @@
 
 package com.sosauce.cinnamon.features.incall.presentation.components
 
-import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -22,18 +20,14 @@ import androidx.compose.foundation.text.input.insert
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.contentColorFor
-import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -134,192 +128,178 @@ private fun AddCallPaneContent(
     }
 
 
-    Scaffold(
-        bottomBar = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
-                    )
-                    .navigationBarsPadding()
+    com.sosauce.cinnamon.features.phone.presentation.dialer.AdaptiveDialer(
+        enabled = textFieldState.text.isNotBlank(),
+        callIcon = R.drawable.add_call_filled,
+        callLabel = R.string.add_call,
+        onCall = { onCallNumber(textFieldState.text.toString()) },
+        input = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    DisableSoftKeyboard {
-                        TextField(
-                            state = textFieldState,
-                            lineLimits = TextFieldLineLimits.SingleLine,
-                            shape = RoundedCornerShape(50.dp),
-                            modifier = Modifier
-                                .padding(10.dp)
-                                .fillMaxWidth()
-                                .focusRequester(focusRequester),
-                            colors = TextFieldDefaults.colors(
-                                focusedIndicatorColor = Color.Transparent,
-                                unfocusedIndicatorColor = Color.Transparent,
-                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                            ),
-                            placeholder = {
-                                Text(
-                                    text = stringResource(R.string.enter_number)
+                DisableSoftKeyboard {
+                    TextField(
+                        state = textFieldState,
+                        lineLimits = TextFieldLineLimits.SingleLine,
+                        shape = RoundedCornerShape(50.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(focusRequester),
+                        colors = TextFieldDefaults.colors(
+                            focusedIndicatorColor = Color.Transparent,
+                            unfocusedIndicatorColor = Color.Transparent,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        ),
+                        placeholder = {
+                            Text(
+                                text = stringResource(R.string.enter_number)
+                            )
+                        },
+                        leadingIcon = {
+                            IconButton(
+                                onClick = onDismiss,
+                                shapes = IconButtonDefaults.shapes()
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.back),
+                                    contentDescription = stringResource(R.string.back)
                                 )
-                            },
-                            leadingIcon = {
-                                IconButton(
-                                    onClick = onDismiss,
-                                    shapes = IconButtonDefaults.shapes()
-                                ) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.back),
-                                        contentDescription = null
-                                    )
+                            }
+                        },
+                        trailingIcon = {
+                            IconButton(
+                                onClick = { textFieldState.backspace() },
+                                shapes = IconButtonDefaults.shapes(),
+                                enabled = textFieldState.text.isNotEmpty()
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.backspace),
+                                    contentDescription = stringResource(R.string.backspace)
+                                )
+                            }
+                        }
+                    )
+                }
+            }
+        },
+        keys = { keyHeight ->
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    dialpadLayout.fastForEach { rowKeys ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            rowKeys.fastForEach { number ->
+                                val letters = t9Map[number] ?: ""
+                                val onLongClick = remember {
+                                    when {
+                                        letters == "+" -> {
+                                            { textFieldState.edit { insert(selection.start, "+") } }
+                                        }
+                                        else -> null
+                                    }
                                 }
-                            },
-                            trailingIcon = {
-                                IconButton(
-                                    onClick = { textFieldState.backspace() },
-                                    shapes = IconButtonDefaults.shapes(),
-                                    enabled = textFieldState.text.isNotEmpty()
-                                ) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.backspace),
-                                        contentDescription = stringResource(R.string.backspace)
+
+                                LongClickButton(
+                                    onClick = {
+                                        textFieldState.edit {
+                                            insert(textFieldState.text.length, number)
+                                        }
+                                    },
+                                    onLongClick = onLongClick,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = keyHeight),
+                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(2.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                        contentColor = contentColorFor(MaterialTheme.colorScheme.surfaceContainerHighest)
                                     )
+                                ) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text(
+                                            text = number,
+                                            style = MaterialTheme.typography.titleLargeEmphasized.copy(
+                                                fontWeight = FontWeight.ExtraBold
+                                            )
+                                        )
+                                        if (letters.isNotEmpty()) Text(
+                                            text = letters,
+                                            style = MaterialTheme.typography.labelSmallEmphasized.copy(
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                        )
+                                    }
                                 }
                             }
+                        }
+                    }
+                }
+            }
+        },
+        results = {
+            val resultListState = androidx.compose.foundation.lazy.rememberLazyListState()
+            androidx.compose.runtime.LaunchedEffect(textFieldState.text.toString()) {
+                resultListState.scrollToItem(0)
+            }
+            LazyColumn(
+                state = resultListState,
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 4.dp),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                val onContactClick: (CuteContact) -> Unit = { contact ->
+                    if (contact.phoneNumbers.size > 1) {
+                        numberPickerContact = contact
+                    } else {
+                        contact.phoneNumbers.firstOrNull()?.let {
+                            onCallNumber(it.number)
+                        }
+                    }
+                }
+
+                contactsList(
+                    favorites = state.favorites,
+                    inlineFavorites = textFieldState.text.isNotBlank(),
+                    contacts = contacts,
+                    emptyState = {
+                        NoXFound(
+                            headlineText = R.string.no_contacts_found,
+                            bodyText = R.string.no_contacts_add_call,
+                            icon = R.drawable.contacts
+                        )
+                    },
+                    favoriteContactItem = { contact ->
+                        FavoriteContact(
+                            modifier = Modifier.animateItem(),
+                            contact = contact,
+                            isSelected = false,
+                            onClick = { onContactClick(contact) },
+                            onLongClick = {},
+                            showNumber = true
                         )
                     }
-                }
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.padding(horizontal = 5.dp)
-                    ) {
-                        dialpadLayout.fastForEach { rowKeys ->
-                            Row(
-                                modifier = Modifier
-                                    .padding(vertical = 5.dp)
-                                    .fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                rowKeys.fastForEach { number ->
-                                    val letters = t9Map[number] ?: ""
-                                    val onLongClick = remember {
-                                        when {
-                                            letters == "+" -> {
-                                                { textFieldState.edit { insert(selection.start, "+") } }
-                                            }
-                                            else -> null
-                                        }
-                                    }
-
-                                    LongClickButton(
-                                        onClick = {
-                                            textFieldState.edit {
-                                                insert(textFieldState.text.length, number)
-                                            }
-                                        },
-                                        onLongClick = onLongClick,
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(64.dp),
-                                        contentPadding = ButtonDefaults.ContentPadding,
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                            contentColor = contentColorFor(MaterialTheme.colorScheme.surfaceContainerHighest)
-                                        )
-                                    ) {
-                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                            Text(
-                                                text = number,
-                                                style = MaterialTheme.typography.headlineSmallEmphasized.copy(
-                                                    fontWeight = FontWeight.ExtraBold
-                                                )
-                                            )
-                                            Text(
-                                                text = letters,
-                                                style = MaterialTheme.typography.labelSmallEmphasized.copy(
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    fontWeight = FontWeight.SemiBold
-                                                )
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        FilledIconButton(
-                            onClick = { onCallNumber(textFieldState.text.toString()) },
-                            shapes = IconButtonDefaults.shapes(),
-                            modifier = Modifier
-                                .padding(top = 10.dp)
-                                .fillMaxWidth(0.5f)
-                                .align(Alignment.CenterHorizontally)
-                                .size(IconButtonDefaults.mediumContainerSize(IconButtonDefaults.IconButtonWidthOption.Wide)),
-                            enabled = textFieldState.text.isNotBlank()
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.add_call_filled),
-                                contentDescription = null
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    ) { paddingValues ->
-        LazyColumn(
-            contentPadding = paddingValues,
-            modifier = Modifier.padding(horizontal = 10.dp)
-        ) {
-            val onContactClick: (CuteContact) -> Unit = { contact ->
-                if (contact.phoneNumbers.size > 1) {
-                    numberPickerContact = contact
-                } else {
-                    contact.phoneNumbers.firstOrNull()?.let {
-                        onCallNumber(it.number)
-                    }
-                }
-            }
-
-            contactsList(
-                favorites = state.favorites,
-                contacts = contacts,
-                emptyState = {
-                    NoXFound(
-                        headlineText = R.string.no_contacts_found,
-                        bodyText = R.string.no_contacts_add_call,
-                        icon = R.drawable.contacts
-                    )
-                },
-                favoriteContactItem = { contact ->
-                    FavoriteContact(
+                ) { contact ->
+                    ContactListItem(
                         modifier = Modifier.animateItem(),
                         contact = contact,
                         isSelected = false,
                         onClick = { onContactClick(contact) },
-                        onLongClick = {},
                         showNumber = true
                     )
                 }
-            ) { contact ->
-                ContactListItem(
-                    modifier = Modifier.animateItem(),
-                    contact = contact,
-                    isSelected = false,
-                    onClick = { onContactClick(contact) },
-                    showNumber = true
-                )
             }
         }
-
-    }
+    )
 }
 
 @Composable

@@ -25,7 +25,8 @@ data class RawContactEdit(
     val emails: List<ContactEmail> = emptyList(),
     val addresses: List<ContactAddress> = emptyList(),
     val events: List<ContactEvent> = emptyList(),
-    val websites: List<String> = emptyList()
+    val websites: List<String> = emptyList(),
+    val placementChange: String? = null
 ) {
     val photo = photoString?.toUri()
 }

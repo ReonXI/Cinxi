@@ -161,11 +161,13 @@ class ContactsImportRepository(
 
     private fun VCard.toRawContactEdit(): RawContactEdit {
         val structuredName = structuredName
-        val phones = telephoneNumbers.mapNotNull { tel ->
-            val number = tel.text ?: return@mapNotNull null
+        val phones = telephoneNumbers.mapIndexedNotNull { index, tel ->
+            val number = tel.text ?: return@mapIndexedNotNull null
+            val custom = extendedProperties.firstOrNull { it.propertyName.equals("X-CINXI-LABEL-$index", true) }?.value
             ContactPhone(
                 number = number,
-                type = tel.types.firstOrNull()?.let {
+                customLabel = custom,
+                type = if (!custom.isNullOrBlank()) Phone.TYPE_CUSTOM else tel.types.firstOrNull()?.let {
                     when (it) {
                         TelephoneType.CELL -> Phone.TYPE_MOBILE
                         TelephoneType.HOME -> Phone.TYPE_HOME

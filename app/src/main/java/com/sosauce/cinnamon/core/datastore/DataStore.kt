@@ -24,7 +24,6 @@ import com.sosauce.cinnamon.core.utils.SwipeAction
 import com.sosauce.cinnamon.features.phone.domain.CallConfirmationMode
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.runBlocking
 
 private const val PREFERENCES_NAME = "settings"
 
@@ -35,6 +34,7 @@ data object PreferencesKeys {
     val FILTER_PAUSE = longPreferencesKey("filter_pause")
     val FILTER_EXCEPTIONS = stringSetPreferencesKey("filter_exceptions")
     val FILTER_PREFIXES = stringSetPreferencesKey("filter_prefixes")
+    val PROFILE_URI = stringPreferencesKey("cinxi_profile_uri")
     val MY_PROFILE = stringPreferencesKey("cinxi_profile")
     val NUMBER_ACCOUNTS = stringSetPreferencesKey("cinxi_call_accounts")
     val SERVICE_TAGS = stringSetPreferencesKey("cinxi_service_tags")
@@ -227,10 +227,9 @@ fun rememberInitialScreen() = rememberPreference(DEFAULT_TAB, DefaultTabOption.D
 fun rememberLastCrash() = rememberPreference(LAST_CRASH_LOG, "")
 
 @Composable
-fun rememberInitialScreenBlocking(): Int {
+fun rememberStartupTab(): Int? {
     val context = LocalContext.current
-
-    return runBlocking {
-        context.dataStore.data.map { it[DEFAULT_TAB] ?: DefaultTabOption.DIALER }.first()
-    }
+    return androidx.compose.runtime.produceState<Int?>(null, context) {
+        value = context.dataStore.data.first()[DEFAULT_TAB] ?: DefaultTabOption.DIALER
+    }.value
 }

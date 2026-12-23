@@ -106,7 +106,10 @@ class ContactsBackupRepository(
             vcard.structuredName = structuredName
         }
 
-        entity.phoneNumbers.forEach { phone ->
+        entity.phoneNumbers.forEachIndexed { index, phone ->
+            if (phone.type == 0) phone.customLabel?.takeIf { it.isNotBlank() }?.let {
+                vcard.addExtendedProperty("X-CINXI-LABEL-$index", it)
+            }
             val telephone = Telephone(phone.number)
             mapPhoneType(phone.type)?.let { telephone.types.add(it) }
             vcard.addTelephoneNumber(telephone)

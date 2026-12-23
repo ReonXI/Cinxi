@@ -38,7 +38,7 @@ import androidx.navigation3.scene.Scene
 import androidx.navigation3.ui.NavDisplay
 import androidx.paging.compose.collectAsLazyPagingItems
 import com.sosauce.cinnamon.R
-import com.sosauce.cinnamon.core.datastore.rememberInitialScreenBlocking
+import com.sosauce.cinnamon.core.datastore.rememberStartupTab
 import com.sosauce.cinnamon.core.ui.ChatColor
 import com.sosauce.cinnamon.core.ui.components.dialogs.CallConfirmationDialog
 import com.sosauce.cinnamon.core.ui.components.dialogs.SimPickerDialog
@@ -105,9 +105,12 @@ private fun tabMetadata(screen: Screen) = metadata {
 }
 
 private fun AnimatedContentTransitionScope<Scene<NavKey>>.tabTransition(): ContentTransform? {
-    val from = initialState.metadata[TabIndex] ?: return null
-    val to = targetState.metadata[TabIndex] ?: return null
-    return if (to < from) navBackTransition() else navForwardTransition()
+    if (initialState.metadata[TabIndex] == null) return null
+    if (targetState.metadata[TabIndex] == null) return null
+    return androidx.compose.animation.ContentTransform(
+        androidx.compose.animation.EnterTransition.None,
+        androidx.compose.animation.ExitTransition.None
+    )
 }
 
 @Composable
@@ -117,7 +120,7 @@ fun Nav(
 
     val context = LocalContext.current
     val resources = LocalResources.current
-    val initialTab = rememberInitialScreenBlocking()
+    val initialTab = rememberStartupTab() ?: return
     val backStack = rememberNavBackStack(initialTab.tabToScreen())
 
     // Launched when a call/message is refused because Cinnamon isn't the default app for it

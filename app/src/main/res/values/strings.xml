@@ -611,7 +611,7 @@
     <string name="profile_help">Add your numbers to keep your contact cards here. Saved only in Cinxi.</string>
     <string name="profile_link">Add to my profile</string>
     <string name="profile_open">Open saved contact</string>
-    <string name="profile_invalid">Enter one phone number per line.</string>
+    <string name="profile_invalid">Check each number. Use 3 to 15 digits with an optional leading +.</string>
     <string name="cinxi_orange">Orange</string>
     <string name="cinxi_ooredoo">Ooredoo</string>
     <string name="cinxi_public">Public service</string>
@@ -622,4 +622,13 @@
     <string name="cinxi_missing">SIM unavailable</string>
     <string name="cinxi_save_error">Could not save changes</string>
     <string name="contact_note_export">Saved with the contact. Notes can sync to its account and are included in vCard exports.</string>
+    <string name="cinxi_hide_pad">Hide keypad</string>
+    <string name="cinxi_show_pad">Show keypad</string>
+    <string name="ci_photo">Choose photo</string>
+    <string name="ci_photo_error">Cannot keep access to this photo. Choose another image.</string>
+    <string name="ci_remove">Remove</string>
+    <string name="ci_phonetic">Phonetic name</string>
+    <string name="ci_label">Custom phone label</string>
+    <string name="ci_more">More name fields</string>
+    <string name="ci_less">Fewer name fields</string>
 </resources>

@@ -10,7 +10,7 @@ import com.sosauce.cinnamon.features.messaging.domain.CuteConversation
 @Composable
 fun ConversationIcon(
     conversation: CuteConversation,
-    size: Dp = 50.dp,
+    size: Dp = 40.dp,
     highQuality: Boolean = false
 ) {
     DefaultContactIcon(

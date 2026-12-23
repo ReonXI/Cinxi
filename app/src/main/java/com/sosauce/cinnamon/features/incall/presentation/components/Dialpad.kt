@@ -2,6 +2,7 @@
 
 package com.sosauce.cinnamon.features.incall.presentation.components
 
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -124,8 +125,8 @@ fun DialpadKeys(
                         ),
                         modifier = Modifier
                             .weight(1f)
-                            .height(64.dp),
-                        contentPadding = ButtonDefaults.ContentPadding
+                            .heightIn(min = 52.dp),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(2.dp)
                     ) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -133,7 +134,7 @@ fun DialpadKeys(
                         ) {
                             Text(
                                 text = number.toString(),
-                                style = MaterialTheme.typography.headlineSmallEmphasized
+                                style = MaterialTheme.typography.titleLargeEmphasized
                             )
                             val sub = when (number) {
                                 '2' -> "ABC"

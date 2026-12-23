@@ -100,10 +100,9 @@ fun SharedTransitionScope.ContactsScreen(
     }
 
     Scaffold(
-        bottomBar = {
-            MainSearchbar(
+        topBar = {
+            com.sosauce.cinnamon.core.ui.components.searchbars.CuteSearchbar2(
                 textFieldState = textFieldState,
-                isInSelectionMode = sweetSelectState.isInSelectionMode,
                 sortingMenu = {
                     SortingDropdownMenu(
                         isSortedAscending = sortContactsAscending,
@@ -125,7 +124,9 @@ fun SharedTransitionScope.ContactsScreen(
                                 },
                                 text = { Text(stringResource(R.string.all)) }
                             )
-                            state.labelsToCount.onEachIndexed { index, [label, count] ->
+                            state.labelsToCount.onEachIndexed { index, entry ->
+                                val label = entry.key
+                                val count = entry.value
                                 SelectableDropdownMenuItem(
                                     selected = state.labelFilter == label,
                                     onClick = {
@@ -170,6 +171,12 @@ fun SharedTransitionScope.ContactsScreen(
                         }
                     }
                 },
+                onNavigate = onNavigate
+            )
+        },
+        bottomBar = {
+            MainSearchbar(
+                isInSelectionMode = sweetSelectState.isInSelectionMode,
                 fab = {
                     AnimatedVisibility(
                         visible = isDefaultApp,
@@ -238,11 +245,8 @@ fun SharedTransitionScope.ContactsScreen(
                 }
             ) {
                 LazyColumn(
-                    contentPadding = paddingValues
+                    modifier = Modifier.fillMaxSize().padding(paddingValues)
                 ) {
-                    if (textFieldState.text.isBlank() && !sweetSelectState.isInSelectionMode) {
-                        item(key = "cinxi_me") { MyProfileCard(onNavigate) }
-                    }
                     // selects the contact while in selection mode, opens it otherwise
                     val onContactClick: (CuteContact) -> Unit = { contact ->
                         if (sweetSelectState.isInSelectionMode) {
@@ -349,13 +353,20 @@ fun LazyListScope.contactsList(
     favorites: List<CuteContact>,
     contacts: LazyPagingItems<ContactsListItem>,
     emptyState: @Composable LazyItemScope.() -> Unit,
+    inlineFavorites: Boolean = false,
     favoriteContactItem: @Composable LazyItemScope.(CuteContact) -> Unit,
     contactItem: @Composable LazyItemScope.(CuteContact) -> Unit,
 ) {
-    if (favorites.isNotEmpty()) {
+    if (inlineFavorites && favorites.isNotEmpty()) {
+        items(
+            items = favorites,
+            key = { "match_" + it.id },
+            contentType = { "matchedFavorite" }
+        ) { contact -> contactItem(contact) }
+    } else if (favorites.isNotEmpty()) {
         item(LazyListKeys.FAVORITE_CONTACTS) {
             LazyRow(
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -383,7 +394,7 @@ fun LazyListScope.contactsList(
                         color = MaterialTheme.colorScheme.primary
                     ),
                     modifier = Modifier
-                        .padding(horizontal = 20.dp, vertical = 10.dp)
+                        .padding(horizontal = 16.dp, vertical = 6.dp)
                         .animateItem()
                 )
             }
@@ -426,7 +437,7 @@ fun LazyPagingItems<ContactsListItem>.loadedContacts(): List<CuteContact> =
 //            item(LazyListKeys.FAVORITE_CONTACTS) {
 //                Row(
 //                    verticalAlignment = Alignment.CenterVertically,
-//                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+//                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
 //                ) {
 //                    Icon(
 //                        painter = painterResource(R.drawable.favorite_filled),
@@ -466,7 +477,7 @@ fun LazyPagingItems<ContactsListItem>.loadedContacts(): List<CuteContact> =
 //                    style = MaterialTheme.typography.bodyLargeEmphasized.copy(
 //                        color = MaterialTheme.colorScheme.primary
 //                    ),
-//                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
+//                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
 //                )
 //            }
 //            with(sharedTransitionScope) {

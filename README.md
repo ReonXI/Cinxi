@@ -1,4 +1,4 @@
-# Cinxi Alpha 3
+# Cinxi Alpha 4
 
 Open this folder in Android Studio. Read [the Cinxi upgrade guide](CINXI.md) before updating your phone. The [earlier fork notes](PRIVACY-FORK.md) describe the inherited privacy settings.
 
