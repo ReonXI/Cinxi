@@ -26,6 +26,7 @@ val Call.compatState
     get() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         details?.state ?: Call.STATE_NEW
     } else {
+        @Suppress("DEPRECATION") // Call.Details.state requires API 31.
         state
     }
 

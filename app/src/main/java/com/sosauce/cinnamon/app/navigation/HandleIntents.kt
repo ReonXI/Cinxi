@@ -14,6 +14,7 @@ fun NavBackStack<NavKey>.handleIntent(
     if (intent == null) return
 
     when (intent.action) {
+        com.sosauce.cinnamon.core.utils.ScreeningHistory.OPEN -> add(Screen.BlockReport)
         CuteIntents.NOTIFICATION_NAVIGATE_TO_THREAD -> {
             val threadId = intent.getLongExtra("threadId", 0L)
             add(Screen.ConversationDetails(threadId))

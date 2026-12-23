@@ -24,6 +24,14 @@ class BottomBarViewModel(
     private val cuteTelephonyManager: CuteTelephonyManager
 ) : ViewModel() {
 
+    val siblingDrafts = conversationSettingsDao.getAllDrafts()
+    fun transferDraft(source: Long,text: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            conversationSettingsDao.upsertDraft(threadId,text)
+            conversationSettingsDao.clearIfUnchanged(source,text)
+        }
+    }
+
     val textFieldState = TextFieldState(prefilledMessage)
     private val _state = MutableStateFlow(BottomBarState())
     val state = _state.asStateFlow()
@@ -41,9 +49,7 @@ class BottomBarViewModel(
             // draft should not replace/be appended to a prefilled message
             if (prefilledMessage.isEmpty()) {
                 val draft = conversationSettingsDao.getDraftForThread(threadId).first().orEmpty()
-                textFieldState.edit {
-                    append(draft)
-                }
+                if (textFieldState.text.isEmpty()) textFieldState.edit { append(draft) }
             }
         }
     }

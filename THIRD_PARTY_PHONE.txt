@@ -1,3 +1,4 @@
+line_types.txt adapted from Google libphonenumber PhoneNumberMetadata.xml (fixed and mobile patterns grouped by country code). Copyright (C) 2009 The Libphonenumber Authors. Apache 2.0.
 CallingPlans.kt and NumberDisplay.kt contain adapted numbering metadata.
 Google libphonenumber contributors, python-phonenumbers contributors (David Drysdale et al.).
 https://github.com/google/libphonenumber

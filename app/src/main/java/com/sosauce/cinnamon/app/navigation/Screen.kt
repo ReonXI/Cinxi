@@ -42,6 +42,9 @@ sealed class Screen : NavKey {
     data object Settings : Screen()
 
     @Serializable
+    data object BlockReport : Screen()
+
+    @Serializable
     data object ArchivedThreads : Screen()
 
     @Serializable

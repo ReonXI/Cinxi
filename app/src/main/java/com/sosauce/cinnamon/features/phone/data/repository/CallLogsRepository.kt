@@ -2,13 +2,15 @@
 
 package com.sosauce.cinnamon.features.phone.data.repository
 
+import kotlinx.coroutines.flow.drop
+import com.sosauce.cinnamon.core.book.PrivateBook
 import android.content.ContentProviderOperation
 import android.content.ContentValues
 import android.content.Context
 import android.database.Cursor
 import android.provider.CallLog
 import android.provider.ContactsContract
-import android.telephony.PhoneNumberUtils
+import com.sosauce.cinnamon.core.utils.sameAddress
 import androidx.compose.ui.util.fastForEach
 import androidx.compose.ui.util.fastMap
 import com.sosauce.cinnamon.R
@@ -140,6 +142,7 @@ class CallLogsRepository(
         val cachedName = cursor.getColumnIndexOrThrow(CallLog.Calls.CACHED_NAME)
         val location = cursor.getColumnIndexOrThrow(CallLog.Calls.GEOCODED_LOCATION)
         val photo = cursor.getColumnIndexOrThrow(CallLog.Calls.CACHED_PHOTO_URI)
+        val androidContact = cursor.getColumnIndexOrThrow(CallLog.Calls.CACHED_LOOKUP_URI)
         val subId = cursor.getColumnIndexOrThrow(CallLog.Calls.PHONE_ACCOUNT_ID)
     }
 
@@ -161,14 +164,13 @@ class CallLogsRepository(
         val date = cursor.getLong(columns.date)
         val duration = cursor.getLong(columns.duration)
         val presentation = cursor.getInt(columns.presentation)
-        val cachedName = cursor.getString(columns.cachedName).orEmpty()
+        // A system contact can outlive a private merge, deletion or former number.
+        val cachedName = if (cursor.getString(columns.androidContact).isNullOrBlank() &&
+            cursor.getString(columns.photo).isNullOrBlank()) cursor.getString(columns.cachedName).orEmpty() else ""
         val location = cursor.getString(columns.location)
-        val photo = cursor.getString(columns.photo)
         val subId =
             cursor.getString(columns.subId)?.let { accountSubIds[it] ?: it.toIntOrNull() } ?: 0
 
-        val needsName = cachedName.isEmpty()
-        val needsPhoto = photo.isNullOrEmpty()
 
         var resolvedName: String? = null
         var resolvedPhoto: String? = null
@@ -187,8 +189,8 @@ class CallLogsRepository(
             val lookupPhoto = cached.second
             isContact = lookupName != null
 
-            if (needsName) resolvedName = lookupName
-            if (needsPhoto) resolvedPhoto = lookupPhoto
+            resolvedName = lookupName
+            resolvedPhoto = lookupPhoto
         }
         val sim = sims[subId]
 
@@ -196,20 +198,23 @@ class CallLogsRepository(
             id = id,
             number = number.ifEmpty { context.getString(R.string.private_number) },
             contactId = lookupCache[number]?.third,
-            cachedName = cachedName.ifEmpty { resolvedName },
+            cachedName = resolvedName ?: cachedName.takeIf { it.isNotBlank() },
             hasCarrierName = cachedName.isNotEmpty() && !isContact,
             date = date,
             duration = duration,
             location = location,
             presentation = presentation,
             type = callType,
-            photo = if (!photo.isNullOrEmpty()) photo else resolvedPhoto,
+            photo = resolvedPhoto,
             sim = sim
         )
     }
 
 
-    fun observeCallLogChanges() = context.contentResolver.observe(CallLog.Calls.CONTENT_URI)
+    fun observeCallLogChanges() = kotlinx.coroutines.flow.merge(
+        context.contentResolver.observe(CallLog.Calls.CONTENT_URI),
+        context.contentResolver.observe(PrivateBook.contacts).drop(1)
+    )
 
     /**
      * Loads up to [limit] call logs (or runs of subsequent calls with the same number when
@@ -318,7 +323,7 @@ class CallLogsRepository(
         context.contentResolver.query(
             CallLog.Calls.CONTENT_URI,
             arrayOf(CallLog.Calls._ID),
-            "${CallLog.Calls.CACHED_NAME} LIKE ? ESCAPE '\\' OR ${CallLog.Calls.NUMBER} LIKE ? ESCAPE '\\'",
+            "(${CallLog.Calls.CACHED_LOOKUP_URI} IS NULL AND ${CallLog.Calls.CACHED_PHOTO_URI} IS NULL AND ${CallLog.Calls.CACHED_NAME} LIKE ? ESCAPE '\\') OR ${CallLog.Calls.NUMBER} LIKE ? ESCAPE '\\'",
             arrayOf(like, like),
             null
         )?.use { cursor ->
@@ -327,8 +332,9 @@ class CallLogsRepository(
 
         // numbers of contacts whose name matches, for logs without a cached name
         val contactNumbers = mutableListOf<String>()
+        val matchedNumbers = mutableMapOf<String, Boolean>()
         context.contentResolver.query(
-            ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+            PrivateBook.phones,
             arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER),
             "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} LIKE ? ESCAPE '\\'",
             arrayOf(like),
@@ -365,11 +371,8 @@ class CallLogsRepository(
                                 .filter(Char::isDigit)
                             )
 
-                    if (matchesDigits || contactNumbers.any {
-                            PhoneNumberUtils.compare(
-                                it,
-                                number
-                            )
+                    if (matchesDigits || matchedNumbers.getOrPut(number) {
+                            contactNumbers.any { sameAddress(it, number) }
                         }) {
                         ids.add(id)
                     }
@@ -430,6 +433,7 @@ class CallLogsRepository(
             CallLog.Calls.CACHED_NAME,
             CallLog.Calls.GEOCODED_LOCATION,
             CallLog.Calls.CACHED_PHOTO_URI,
+            CallLog.Calls.CACHED_LOOKUP_URI,
             CallLog.Calls.PHONE_ACCOUNT_ID
         )
     }

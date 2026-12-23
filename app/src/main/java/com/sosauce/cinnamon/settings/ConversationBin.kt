@@ -1,5 +1,6 @@
 package com.sosauce.cinnamon.settings
 
+import com.sosauce.nekobites.components.settings.SettingsClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -24,7 +25,7 @@ private fun CuteConversationEntity.caption() = participants.joinToString { it.di
 @Composable
 fun ConversationBin() {
     var showDialog by remember { mutableStateOf(false) }
-    TextButton(onClick = { showDialog = true }) { Text(stringResource(R.string.ci7_bin)) }
+    AssistChip(onClick = { showDialog = true }, label = { Text(stringResource(R.string.ci9_bin)) })
     if (!showDialog) return
     val context = LocalContext.current
     val prefs = koinInject<UserPreferences>()

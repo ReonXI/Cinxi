@@ -44,7 +44,6 @@ object FrameSummary {
         return {
             try { window.removeOnFrameMetricsAvailableListener(listener) } catch (_: RuntimeException) { /* Detached */ }
             worker.quitSafely()
-            Unit
         }
     }
 
@@ -74,6 +73,6 @@ fun DeviceChecks() {
                 FrameSummary.description(context)).joinToString("\n")
         }
     }
-    Text(snapshot, style = MaterialTheme.typography.bodySmall)
-    TextButton(onClick = { refresh++ }) { Text(stringResource(R.string.ci5_refresh)) }
+    com.sosauce.nekobites.components.settings.SettingsClickable(
+        title = stringResource(R.string.ci5_refresh), description = snapshot, onClick = { refresh++ })
 }

@@ -1,5 +1,6 @@
 package com.sosauce.cinnamon.core.telephony.message
 
+import com.sosauce.cinnamon.core.book.PrivateBook
 import android.app.PendingIntent
 import android.content.ContentUris
 import android.content.Context
@@ -51,7 +52,10 @@ class CuteTelephonyManager(
     private fun getSmsManager(subId: Int): SmsManager {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             context.getSystemService(SmsManager::class.java).createForSubscriptionId(subId)
-        } else SmsManager.getSmsManagerForSubscriptionId(subId)
+        } else {
+            @Suppress("DEPRECATION") // API 26–30
+            SmsManager.getSmsManagerForSubscriptionId(subId)
+        }
     }
 
 
@@ -65,14 +69,17 @@ class CuteTelephonyManager(
     suspend fun sendMessage(
         addresses: List<String>,
         message: String,
-        attachments: List<Uri>
+        attachments: List<Uri>,
+        selectedSim: Int? = null
     ): Boolean {
         if (!PermissionUtils.isDefaultSmsApp(context)) return false
 
         return try {
-            sendSmsOrMms(addresses, message, attachments)
+            sendSmsOrMms(addresses, message, attachments, selectedSim)
             true
-        } catch (_: SecurityException) {
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
             false
         }
     }
@@ -86,7 +93,8 @@ class CuteTelephonyManager(
      */
     suspend fun retryMessage(
         message: CuteMessage,
-        addresses: List<String>
+        addresses: List<String>,
+        selectedSim: Int? = null
     ): Boolean {
         if (message.type != MessageType.FAILED) return true
         if (!PermissionUtils.isDefaultSmsApp(context)) return false
@@ -96,7 +104,8 @@ class CuteTelephonyManager(
                 sendSmsOrMms(
                     addresses = addresses,
                     message = message.body,
-                    attachments = message.attachment?.attachmentDetails.orEmpty().fastMap { it.uri }
+                    attachments = message.attachment?.attachmentDetails.orEmpty().fastMap { it.uri },
+                    selectedSim = selectedSim
                 )
                 // parts are gone with the row, so only now can the failed one be removed
                 context.contentResolver.delete(
@@ -105,15 +114,18 @@ class CuteTelephonyManager(
                     null
                 )
             } else {
-                retrySms(message)
+                retrySms(message,addresses.singleOrNull(),selectedSim)
             }
             true
-        } catch (_: SecurityException) {
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            FailedDrafts.save(context,message.threadId,"content://sms/" + message.id,message.body)
             false
         }
     }
 
-    private suspend fun retrySms(message: CuteMessage) = withContext(Dispatchers.IO) {
+    private suspend fun retrySms(message: CuteMessage, chosen: String?, selectedSim: Int?) = withContext(Dispatchers.IO) {
         val uri = ContentUris.withAppendedId(Telephony.Sms.CONTENT_URI, message.id)
         val address = context.contentResolver.query(
             uri,
@@ -125,21 +137,32 @@ class CuteTelephonyManager(
             if (cursor.moveToFirst()) cursor.getString(0) else null
         } ?: return@withContext
 
+        check(!PrivateBook.isRestricted(context,address))
+        val sim = selectedSim ?: message.subId
+        if (chosen != null && com.sosauce.cinnamon.core.book.PrivateBook.numberKey(address) !=
+            com.sosauce.cinnamon.core.book.PrivateBook.numberKey(chosen)) {
+            sendSms(chosen,message.body,selectedSim = sim)
+            return@withContext
+        }
         context.contentResolver.update(
             uri,
-            contentValuesOf(Telephony.Sms.TYPE to Telephony.Sms.MESSAGE_TYPE_OUTBOX),
+            contentValuesOf(Telephony.Sms.TYPE to Telephony.Sms.MESSAGE_TYPE_OUTBOX).apply {
+                if (sim != null) put(Telephony.Sms.SUBSCRIPTION_ID,sim)
+            },
             null,
             null
         )
-        sendSms(address, message.body, existingUri = uri)
+        sendSms(address, message.body, existingUri = uri, selectedSim = sim)
     }
 
     private suspend fun sendSmsOrMms(
         addresses: List<String>,
         message: String,
-        attachments: List<Uri>
+        attachments: List<Uri>,
+        selectedSim: Int? = null
     ) {
 
+        check(withContext(Dispatchers.IO) { addresses.none { PrivateBook.isRestricted(context,it) } })
         val normalizedAddresses = addresses.fastMap {
             phoneNumberNormalizer.formatToE164(it)
         }
@@ -155,19 +178,19 @@ class CuteTelephonyManager(
                     sendMms(
                         addresses = normalizedAddresses,
                         message = if (index == attachments.lastIndex) message else "",
-                        attachment = attachment
+                        attachment = attachment, selectedSim = selectedSim
                     )
                 }
             } else {
                 sendMms(
                     addresses = normalizedAddresses,
                     message = message,
-                    attachment = null
+                    attachment = null, selectedSim = selectedSim
                 )
             }
         } else {
             normalizedAddresses.fastForEach { address ->
-                sendSms(address, message)
+                sendSms(address, message, selectedSim = selectedSim)
             }
         }
     }
@@ -205,58 +228,66 @@ class CuteTelephonyManager(
     private suspend fun sendSms(
         address: String,
         message: String,
-        existingUri: Uri? = null
+        existingUri: Uri? = null, selectedSim: Int? = null
     ) = withContext(Dispatchers.IO) {
-        val smsManager = getSmsManager(userPreferences.defaultMessagesSim.first())
+        check(!PrivateBook.isRestricted(context,address))
+        val sendingSim = selectedSim ?: userPreferences.defaultMessagesSim.first()
+        val smsManager = getSmsManager(sendingSim)
         val messageUri = existingUri
-            ?: saveSmsToDevice(address, message, Telephony.Sms.MESSAGE_TYPE_OUTBOX, read = 1)
-            ?: return@withContext
+            ?: saveSmsToDevice(address, message, Telephony.Sms.MESSAGE_TYPE_OUTBOX, read = 1, subscriptionId = sendingSim)
+            ?: error("Outbox unavailable")
 
-        val parts = smsManager.divideMessage(message)
-        val sentIntents = List(parts.size) { index ->
-            val sentIntent = Intent(context, SmsSentReceiver::class.java).apply {
-                data = Uri.withAppendedPath(messageUri, "sent/$index")
-                putExtra(SmsSentReceiver.MESSAGE_URI, messageUri.toString())
-            }
-            PendingIntent.getBroadcast(
-                context,
-                0,
-                sentIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-        }
-
-        val deliveryReportPendings = if (userPreferences.enableDeliveryReports.first()) {
-            parts.map {
-                val deliveryReportIntent =
-                    Intent(context, DeliveryReportsReceiver::class.java).apply {
-                        data = messageUri
-                    }
+        try {
+            val parts = smsManager.divideMessage(message)
+            val sentIntents = List(parts.size) { index ->
+                val sentIntent = Intent(context, SmsSentReceiver::class.java).apply {
+                    data = Uri.withAppendedPath(messageUri, "sent/$index")
+                    putExtra(SmsSentReceiver.MESSAGE_URI, messageUri.toString())
+                }
                 PendingIntent.getBroadcast(
                     context,
-                    pendingIntentRequestCodes.getAndIncrement(),
-                    deliveryReportIntent,
+                    0,
+                    sentIntent,
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                 )
-            }.toCollection(ArrayList())
-        } else null
+            }
 
-        if (parts.size == 1) {
-            smsManager.sendTextMessage(
-                address,
-                null,
-                message,
-                sentIntents.first(),
-                deliveryReportPendings?.firstOrNull()
-            )
-        } else {
-            smsManager.sendMultipartTextMessage(
-                address,
-                null,
-                parts,
-                sentIntents.toCollection(ArrayList()),
-                deliveryReportPendings
-            )
+            val deliveryReportPendings = if (userPreferences.enableDeliveryReports.first()) {
+                parts.map {
+                    val deliveryReportIntent =
+                        Intent(context, DeliveryReportsReceiver::class.java).apply {
+                            data = messageUri
+                        }
+                    PendingIntent.getBroadcast(
+                        context,
+                        pendingIntentRequestCodes.getAndIncrement(),
+                        deliveryReportIntent,
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                    )
+                }.toCollection(ArrayList())
+            } else null
+
+            if (parts.size == 1) {
+                smsManager.sendTextMessage(
+                    address,
+                    null,
+                    message,
+                    sentIntents.first(),
+                    deliveryReportPendings?.firstOrNull()
+                )
+            } else {
+                smsManager.sendMultipartTextMessage(
+                    address,
+                    null,
+                    parts,
+                    sentIntents.toCollection(ArrayList()),
+                    deliveryReportPendings
+                )
+            }
+        } catch (e: RuntimeException) {
+            context.contentResolver.update(messageUri,contentValuesOf(
+                Telephony.Sms.TYPE to Telephony.Sms.MESSAGE_TYPE_FAILED),null,null)
+            throw e
         }
     }
 
@@ -264,13 +295,14 @@ class CuteTelephonyManager(
     private suspend fun sendMms(
         addresses: List<String>,
         message: String,
-        attachment: Uri?
+        attachment: Uri?, selectedSim: Int? = null
     ) = withContext(Dispatchers.IO) {
 
+        check(addresses.none { PrivateBook.isRestricted(context,it) })
         val maxMessageSize = getMaxMessageSize()
 
         val settings = Settings().apply {
-            subscriptionId = userPreferences.defaultMessagesSim.first()
+            subscriptionId = selectedSim ?: userPreferences.defaultMessagesSim.first()
             useSystemSending = true
             deliveryReports = userPreferences.enableDeliveryReports.first()
             sendLongAsMms = true
@@ -337,7 +369,10 @@ class CuteTelephonyManager(
                     "image/jpeg" -> Bitmap.CompressFormat.JPEG
                     "image/webp" -> if (Build.VERSION.SDK_INT >= 30) {
                         Bitmap.CompressFormat.WEBP_LOSSLESS
-                    } else Bitmap.CompressFormat.WEBP
+                    } else {
+                        @Suppress("DEPRECATION") // API 26–29
+                        Bitmap.CompressFormat.WEBP
+                    }
 
                     else -> Bitmap.CompressFormat.JPEG
                 }

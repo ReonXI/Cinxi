@@ -568,8 +568,12 @@ fun Nav(
                         )
                     }
 
+                    entry<Screen.BlockReport> {
+                        com.sosauce.cinnamon.settings.BlockReport { backStack.navigateBack() }
+                    }
                     entry<Screen.Settings> {
                         SettingsScreen(
+                            onReport = { backStack.navigate(Screen.BlockReport) },
                             onNavigateUp = backStack::navigateBack,
                             onNavigateToGlobalChatTheme = {
                                 backStack.navigate(Screen.ConversationTheming(GLOBAL_THREAD_ID))

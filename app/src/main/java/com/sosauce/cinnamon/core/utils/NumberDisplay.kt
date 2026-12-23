@@ -67,13 +67,12 @@ private fun formatNumber(raw: String, home: String): NumberDisplay {
     if (local != null && local.all { it in '0'..'9' }) {
         val text = local.take(2) + " " + local.substring(2,5) + " " + local.takeLast(3)
         val info = NumberDisplay(text, "TN", carrier(local))
-        return if (info.region == home) info else info.copy(text = info.flagFor(home) + " " + text)
+        return info
     }
     if (international == null || !international.all { it in '0'..'9' } ||
         international.startsWith("216") || international.startsWith("972")) return NumberDisplay(raw)
     val (iso, national) = CallingPlans.parse(international) ?: return NumberDisplay(raw)
-    val info = NumberDisplay(national, iso)
-    return if (info.region == home) info else info.copy(text = info.flagFor(home) + " " + national)
+    return NumberDisplay(groupDigits(national), iso)
 }
 
 fun displayPhone(value: String) = isolatedNumber(numberDisplay(value).text)
@@ -82,4 +81,35 @@ fun displayNameOrPhone(name: String, address: String): String {
     val info = numberDisplay(address)
     if (info.region == null) return name.ifBlank { address }
     return if (name.isBlank() || dialKey(plain(name)) == dialKey(plain(address))) info.text else name
+}
+
+private fun groupDigits(number: String): String {
+    val sizes = when (number.length) {
+        7 -> listOf(3,4)
+        8 -> listOf(2,3,3)
+        9 -> listOf(2,3,4)
+        10 -> listOf(3,3,4)
+        11 -> listOf(3,4,4)
+        else -> return number
+    }
+    var offset = 0
+    return sizes.joinToString(" ") { size ->
+        val part = number.substring(offset,offset + size)
+        offset += size
+        part
+    }
+}
+
+fun editorNumber(raw: String): String {
+    val value = plain(raw)
+    val digits = when {
+        value.startsWith("+") -> value.drop(1)
+        value.startsWith("00") -> value.drop(2)
+        HomeCountry.iso == "TN" && localLine.matches(value) -> "216$value"
+        else -> return raw
+    }
+    if (digits.any { it !in '0'..'9' }) return raw
+    if (digits.startsWith("216") && digits.length == 11) return "+216 " + groupDigits(digits.drop(3))
+    val (_, national) = CallingPlans.parse(digits) ?: return raw
+    return "+" + digits.dropLast(national.length) + " " + groupDigits(national)
 }

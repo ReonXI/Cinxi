@@ -19,6 +19,9 @@ interface ConversationSettingsDao {
     @Query("UPDATE conversationsettingsentity SET draft = :draft WHERE threadId = :threadId")
     suspend fun setDraft(threadId: Long, draft: String)
 
+    @Query("UPDATE conversationsettingsentity SET draft = '' WHERE threadId = :threadId AND draft = :body")
+    suspend fun clearIfUnchanged(threadId: Long, body: String)
+
     @Transaction
     suspend fun upsertDraft(threadId: Long, draft: String) {
         insertIfMissing(threadId)

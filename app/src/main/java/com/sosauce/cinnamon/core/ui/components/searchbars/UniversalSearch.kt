@@ -1,5 +1,9 @@
 package com.sosauce.cinnamon.core.ui.components.searchbars
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.combinedClickable
+import com.sosauce.cinnamon.core.book.PrivateBook
 import android.content.Context
 import android.provider.CallLog.Calls
 import android.provider.ContactsContract.Contacts
@@ -27,9 +31,12 @@ import org.koin.compose.koinInject
 private data class Hit(val section: Int, val label: String, val destination: Screen)
 
 @Composable
-fun UniversalSearch(initial: String, onNavigate: (Screen) -> Unit) {
+fun UniversalSearch(initial: String, onNavigate: (Screen) -> Unit, focus: (() -> Unit)? = null) {
     var showDialog by remember { mutableStateOf(false) }
-    IconButton(onClick = { showDialog = true }) {
+    Box(modifier = Modifier.size(48.dp).combinedClickable(
+        onClick = { if (focus != null) focus() else showDialog = true },
+        onLongClick = { showDialog = true },onLongClickLabel = stringResource(R.string.ci7_search)),
+        contentAlignment = androidx.compose.ui.Alignment.Center) {
         Icon(painterResource(R.drawable.search), stringResource(R.string.ci7_search))
     }
     if (!showDialog) return
@@ -81,9 +88,9 @@ private suspend fun lookup(context: Context, query: String, contacts: ContactsRe
         currentCoroutineContext().ensureActive()
         try { block() } catch (e: CancellationException) { throw e } catch (_: RuntimeException) { /* The other providers may still be available. */ }
     }
-    if (PermissionUtils.hasContactsReadPermission(context)) source {
-        val ids = (contacts.searchContactIds(query) - kotlinx.coroutines.withTimeoutOrNull(1500) { contacts.profileContacts().first() }.orEmpty()).take(12)
-        if (ids.isNotEmpty()) resolver.query(Contacts.CONTENT_URI,
+    if (PermissionUtils.hasContactsPermission(context)) source {
+        val ids = contacts.searchContactIds(query).take(12)
+        if (ids.isNotEmpty()) resolver.query(PrivateBook.contacts,
             arrayOf(Contacts._ID, Contacts.DISPLAY_NAME_PRIMARY),
             "_id IN (${ids.joinToString()})", null, Contacts.SORT_KEY_PRIMARY)?.use { c ->
             while (c.moveToNext()) hits.add(Hit(R.string.contacts, c.getString(1) ?: context.getString(R.string.unknown),

@@ -461,5 +461,5 @@ private fun conversationSelectActions(
  */
 private fun CuteConversation.toDetailsScreen(searchQuery: String) = Screen.ConversationDetails(
     threadId = threadId,
-    searchQuery = if (matchingMessagesCount > 0) searchQuery else ""
+    searchQuery = if (matchingMessagesCount > 0) com.sosauce.cinnamon.features.messaging.data.repository.MessageFilter.parse(searchQuery)?.words ?: searchQuery else ""
 )

@@ -34,6 +34,7 @@ data object PreferencesKeys {
     val FILTER_PAUSE = longPreferencesKey("filter_pause")
     val FILTER_EXCEPTIONS = stringSetPreferencesKey("filter_exceptions")
     val FILTER_PREFIXES = stringSetPreferencesKey("filter_prefixes")
+    val PRIORITY_ALERTS = stringSetPreferencesKey("priority_alerts")
     val SILENT_WORDS = stringPreferencesKey("cinxi_silent_terms")
     val BLOCK_WORDS = stringPreferencesKey("cinxi_hidden_terms")
     val RULE_CONTACTS = booleanPreferencesKey("cinxi_rules_contacts")

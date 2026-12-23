@@ -2,6 +2,7 @@
 
 package com.sosauce.cinnamon.features.messaging.presentation.conversation
 
+import kotlinx.coroutines.flow.first
 import android.provider.Telephony
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Stable
@@ -110,23 +111,27 @@ class ConversationsViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
-    private val visiblePinnedIds = combine(
-        userPreferences.pinnedConversations,
-        userPreferences.archivedConversations
-    ) { pinned, archived -> pinned - archived }
-        .distinctUntilChanged()
+    private val links = combine(userPreferences.archivedConversations,isDefaultSmsApp,
+        conversationsRepository.observeConversationChanges()) { hidden,enabled,_ -> hidden to enabled }
+        .mapLatest { (hidden,enabled) ->
+            if (enabled) conversationsRepository.linkedRows(hidden) else emptyMap()
+        }.stateIn(viewModelScope,SharingStarted.WhileSubscribed(5000),emptyMap())
 
-    private val pinnedConversations = combine(
-        visiblePinnedIds,
-        isDefaultSmsApp
-    ) { pinnedIds, _ -> pinnedIds }.flatMapLatest { pinnedIds ->
-        if (pinnedIds.isEmpty()) {
-            flowOf(emptyList())
-        } else {
-            conversationsRepository.fetchLatestConversations(
-                extraSelection = "${Telephony.Threads._ID} IN (${pinnedIds.toSqlIdList()})"
-            )
+    private val visiblePinnedIds = combine(userPreferences.pinnedConversations,
+        userPreferences.archivedConversations,links) { pinned,hidden,groups ->
+        (pinned - hidden).mapNotNull { it.toLongOrNull() }.map { groups[it]?.first() ?: it }.toSet()
+    }.distinctUntilChanged()
+
+    private val pinnedConversations = combine(visiblePinnedIds,links) { pins,groups -> pins to groups }
+        .flatMapLatest { (pins,groups) ->
+            if (pins.isEmpty()) flowOf(emptyList<CuteConversationEntity>())
+            else conversationsRepository.fetchLatestConversations(
+                extraSelection = "${Telephony.Threads._ID} IN (${pins.toSqlIdList()})"
+            ).mapLatest { rows -> rows.map { conversationsRepository.withUnread(it,groups) } }
         }
+
+    private val groupedResults = combine(searchResults,links) { hits,groups ->
+        hits?.entries?.groupBy { groups[it.key]?.first() ?: it.key }?.mapValues { (_,items) -> items.sumOf { it.value } }
     }
 
     private var pagingSourceFactory: InvalidatingPagingSourceFactory<Int, CuteConversationEntity>? =
@@ -140,11 +145,12 @@ class ConversationsViewModel(
      * Unpinned & unarchived conversations, paged. While searching, only the matching ones.
      */
     val conversations: Flow<PagingData<CuteConversation>> = combine(
-        userPreferences.pinnedConversations,
+        visiblePinnedIds,
         userPreferences.archivedConversations,
-        searchResults
-    ) { pinned, archived, results ->
-        val excludedIds = pinned + archived
+        groupedResults,links
+    ) { pinned, archived, results, groups ->
+        val excludedIds = pinned + archived.mapNotNull { it.toLongOrNull() } +
+            groups.filter { (id,ids) -> id != ids.first() }.keys
         val selection = buildList {
             if (excludedIds.isNotEmpty()) {
                 add("${Telephony.Threads._ID} NOT IN (${excludedIds.toSqlIdList()})")
@@ -157,10 +163,10 @@ class ConversationsViewModel(
             }
         }.joinToString(" AND ").ifEmpty { null }
 
-        selection to results
+        Triple(selection,results,groups)
     }
         .distinctUntilChanged()
-        .flatMapLatest { (selection, results) ->
+        .flatMapLatest { (selection, results, groups) ->
             val factory = InvalidatingPagingSourceFactory {
                 ConversationsPagingSource(
                     conversationsRepository = conversationsRepository,
@@ -175,15 +181,19 @@ class ConversationsViewModel(
                 pagingSourceFactory = factory
             ).flow.map { pagingData ->
                 pagingData.filter { !it.blocked }.map { entity ->
-                    entity.toCuteConversation().copy(
+                    conversationsRepository.withUnread(entity,groups).toCuteConversation().copy(
                         matchingMessagesCount = results?.get(entity.threadId) ?: 0
                     )
                 }
             }
         }
         .cachedIn(viewModelScope)
-        .combine(drafts) { pagingData, allDrafts ->
-            pagingData.map { it.copy(draft = allDrafts[it.threadId].orEmpty()) }
+        .combine(combine(drafts,links,::Pair)) { pagingData, joined ->
+            val (allDrafts,groups) = joined
+            pagingData.map { row ->
+                val ids = groups[row.threadId] ?: listOf(row.threadId)
+                row.copy(draft = ids.firstNotNullOfOrNull { allDrafts[it]?.takeIf(String::isNotBlank) }.orEmpty())
+            }
         }
 
     init {
@@ -203,7 +213,7 @@ class ConversationsViewModel(
         pinnedConversations,
         drafts,
         userPreferences.archivedConversations,
-        searchResults,
+        groupedResults,
         combine(searchQuery, conversationsLoaded, ::Pair)
     ) { pinnedConversations, allDrafts, archived, results, (query, loaded) ->
         ConversationsState(
@@ -257,7 +267,23 @@ class ConversationsViewModel(
             is ConversationsAction.DismissSimPicker -> _simPicker.update { null }
 
             else -> viewModelScope.launch {
-                action.perform(userPreferences, conversationsRepository, messageNotificationManager)
+                fun expand(ids: List<Long>) = ids.flatMap { links.value[it] ?: listOf(it) }.distinct()
+                when (action) {
+                    is ConversationsAction.ArchiveConversations -> action.copy(threadIds = expand(action.threadIds))
+                    is ConversationsAction.DeleteConversations -> action.copy(threadIds = expand(action.threadIds))
+                    is ConversationsAction.PinConversations -> {
+                        val pinned = userPreferences.pinnedConversations.first()
+                        action.copy(threadIds = action.threadIds.flatMap { id ->
+                            val pins = (links.value[id] ?: listOf(id)).filter { it.toString() in pinned }
+                            pins.ifEmpty { listOf(id) }
+                        }.distinct())
+                    }
+                    is ConversationsAction.MarkAsRead -> {
+                        expand(listOf(action.threadId)).forEach { action.copy(threadId = it).perform(userPreferences,conversationsRepository,messageNotificationManager) }
+                        return@launch
+                    }
+                    else -> action
+                }.perform(userPreferences, conversationsRepository, messageNotificationManager)
             }
         }
     }

@@ -16,8 +16,19 @@ import kotlin.math.max
  */
 class ThreadMessagesPagingSource(
     private val messagesRepository: MessagesRepository,
-    private val threadId: Long
+    private val ids: List<Long>
 ) : PagingSource<Int, CuteMessage>() {
+
+    private var positions: List<MessagesRepository.Point>? = null
+    private suspend fun window(start: Int,limit: Int): com.sosauce.cinnamon.features.messaging.data.model.MessagesPage<CuteMessage> {
+        if (ids.size == 1) return messagesRepository.getMessagesPage(ids.first(),start,limit)
+        val index = positions ?: messagesRepository.positions(ids).also { positions = it }
+        val slice = index.subList(start.coerceAtMost(index.size),(start + limit).coerceAtMost(index.size))
+        val messages = slice.groupBy { it.id }.flatMap { (id,rows) ->
+            messagesRepository.getMessagesPage(id,rows.first().offset,rows.size).messages
+        }.sortedByDescending { it.timestamp }
+        return com.sosauce.cinnamon.features.messaging.data.model.MessagesPage(messages,index.size)
+    }
 
     override val jumpingSupported: Boolean = true
 
@@ -26,7 +37,7 @@ class ThreadMessagesPagingSource(
 
         return try {
             var start = offset
-            var page = messagesRepository.getMessagesPage(threadId, start, limit)
+            var page = window(start,limit)
             val total = page.totalCount
 
             if (start > 0 && start >= total) {
@@ -34,7 +45,7 @@ class ThreadMessagesPagingSource(
                 if (params !is LoadParams.Refresh) return LoadResult.Invalid()
                 // refresh anchor is now past the end, load the oldest messages instead
                 start = max(0, total - limit)
-                page = messagesRepository.getMessagesPage(threadId, start, limit)
+                page = window(start,limit)
             }
 
             val loadedEnd = start + page.messages.size

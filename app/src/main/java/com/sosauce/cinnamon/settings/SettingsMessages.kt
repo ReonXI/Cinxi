@@ -98,6 +98,7 @@ fun SettingsMessages() {
     }
 
     SettingsGroup(title = stringResource(R.string.notifications)) {
+        PriorityAlerts.Editor()
         SettingsStepper(
             title = stringResource(R.string.messages_per_notification),
             description = stringResource(R.string.messages_per_notification_desc),

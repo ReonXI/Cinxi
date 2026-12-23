@@ -162,7 +162,13 @@ fun CallLogItem(
                     text = R.string.copy_number
                 )
             )
-            if (!callLog.hasContactAssociated) {
+            callLog.contactId?.let { id ->
+                add(MoreOptions(onClick = { onNavigate(Screen.ContactDetails(id)) },
+                    icon = R.drawable.contacts, text = R.string.ci8_view))
+                add(MoreOptions(onClick = { onNavigate(Screen.ContactEditor(rawContactId = id)) },
+                    icon = R.drawable.edit_filled, text = R.string.edit_contact))
+            }
+            if (!callLog.hasContactAssociated && callLog.contactId == null) {
                 add(
                     index = 1,
                     element = MoreOptions(
@@ -349,6 +355,12 @@ fun CallLogItem(
                 },
                 trailingContent = {
                     Row {
+                        callLog.contactId?.takeUnless { isInSelectionMode }?.let { id ->
+                            IconButton(onClick = { onNavigate(Screen.ContactDetails(id)) }) {
+                                Icon(androidx.compose.ui.res.painterResource(R.drawable.contacts),
+                                    stringResource(R.string.ci8_view))
+                            }
+                        }
                         IconButton(
                             onClick = { showMoreOptions = true },
                             shapes = IconButtonDefaults.shapes(),

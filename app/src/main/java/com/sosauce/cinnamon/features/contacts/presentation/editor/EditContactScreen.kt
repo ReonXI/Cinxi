@@ -5,6 +5,7 @@
 
 package com.sosauce.cinnamon.features.contacts.presentation.editor
 
+import com.sosauce.cinnamon.core.book.PrivateBook
 import android.net.Uri
 import android.provider.ContactsContract
 import androidx.activity.compose.BackHandler
@@ -499,7 +500,9 @@ fun SharedTransitionScope.EditContactScreen(
                     addLabelRes = R.string.add_phone,
                     valueProvider = { it.number },
                     rowExtras = { index, phone ->
-                        if (phone.type == ContactsContract.CommonDataKinds.Phone.TYPE_CUSTOM) {
+                        val former = phone.type == 0 && phone.customLabel == PrivateBook.HISTORY
+                        val localOnly = phone.type == 0 && phone.customLabel == PrivateBook.LOCAL
+                        if (phone.type == ContactsContract.CommonDataKinds.Phone.TYPE_CUSTOM && !former && !localOnly) {
                             androidx.compose.material3.OutlinedTextField(
                                 value = phone.customLabel.orEmpty(),
                                 onValueChange = { label ->
@@ -512,28 +515,35 @@ fun SharedTransitionScope.EditContactScreen(
                             )
                         }
                         TypeAndDefaultRow(
-                            type = phone.type,
+                            type = if (former) FormerType else if (localOnly) LocalType else phone.type,
                             types = PhoneTypes,
                             typeLabel = {
-                                ContactsContract.CommonDataKinds.Phone
+                                if (it == LocalType) resources.getString(R.string.ci10_local) else if (it == FormerType) resources.getString(R.string.ci8_former) else ContactsContract.CommonDataKinds.Phone
                                     .getTypeLabel(resources, it, resources.getString(R.string.custom_label)).toString()
                             },
                             isDefault = phone.isDefault,
                             onTypeChange = { type ->
                                 rawContact = rawContact.copy(
                                     phoneNumbers = rawContact.phoneNumbers.copyMutate {
-                                        this[index] = this[index].copy(type = type)
+                                        this[index] = if (type == FormerType) phone.copy(type = 0,
+                                            customLabel = PrivateBook.HISTORY, isDefault = false)
+                                        else if (type == LocalType) phone.copy(type = 0, customLabel = PrivateBook.LOCAL)
+                                        else phone.copy(type = type, customLabel = if (former || localOnly) null else phone.customLabel)
                                     }
                                 )
                             },
                             onToggleDefault = {
                                 rawContact = rawContact.copy(
-                                    phoneNumbers = rawContact.phoneNumbers.mapIndexed { i, item ->
+                                    phoneNumbers = if (former) rawContact.phoneNumbers else rawContact.phoneNumbers.mapIndexed { i, item ->
                                         item.copy(isDefault = i == index && !item.isDefault)
                                     }
                                 )
                             }
                         )
+                        if (localOnly) Text(stringResource(R.string.ci10_local_hint),
+                            style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp))
+                        if (former) Text(stringResource(R.string.ci8_former_hint),
+                            style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp))
                     },
                     onValueChange = { index, value ->
                         rawContact = rawContact.copy(
@@ -1159,7 +1169,11 @@ private fun <T> ContactDataSection(
     }
 }
 
+private const val LocalType = -802
+private const val FormerType = -801
 private val PhoneTypes = listOf(
+    FormerType,
+    LocalType,
     ContactsContract.CommonDataKinds.Phone.TYPE_CUSTOM,
     ContactsContract.CommonDataKinds.Phone.TYPE_MOBILE,
     ContactsContract.CommonDataKinds.Phone.TYPE_HOME,
@@ -1217,6 +1231,7 @@ private fun TypeAndDefaultRow(
 
         Button(
             onClick = onToggleDefault,
+            enabled = type != FormerType,
             shape = RoundedCornerShape(corners),
             colors = ButtonDefaults.buttonColors(
                 containerColor = defaultColor,

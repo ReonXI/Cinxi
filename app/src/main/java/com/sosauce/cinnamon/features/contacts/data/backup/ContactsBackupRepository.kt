@@ -1,5 +1,6 @@
 package com.sosauce.cinnamon.features.contacts.data.backup
 
+import com.sosauce.cinnamon.core.book.PrivateBook
 import android.content.Context
 import android.net.Uri
 import android.provider.ContactsContract
@@ -49,12 +50,26 @@ class ContactsBackupRepository(
         contactIds: Set<Long>,
         onProgress: suspend (done: Int, total: Int) -> Unit = { _, _ -> }
     ): String = withContext(Dispatchers.IO) {
-        if (!PermissionUtils.hasContactsReadPermission(context)) {
+        if (!PermissionUtils.hasContactsPermission(context)) {
             throw SecurityException(context.getString(R.string.backup_needs_contacts_permission))
         }
 
+        val memorials = mutableSetOf<Long>()
+        requireNotNull(context.contentResolver.query(PrivateBook.memory,arrayOf("_id"),null,null,null)).use {
+            while (it.moveToNext()) memorials.add(it.getLong(0))
+        }
+        val protectedNumbers = mutableSetOf<String>()
+        requireNotNull(context.contentResolver.query(PrivateBook.restricted,arrayOf("match_key"),null,null,null)).use {
+            while (it.moveToNext()) it.getString(0)?.let(protectedNumbers::add)
+        }
         val entities = contactsRepository.fetchContacts()
-            .fastFilter { it.id in contactIds }
+            .fastFilter { it.id in contactIds && it.id !in memorials }
+            .map { card ->
+                val numbers = card.phoneNumbers.filterNot { PrivateBook.numberKey(it.number) in protectedNumbers }
+                val name = if (PrivateBook.numberKey(card.displayName) in protectedNumbers)
+                    context.getString(R.string.unknown) else card.displayName
+                card.copy(displayName = name,phoneNumbers = numbers)
+            }
 
         val vcards = ArrayList<ezvcard.VCard>(entities.size)
         entities.forEachIndexed { index, entity ->
@@ -107,10 +122,11 @@ class ContactsBackupRepository(
         }
 
         entity.phoneNumbers.forEachIndexed { index, phone ->
+            if (phone.type == 0 && phone.customLabel in setOf(PrivateBook.HISTORY,PrivateBook.LOCAL)) return@forEachIndexed
             if (phone.type == 0) phone.customLabel?.takeIf { it.isNotBlank() }?.let {
                 vcard.addExtendedProperty("X-CINXI-LABEL-$index", it)
             }
-            val telephone = Telephone(phone.number)
+            val telephone = Telephone(com.sosauce.cinnamon.core.book.PrivateBook.numberKey(phone.number))
             mapPhoneType(phone.type)?.let { telephone.types.add(it) }
             vcard.addTelephoneNumber(telephone)
         }

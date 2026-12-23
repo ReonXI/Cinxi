@@ -48,13 +48,10 @@ class ContactsPager(
     selection: Flow<String?>,
     sortAscending: Flow<Boolean>,
     refresh: Flow<*> = flowOf(Unit),
-    separateProfile: Boolean = false
 ) {
 
-    private val filteredSelection = if (!separateProfile) selection else
-        combine(selection, contactsRepository.profileContacts().distinctUntilChanged()) { filter, ids ->
-            if (ids.isEmpty()) filter else filter.and("${ContactsContract.Contacts._ID} NOT IN (${ids.joinToString(",")})")
-        }
+    // The private provider excludes cards moved to Me, even for search and favorites.
+    private val filteredSelection = selection
     private val query = combine(filteredSelection, sortAscending, ::Pair).distinctUntilChanged()
         .shareIn(scope, SharingStarted.WhileSubscribed(5000), replay = 1)
 

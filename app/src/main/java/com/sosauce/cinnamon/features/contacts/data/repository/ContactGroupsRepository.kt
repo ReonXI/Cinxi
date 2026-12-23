@@ -2,6 +2,7 @@
 
 package com.sosauce.cinnamon.features.contacts.data.repository
 
+import com.sosauce.cinnamon.core.book.PrivateBook
 import android.accounts.AccountManager
 import android.content.ContentResolver
 import android.content.ContentUris
@@ -31,47 +32,31 @@ class ContactGroupsRepository(
     private val resolver get() = context.contentResolver
 
     fun observeGroups(): Flow<List<ContactGroup>> =
-        resolver.observe(Groups.CONTENT_URI)
+        resolver.observe(PrivateBook.groups)
             .mapLatest { fetchGroups() }
             .flowOn(Dispatchers.IO)
 
     fun observeMemberships(contactId: Long? = null): Flow<Map<Long, Set<Long>>> =
-        resolver.observe(Data.CONTENT_URI)
+        resolver.observe(PrivateBook.data)
             .mapLatest { fetchMemberships(contactId?.let { Data.CONTACT_ID to it }) }
             .flowOn(Dispatchers.IO)
 
     fun observeRawContactGroupIds(rawContactId: Long): Flow<Set<Long>> =
-        resolver.observe(Data.CONTENT_URI)
+        resolver.observe(PrivateBook.data)
             .mapLatest { fetchMemberships(Data.RAW_CONTACT_ID to rawContactId).keys }
             .flowOn(Dispatchers.IO)
 
     fun observeAccounts(): Flow<List<ContactAccount>> =
-        resolver.observe(RawContacts.CONTENT_URI)
+        resolver.observe(PrivateBook.raw)
             .mapLatest { (listOf(ContactAccount(null, null)) + fetchEditableAccounts()).distinct() }
             .flowOn(Dispatchers.IO)
 
-    suspend fun getWritableAccounts(): List<ContactAccount> = withContext(Dispatchers.IO) {
-        val writableTypes = ContentResolver.getSyncAdapterTypes()
-            .filter { it.authority == ContactsContract.AUTHORITY && it.supportsUploading() }
-            .map { it.accountType }
-            .toSet()
-
-        val accounts = AccountManager.get(context).accounts
-            .filter { it.type in writableTypes }
-            .map { ContactAccount(it.name, it.type) }
-
-        if (canSaveToDevice()) listOf(ContactAccount(null, null)) + accounts else accounts
-    }
-
-    private fun canSaveToDevice(): Boolean =
-        Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA ||
-            RawContacts.DefaultAccount.getDefaultAccountForNewContacts(resolver).state !=
-            RawContacts.DefaultAccount.DefaultAccountAndState.DEFAULT_ACCOUNT_STATE_CLOUD
+    suspend fun getWritableAccounts(): List<ContactAccount> = listOf(ContactAccount(null, null))
 
     suspend fun getRawContactAccount(rawContactId: Long): ContactAccount? =
         withContext(Dispatchers.IO) {
             resolver.query(
-                ContentUris.withAppendedId(RawContacts.CONTENT_URI, rawContactId),
+                ContentUris.withAppendedId(PrivateBook.raw, rawContactId),
                 arrayOf(RawContacts.ACCOUNT_NAME, RawContacts.ACCOUNT_TYPE),
                 null,
                 null,
@@ -85,7 +70,7 @@ class ContactGroupsRepository(
         withContext(Dispatchers.IO) {
             runCatching {
                 resolver.insert(
-                    Groups.CONTENT_URI,
+                    PrivateBook.groups,
                     contentValuesOf(
                         Groups.TITLE to title,
                         Groups.GROUP_VISIBLE to 1,
@@ -99,7 +84,7 @@ class ContactGroupsRepository(
     suspend fun renameGroup(groupId: Long, title: String): Boolean = withContext(Dispatchers.IO) {
         runCatching {
             resolver.update(
-                ContentUris.withAppendedId(Groups.CONTENT_URI, groupId),
+                ContentUris.withAppendedId(PrivateBook.groups, groupId),
                 contentValuesOf(Groups.TITLE to title),
                 null,
                 null
@@ -109,7 +94,7 @@ class ContactGroupsRepository(
 
     suspend fun deleteGroup(groupId: Long): Boolean = withContext(Dispatchers.IO) {
         runCatching {
-            resolver.delete(ContentUris.withAppendedId(Groups.CONTENT_URI, groupId), null, null) > 0
+            resolver.delete(ContentUris.withAppendedId(PrivateBook.groups, groupId), null, null) > 0
         }.getOrDefault(false)
     }
 
@@ -121,7 +106,7 @@ class ContactGroupsRepository(
         runCatching {
             if (isMember) {
                 resolver.insert(
-                    Data.CONTENT_URI,
+                    PrivateBook.data,
                     contentValuesOf(
                         Data.RAW_CONTACT_ID to rawContactId,
                         Data.MIMETYPE to GroupMembership.CONTENT_ITEM_TYPE,
@@ -130,7 +115,7 @@ class ContactGroupsRepository(
                 ) != null
             } else {
                 resolver.delete(
-                    Data.CONTENT_URI,
+                    PrivateBook.data,
                     "${Data.MIMETYPE} = ? AND ${GroupMembership.GROUP_ROW_ID} = ? AND ${Data.RAW_CONTACT_ID} = ?",
                     arrayOf(GroupMembership.CONTENT_ITEM_TYPE, groupId.toString(), rawContactId.toString())
                 ) > 0
@@ -140,7 +125,7 @@ class ContactGroupsRepository(
 
     private fun fetchGroups(): List<ContactGroup> = buildList {
         resolver.query(
-            Groups.CONTENT_URI,
+            PrivateBook.groups,
             arrayOf(
                 Groups._ID,
                 Groups.TITLE,
@@ -175,7 +160,7 @@ class ContactGroupsRepository(
         }
 
         resolver.query(
-            Data.CONTENT_URI,
+            PrivateBook.data,
             arrayOf(GroupMembership.GROUP_ROW_ID, Data.CONTACT_ID),
             selection,
             listOfNotNull(GroupMembership.CONTENT_ITEM_TYPE, filter?.second?.toString()).toTypedArray(),
@@ -191,7 +176,7 @@ class ContactGroupsRepository(
 
     private fun fetchEditableAccounts(): List<ContactAccount> = buildList {
         resolver.query(
-            RawContacts.CONTENT_URI,
+            PrivateBook.raw,
             arrayOf(RawContacts.ACCOUNT_NAME, RawContacts.ACCOUNT_TYPE),
             "${RawContacts.DELETED} = 0 AND ${RawContacts.RAW_CONTACT_IS_READ_ONLY} = 0",
             null,

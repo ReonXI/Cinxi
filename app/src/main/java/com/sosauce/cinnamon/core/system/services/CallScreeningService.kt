@@ -1,5 +1,7 @@
 package com.sosauce.cinnamon.core.system.services
 
+import com.sosauce.cinnamon.core.utils.ScreeningHistory
+import com.sosauce.cinnamon.core.utils.BlockReason
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -29,30 +31,32 @@ class CuteCallScreeningService : CallScreeningService() {
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && callDetails.callDirection != Call.Details.DIRECTION_INCOMING) return
         val answered = AtomicBoolean(false)
-        fun finish(block: Boolean) {
+        fun finish(reason: BlockReason?) {
             if (!answered.compareAndSet(false, true)) return
-            val response = if (block) CallResponse.Builder()
+            val response = if (reason != null) CallResponse.Builder()
                 .setDisallowCall(true)
                 .setRejectCall(true)
                 .setSkipCallLog(false)
-                .setSkipNotification(fixedBlock)
+                .setSkipNotification(true)
                 .build()
             else CallResponse.Builder().build()
             respondToCall(callDetails, response)
+            if (reason != null) ScreeningHistory.record(applicationContext,
+                callDetails.handle?.schemeSpecificPart.orEmpty(),reason)
         }
-        if (fixedBlock) { finish(true); return }
+        if (fixedBlock) { finish(BlockReason.RULE); return }
         // Android requires a response within five seconds. On provider failure,
         // prefer an incoming call over accidentally rejecting a saved contact.
-        val fallback = Runnable { finish(false) }
+        val fallback = Runnable { finish(null) }
         handler.postDelayed(fallback, 2500)
         scope.launch {
             val shouldBlock = try {
                 val number = callDetails.handle?.schemeSpecificPart.orEmpty()
-                ContactPrivacyLookup.filter(this@CuteCallScreeningService, number, call = true,
+                ContactPrivacyLookup.reason(this@CuteCallScreeningService, number, call = true,
                     failedVerification = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
                         callDetails.callerNumberVerificationStatus == Connection.VERIFICATION_STATUS_FAILED)
             } catch (_: Exception) {
-                false
+                null
             }
             handler.post {
                 handler.removeCallbacks(fallback)

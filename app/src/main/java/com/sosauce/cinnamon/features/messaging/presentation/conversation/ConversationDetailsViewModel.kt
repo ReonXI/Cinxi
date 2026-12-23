@@ -90,8 +90,12 @@ class ConversationDetailsViewModel(
 ) : AndroidViewModel(application) {
 
 
+    private val linked = combine(userPreferences.archivedConversations,conversationsRepository.observeConversationChanges()) { hidden,_ ->
+        conversationsRepository.linkedRows(hidden)[threadId]?.sorted() ?: listOf(threadId)
+    }.stateIn(viewModelScope,SharingStarted.Eagerly,listOf(threadId))
+
     private val pagingSourceFactory = InvalidatingPagingSourceFactory {
-        ThreadMessagesPagingSource(messagesRepository, threadId)
+        ThreadMessagesPagingSource(messagesRepository, linked.value)
     }
 
     /**
@@ -119,9 +123,11 @@ class ConversationDetailsViewModel(
             emptyList()
         )
 
-    private val scheduledMessages = scheduledMessageManager
-        .getScheduledMessagesForThread(threadId)
-        .map { scheduled -> scheduled.sortedByDescending { it.timestamp } }
+    private val scheduledMessages = linked.flatMapLatest { ids ->
+        combine(ids.map { scheduledMessageManager.getScheduledMessagesForThread(it) }) { lists ->
+            lists.toList().flatten().sortedByDescending { it.timestamp }
+        }
+    }
 
     val searchTextFieldState = TextFieldState()
     private var initialSearchQueryApplied = false
@@ -137,9 +143,9 @@ class ConversationDetailsViewModel(
         .distinctUntilChanged()
         .flatMapLatest { isActive ->
             if (isActive) {
-                messagesRepository
-                    .observeMessageChanges()
-                    .mapLatest { messagesRepository.getSearchableMessages(threadId) }
+                combine(linked,messagesRepository.observeMessageChanges()) { ids,_ ->
+                    ids.flatMap { messagesRepository.getSearchableMessages(it) }.sortedByDescending { it.atMillis }
+                }
             } else {
                 flowOf(emptyList())
             }
@@ -239,14 +245,16 @@ class ConversationDetailsViewModel(
     val state = combine(
         _state,
         scheduledMessages,
-        conversationsRepository.fetchLatestParticipantsForThreadId(threadId),
+        combine(conversationsRepository.fetchLatestParticipantsForThreadId(threadId),linked,::Pair),
         settings,
         _search
-    ) { state, scheduledMessages, participants, settings, search ->
+    ) { state, scheduledMessages, joined, settings, search ->
+        val (participants,ids) = joined
         state.copy(
             scheduledMessages = scheduledMessages,
             search = search,
             participants = participants,
+            linkedThreads = ids,
             settings = settings,
             isLoading = false,
             isShortCode = participants.firstOrNull()?.rawNumber?.isShortCode() ?: false
@@ -258,6 +266,20 @@ class ConversationDetailsViewModel(
     )
 
 
+    init {
+        viewModelScope.launch {
+            linked.collect { ids ->
+                pagingSourceFactory.invalidate()
+                if (com.sosauce.cinnamon.core.telephony.message.ActiveThreadId.threadId == threadId) {
+                    ids.filter { it != threadId }.forEach {
+                        conversationsRepository.markConversationAsRead(it)
+                        messageNotificationManager.clearThreadNotifications(it)
+                    }
+                }
+            }
+        }
+    }
+
     private val _events = Channel<ConversationDetailsEvents>()
     val events = _events.receiveAsFlow()
 
@@ -268,12 +290,13 @@ class ConversationDetailsViewModel(
 
     fun deleteConversation() =
         applicationScope.launch(Dispatchers.IO) {
-            userPreferences.binThreads(listOf(threadId))
-            messageNotificationManager.hideThread(threadId)
+            val ids = linked.value
+            userPreferences.binThreads(ids)
+            ids.forEach { messageNotificationManager.hideThread(it) }
         }
 
     fun handleConversationSettingsActions(action: ConversationSettingActions) {
-        viewModelScope.launch(Dispatchers.IO) {
+        applicationScope.launch(Dispatchers.IO) {
             action.perform(conversationSettingsDao, threadId)
         }
     }
@@ -282,26 +305,38 @@ class ConversationDetailsViewModel(
         when (action) {
             is ConversationActions.MarkAsRead -> {
                 viewModelScope.launch {
-                    conversationsRepository.markConversationAsRead(threadId)
+                    linked.value.forEach {
+                        conversationsRepository.markConversationAsRead(it)
+                        messageNotificationManager.clearThreadNotifications(it)
+                    }
                 }
             }
 
             is ConversationActions.SendMessage -> {
-                viewModelScope.launch {
+                applicationScope.launch {
                     val sent = cuteTelephonyManager.sendMessage(
                         addresses = action.addresses,
                         message = action.message,
-                        attachments = action.attachments
+                        attachments = action.attachments,
+                        selectedSim = action.selectedSim
                     )
                     if (!sent) {
-                        _events.send(ConversationDetailsEvents.RequestDefaultSmsApp)
+                        com.sosauce.cinnamon.core.telephony.message.FailedDrafts.save(
+                            application,threadId,"local-" + java.util.UUID.randomUUID(),action.message)
+                        if (!com.sosauce.cinnamon.core.utils.PermissionUtils.isDefaultSmsApp(application))
+                            viewModelScope.launch { _events.send(ConversationDetailsEvents.RequestDefaultSmsApp) }
                     }
                 }
             }
 
             is ConversationActions.ScheduleMessage -> {
-                viewModelScope.launch(Dispatchers.IO) {
-                    scheduledMessageManager.schedule(action.scheduledMessageEntity)
+                applicationScope.launch(Dispatchers.IO) {
+                    try {
+                        scheduledMessageManager.schedule(action.scheduledMessageEntity,action.selectedSim)
+                    } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) {
+                        com.sosauce.cinnamon.core.telephony.message.FailedDrafts.save(application,
+                            threadId,"schedule-" + java.util.UUID.randomUUID(),action.scheduledMessageEntity.message)
+                    }
                 }
             }
 
@@ -309,9 +344,10 @@ class ConversationDetailsViewModel(
                 viewModelScope.launch {
                     val sent = cuteTelephonyManager.retryMessage(
                         message = action.message,
-                        addresses = state.value.participants.fastMap { it.rawNumber }
+                        addresses = action.number?.let { listOf(it) } ?: state.value.participants.fastMap { it.rawNumber },
+                        selectedSim = action.sim
                     )
-                    if (!sent) {
+                    if (!sent && !com.sosauce.cinnamon.core.utils.PermissionUtils.isDefaultSmsApp(application)) {
                         _events.send(ConversationDetailsEvents.RequestDefaultSmsApp)
                     }
                 }
@@ -452,7 +488,8 @@ data class ConversationDetailsState(
     val scheduledMessages: List<CuteMessage> = emptyList(),
     val search: ConversationSearchState = ConversationSearchState(),
     val isShortCode: Boolean = false,
-    val sims: Map<Int, CuteSimCard> = emptyMap()
+    val sims: Map<Int, CuteSimCard> = emptyMap(),
+    val linkedThreads: List<Long> = emptyList()
 )
 
 @Stable
@@ -488,15 +525,19 @@ sealed interface ConversationActions {
     data class SendMessage(
         val addresses: List<String>,
         val message: String,
-        val attachments: List<Uri>
+        val attachments: List<Uri>,
+        val selectedSim: Int? = null
     ) : ConversationActions
 
     data class ScheduleMessage(
-        val scheduledMessageEntity: ScheduledMessageEntity
+        val scheduledMessageEntity: ScheduledMessageEntity,
+        val selectedSim: Int? = null
     ) : ConversationActions
 
     data class RetryMessage(
-        val message: CuteMessage
+        val message: CuteMessage,
+        val number: String? = null,
+        val sim: Int? = null
     ) : ConversationActions
 
     data class DownloadMmsImage(val image: Uri) : ConversationActions

@@ -36,7 +36,8 @@ class SendMessageWorker(
                 val sent = cuteTelephonyManager.sendMessage(
                     addresses = scheduledMessage.addresses,
                     message = scheduledMessage.message,
-                    attachments = emptyList()
+                    attachments = emptyList(),
+                    selectedSim = inputData.getInt("chosen_subscription",-1).takeIf { it >= 0 }
                 )
                 // keep the scheduled message so it isn't lost
                 if (!sent) return@withContext Result.failure(

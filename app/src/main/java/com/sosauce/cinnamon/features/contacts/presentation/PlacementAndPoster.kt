@@ -28,19 +28,17 @@ fun PlacementAndPoster(id: Long, poster: String) {
     val selected = groups.firstOrNull { it.startsWith("$id:") }?.substringAfter(':') ?: "auto"
     var open by remember(id) { mutableStateOf(false) }
     Column {
-        TextButton(onClick = { open = true }) {
-            Text(stringResource(R.string.category_label) + " · " + stringResource(labels[keys.indexOf(selected).coerceAtLeast(0)]))
-        }
+        ContactOption(R.drawable.contacts,R.string.category_label) { open = true }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             keys.forEachIndexed { index, key ->
-                DropdownMenuItem(text = { Text(stringResource(labels[index])) }, onClick = {
+                DropdownMenuItem(text = { Text((if (selected == key) "✓ " else "") + stringResource(labels[index])) }, onClick = {
                     val rest = groups.filterNot { it.startsWith("$id:") }.toSet()
                     groups = if (key == "auto") rest else rest + "$id:$key"
                     open = false
                 })
             }
         }
-        if (poster.isNotBlank()) TextButton(onClick = {
+        if (poster.isNotBlank()) ContactOption(R.drawable.contact,R.string.poster_share) {
             scope.launch {
                 try {
                     val uri = withContext(Dispatchers.IO) {
@@ -62,6 +60,6 @@ fun PlacementAndPoster(id: Long, poster: String) {
                     Toast.makeText(context, R.string.poster_error, Toast.LENGTH_SHORT).show()
                 }
             }
-        }) { Text(stringResource(R.string.poster_share)) }
+        }
     }
 }

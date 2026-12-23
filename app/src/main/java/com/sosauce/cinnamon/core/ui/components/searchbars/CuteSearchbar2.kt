@@ -1,5 +1,8 @@
 package com.sosauce.cinnamon.core.ui.components.searchbars
 
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Arrangement
@@ -49,11 +52,11 @@ fun CuteSearchbar2(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 val tab = com.sosauce.cinnamon.core.utils.LocalScreen.current
+                val focus = remember { androidx.compose.ui.focus.FocusRequester() }
                 val contactsTab = tab == Screen.Contacts
-                if (contactsTab) com.sosauce.cinnamon.features.contacts.presentation.MyProfileCard(onNavigate)
                 TextField(
                     state = textFieldState,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).focusRequester(focus),
                     lineLimits = TextFieldLineLimits.SingleLine,
                     shape = FloatingToolbarDefaults.ContainerShape,
                     colors = TextFieldDefaults.colors(
@@ -69,7 +72,7 @@ fun CuteSearchbar2(
                         )
                     },
                     leadingIcon = {
-                        UniversalSearch(textFieldState.text.toString(), onNavigate)
+                        UniversalSearch(textFieldState.text.toString(), onNavigate) { focus.requestFocus() }
                     },
                     trailingIcon = {
                         Row {
@@ -110,6 +113,7 @@ fun CuteSearchbar2(
                         }
                     }
                 )
+                if (contactsTab) com.sosauce.cinnamon.features.contacts.presentation.MyProfileCard(onNavigate)
             }
         }
     }

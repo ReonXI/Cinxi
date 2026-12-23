@@ -1,5 +1,7 @@
 package com.sosauce.cinnamon.core.system.receivers
 
+import com.sosauce.cinnamon.core.telephony.message.FailedDrafts
+import kotlinx.coroutines.launch
 import android.app.Activity
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -28,7 +30,26 @@ class SmsSentReceiver : BroadcastReceiver() {
         } else {
             null
         }
-        context.contentResolver.update(messageUri, values, selection, selectionArgs)
+        val ok = resultCode == Activity.RESULT_OK
+        val pending = goAsync()
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+            try {
+                val resolver = context.contentResolver
+                resolver.update(messageUri, values, selection, selectionArgs)
+                resolver.query(messageUri,arrayOf(Telephony.Sms.THREAD_ID,Telephony.Sms.BODY,Telephony.Sms.TYPE),
+                    null,null,null)?.use { c ->
+                    if (c.moveToFirst()) {
+                        val id = c.getLong(0)
+                        val key = messageUri.toString()
+                        if (!ok) FailedDrafts.save(context,id,key,c.getString(1).orEmpty())
+                        else if (c.getInt(2) == Telephony.Sms.MESSAGE_TYPE_SENT)
+                            FailedDrafts.remove(context,"$id|$key")
+                    }
+                }
+            } catch (_: SecurityException) {
+                // Default messaging role changed.
+            } finally { pending.finish() }
+        }
     }
 
     companion object {

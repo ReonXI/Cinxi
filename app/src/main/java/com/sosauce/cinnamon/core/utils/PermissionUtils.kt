@@ -56,12 +56,7 @@ object PermissionUtils {
 
     // This should be auto granted when the app is the default dialer, so we never implicitly request it
     fun hasContactsPermission(context: Context): Boolean {
-        return context.checkSelfPermission(
-            Manifest.permission.READ_CONTACTS
-        ) == PackageManager.PERMISSION_GRANTED &&
-                context.checkSelfPermission(
-                    Manifest.permission.WRITE_CONTACTS
-                ) == PackageManager.PERMISSION_GRANTED
+        return com.sosauce.cinnamon.core.book.PrivateBook.ready(context) || hasContactsReadPermission(context)
 
     }
 

@@ -1,5 +1,6 @@
 package com.sosauce.cinnamon.features.incall
 
+import com.sosauce.cinnamon.core.book.PrivateBook
 import android.annotation.SuppressLint
 import android.net.Uri
 import android.os.Build
@@ -24,6 +25,7 @@ import java.io.IOException
  * they exist, nor for showing the call UI (CallService does it once Telecom adds the call)
  */
 class CallLauncher(
+    private val context: android.content.Context,
     private val telecomManager: TelecomManager,
     private val telephonyManager: TelephonyManager,
     private val userPreferences: UserPreferences,
@@ -49,6 +51,17 @@ class CallLauncher(
             if (telecomManager.isInCall || number.isBlank()) return LaunchCallResult.Failed
             if (!allowInCall && telecomManager.isInCall) return LaunchCallResult.Failed
 
+            val emergency = runCatching {
+                com.sosauce.cinnamon.core.utils.ContactPrivacyLookup.isEmergency(number)
+            }.getOrDefault(number.count(Char::isDigit) <= 4)
+            if (!emergency && kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                PrivateBook.isRestricted(context,number)
+            }) {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    android.widget.Toast.makeText(context,com.sosauce.cinnamon.R.string.ci10_guard,android.widget.Toast.LENGTH_LONG).show()
+                }
+                return LaunchCallResult.Failed
+            }
             val phoneAccountHandle = when (val resolution = resolvePhoneAccountHandle(number, forcedHandle)) {
                 is HandleResolution.Use -> resolution.handle
                 is HandleResolution.AskUser -> {

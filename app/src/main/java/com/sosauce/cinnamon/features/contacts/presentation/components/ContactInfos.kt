@@ -153,7 +153,7 @@ fun ContactInfos(
                             typeLabel = ContactsContract.CommonDataKinds.Phone.getTypeLabel(
                                 resources,
                                 number.type,
-                                number.customLabel ?: stringResource(R.string.custom_label)
+                                if (number.customLabel == com.sosauce.cinnamon.core.book.PrivateBook.LOCAL) stringResource(R.string.ci10_local) else number.customLabel ?: stringResource(R.string.custom_label)
                             ),
                             isDefault = number.isDefault
                         )
@@ -258,7 +258,7 @@ fun ContactInfos(
             }
         }
         Column {
-            HeaderText(stringResource(R.string.about_contact, state.contact.displayName))
+            HeaderText(stringResource(R.string.ci10_about))
             state.details.websites.forEachIndexed { index, website ->
                 CuteListItem(
                     onLongClick = { copyValue(website, R.string.copied_to_clipboard) },
@@ -344,7 +344,7 @@ fun ContactInfos(
                     modifier = Modifier.basicMarquee()
                 )
                 Text(
-                    text = stringResource(R.string.ringtone),
+                    text = stringResource(R.string.ci8_local_tone),
                     style = MaterialTheme.typography.bodyMediumEmphasized.copy(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

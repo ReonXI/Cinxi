@@ -2,6 +2,8 @@
 
 package com.sosauce.cinnamon.features.contacts.data.repository
 
+import kotlinx.coroutines.flow.conflate
+import com.sosauce.cinnamon.core.book.PrivateBook
 import androidx.datastore.preferences.core.edit
 import android.content.ContentProviderOperation
 import android.content.ContentUris
@@ -67,10 +69,10 @@ class ContactsRepository(
         BlockedNumberContract.isBlocked(context, value)
     } catch (_: SecurityException) { false }
 
-    private val deviceAccountName get() = context.getString(R.string.device)
+    private val deviceAccountName get() = context.getString(R.string.app_name)
     fun fetchLatestContacts() =
         context.contentResolver
-            .observe(ContactsContract.Contacts.CONTENT_URI)
+            .observe(PrivateBook.contacts)
             .mapLatest {
                 fetchContacts().fastMap { it.toDomain() }
             }
@@ -78,8 +80,8 @@ class ContactsRepository(
 
     fun fetchLatestContactsDetails(contactId: Long) =
         combine(
-            context.contentResolver.observe(ContactsContract.Data.CONTENT_URI),
-            context.contentResolver.observe(BlockedNumbers.CONTENT_URI)
+            context.contentResolver.observe(PrivateBook.data),
+            context.contentResolver.observe(BlockedNumbers.CONTENT_URI).onStart { emit(false) }.conflate()
         ) { _, _ ->
             println("Something pushed new changes")
         }
@@ -97,8 +99,8 @@ class ContactsRepository(
 
     fun fetchContact(contactId: Long) =
         combine(
-            context.contentResolver.observe(ContactsContract.Contacts.CONTENT_URI),
-            context.contentResolver.observe(BlockedNumbers.CONTENT_URI)
+            context.contentResolver.observe(PrivateBook.contacts),
+            context.contentResolver.observe(BlockedNumbers.CONTENT_URI).onStart { emit(false) }.conflate()
         ) { _, _ -> Unit }
             .mapLatest {
                 fetchContacts(
@@ -111,7 +113,7 @@ class ContactsRepository(
     fun fetchLatestBlocked() =
         merge(
             context.contentResolver.observe(BlockedNumbers.CONTENT_URI),
-            context.contentResolver.observe(ContactsContract.Contacts.CONTENT_URI)
+            context.contentResolver.observe(PrivateBook.contacts)
         )
             .mapLatest { fetchBlocked() }
             .flowOn(Dispatchers.IO)
@@ -150,13 +152,13 @@ class ContactsRepository(
 
     private fun findBlockedContact(value: String): BlockedContact? {
         val (lookupUri, projection) = if ('@' in value) {
-            Email.CONTENT_LOOKUP_URI to arrayOf(
+            PrivateBook.emailLookup to arrayOf(
                 Email.CONTACT_ID,
                 Email.DISPLAY_NAME_PRIMARY,
                 Email.PHOTO_THUMBNAIL_URI
             )
         } else {
-            PhoneLookup.CONTENT_FILTER_URI to arrayOf(
+            PrivateBook.lookup to arrayOf(
                 PhoneLookup.CONTACT_ID,
                 PhoneLookup.DISPLAY_NAME,
                 PhoneLookup.PHOTO_THUMBNAIL_URI
@@ -185,14 +187,15 @@ class ContactsRepository(
     }
 
     fun observeContactChanges() = combine(
-        context.contentResolver.observe(ContactsContract.Contacts.CONTENT_URI),
+        context.contentResolver.observe(PrivateBook.contacts),
         context.dataStore.data.map { it[PreferencesKeys.PLACEMENTS].orEmpty() }.distinctUntilChanged()
-    ) { changed, _ -> categoryCache = null; changed }
+    ) { changed, _ -> changed }
 
-    @Volatile private var categoryCache: Map<Long, Int>? = null
+    @Volatile private var categoryCache: Pair<Long, Map<Long, Int>>? = null
 
     private fun specialContacts(): Map<Long, Int> {
-        categoryCache?.let { return it }
+        val revision = PrivateBook.revision.get()
+        categoryCache?.takeIf { it.first == revision }?.let { return it.second }
         val result = mutableMapOf<Long, Int>()
         val org = ContactsContract.CommonDataKinds.Organization.CONTENT_ITEM_TYPE
         val phone = ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE
@@ -200,7 +203,7 @@ class ContactsRepository(
         val people = mutableSetOf<Long>()
         val ordinary = mutableSetOf<Long>()
         val codes = mutableSetOf<Long>()
-        context.contentResolver.query(ContactsContract.Data.CONTENT_URI,
+        context.contentResolver.query(PrivateBook.data,
             arrayOf(ContactsContract.Data.CONTACT_ID, ContactsContract.Data.MIMETYPE, ContactsContract.Data.DATA1,
                 ContactsContract.Data.DATA2, ContactsContract.Data.DATA3),
             "${ContactsContract.Data.MIMETYPE} IN (?,?,?)", arrayOf(org, phone, name), null
@@ -218,7 +221,7 @@ class ContactsRepository(
         }
         people.forEach { result.remove(it) }
         codes.filterNot { it in ordinary }.forEach { result[it] = 2 }
-        categoryCache = result
+        categoryCache = revision to result
         return result
     }
 
@@ -236,7 +239,7 @@ class ContactsRepository(
 
         try {
             context.contentResolver.update(
-                ContentUris.withAppendedId(ContactsContract.Contacts.CONTENT_URI, contactId),
+                ContentUris.withAppendedId(PrivateBook.contacts, contactId),
                 contentValuesOf(ContactsContract.Contacts.CUSTOM_RINGTONE to ringtone),
                 null,
                 null
@@ -252,7 +255,7 @@ class ContactsRepository(
     ): Boolean = withContext(Dispatchers.IO) {
         try {
             context.contentResolver.update(
-                ContentUris.withAppendedId(ContactsContract.Contacts.CONTENT_URI, contactId),
+                ContentUris.withAppendedId(PrivateBook.contacts, contactId),
                 contentValuesOf(ContactsContract.Contacts.SEND_TO_VOICEMAIL to if (enabled) 1 else 0),
                 null,
                 null
@@ -270,7 +273,7 @@ class ContactsRepository(
         val resolver = context.contentResolver
         try {
             val existingNote = resolver.query(
-                ContactsContract.Data.CONTENT_URI,
+                PrivateBook.data,
                 arrayOf(ContactsContract.Data._ID, ContactsContract.CommonDataKinds.Note.NOTE),
                 "${ContactsContract.Data.CONTACT_ID} = ? AND ${ContactsContract.Data.MIMETYPE} = ?",
                 arrayOf(contactId.toString(), ContactsContract.CommonDataKinds.Note.CONTENT_ITEM_TYPE),
@@ -282,7 +285,7 @@ class ContactsRepository(
             if (existingNote != null) {
                 val (dataId, note) = existingNote
                 return@withContext resolver.update(
-                    ContentUris.withAppendedId(ContactsContract.Data.CONTENT_URI, dataId),
+                    ContentUris.withAppendedId(PrivateBook.data, dataId),
                     contentValuesOf(
                         ContactsContract.CommonDataKinds.Note.NOTE to if (note.isBlank()) text else "$note\n$text"
                     ),
@@ -292,7 +295,7 @@ class ContactsRepository(
             }
 
             val rawContactId = resolver.query(
-                ContactsContract.RawContacts.CONTENT_URI,
+                PrivateBook.raw,
                 arrayOf(ContactsContract.RawContacts._ID),
                 "${ContactsContract.RawContacts.CONTACT_ID} = ? AND ${ContactsContract.RawContacts.DELETED} = 0",
                 arrayOf(contactId.toString()),
@@ -301,7 +304,7 @@ class ContactsRepository(
                 ?: return@withContext false
 
             resolver.insert(
-                ContactsContract.Data.CONTENT_URI,
+                PrivateBook.data,
                 contentValuesOf(
                     ContactsContract.Data.RAW_CONTACT_ID to rawContactId,
                     ContactsContract.Data.MIMETYPE to ContactsContract.CommonDataKinds.Note.CONTENT_ITEM_TYPE,
@@ -350,7 +353,7 @@ class ContactsRepository(
         limit: Int
     ): ContactsPage = withContext(Dispatchers.IO) {
 
-        if (!PermissionUtils.hasContactsReadPermission(context)) return@withContext ContactsPage(
+        if (!PermissionUtils.hasContactsPermission(context)) return@withContext ContactsPage(
             contacts = emptyList(),
             totalCount = 0
         )
@@ -375,17 +378,18 @@ class ContactsRepository(
         var totalCount = 0
 
         val direction = if (ascending) "ASC" else "DESC"
+        val listed = listOfNotNull(PrivateBook.LIST_ONLY,extraSelection?.let { "($it)" }).joinToString(" AND ")
         // The provider throws unless the index parameter comes with its own sort key.
         val cursor = try {
             context.contentResolver.query(
-                ContactsContract.Contacts.CONTENT_URI.buildUpon()
+                PrivateBook.contacts.buildUpon()
                     .appendQueryParameter(
                         ContactsContract.Contacts.EXTRA_ADDRESS_BOOK_INDEX,
                         "true"
                     )
                     .build(),
                 CONTACT_PROJECTION,
-                extraSelection,
+                listed,
                 null,
                 "${ContactsContract.Contacts.SORT_KEY_PRIMARY} $direction"
             )
@@ -393,9 +397,9 @@ class ContactsRepository(
             if (e is CancellationException) throw e
             null
         } ?: context.contentResolver.query(
-            ContactsContract.Contacts.CONTENT_URI,
+            PrivateBook.contacts,
             CONTACT_PROJECTION,
-            extraSelection,
+            listed,
             null,
             "${ContactsContract.Contacts.DISPLAY_NAME_PRIMARY} COLLATE LOCALIZED $direction"
         )
@@ -414,10 +418,37 @@ class ContactsRepository(
 
             // Partition before applying the page window. Retain Android sorting within each section.
             val buckets = List(4) { mutableListOf<Int>() }
+            val arabicRegions = setOf("TN","DZ","MA","LY","EG","SD","MR","SO","DJ","KM","SA","BH","KW","AE","QA","OM","YE","IQ","SY","JO","LB","PS")
+            val arabizi = com.sosauce.cinnamon.core.utils.HomeCountry.iso in arabicRegions
+            val keys = HashMap<Int,String>()
+            val candidates = mutableMapOf<Long,Int>()
             cursor.moveToPosition(-1)
             while (cursor.moveToNext()) {
+                val label = cursor.getString(nameCol).orEmpty().trim().lowercase()
+                keys[cursor.position] = label
+                if (label.firstOrNull()?.isDigit() == true && label.getOrNull(1)?.isLetter() == true) {
+                    candidates[cursor.getLong(idCol)] = cursor.position
+                }
                 val rank = placement[cursor.getLong(idCol)] ?: 0
                 buckets[rank].add(cursor.position)
+            }
+            val eligible = if (arabizi) candidates.keys.toSet() else buildSet<Long> {
+                candidates.keys.chunked(400).forEach { batch ->
+                    context.contentResolver.query(PrivateBook.phones,arrayOf("contact_id","data1"),
+                        "contact_id IN (${batch.joinToString()})",null,null)?.use { phones ->
+                        while (phones.moveToNext()) {
+                            val region = com.sosauce.cinnamon.core.utils.numberDisplay(phones.getString(1).orEmpty()).region
+                            if (region != null && region in arabicRegions) add(phones.getLong(0))
+                        }
+                    }
+                }
+            }
+            for (id in eligible) {
+                val position = candidates.getValue(id)
+                keys[position] = "s\uffff" + keys.getValue(position)
+            }
+            if (eligible.isNotEmpty()) buckets.forEach { positions ->
+                if (ascending) positions.sortBy { keys[it] } else positions.sortByDescending { keys[it] }
             }
             val titles = listOf(null, context.getString(R.string.category_business),
                 context.getString(R.string.category_service), context.getString(R.string.category_bottom))
@@ -468,9 +499,25 @@ class ContactsRepository(
         val like = "%${query.escapeLike()}%"
         val ids = mutableSetOf<Long>()
 
+        val term = query.trim().removePrefix("#")
+        if (term.isNotBlank()) {
+            val tags = context.dataStore.data.first()[PreferencesKeys.SERVICE_TAGS].orEmpty()
+            tags.filter { it.substringAfter(':') != "none" && it.substringAfter(':').contains(term,true) }
+                .mapNotNullTo(ids) { it.substringBefore(':').toLongOrNull() }
+            context.contentResolver.query(PrivateBook.data,arrayOf("contact_id"),
+                "mimetype=? AND data1 IN (SELECT CAST(_id AS TEXT) FROM labels WHERE instr(lower(title),lower(?))>0)",
+                arrayOf(ContactsContract.CommonDataKinds.GroupMembership.CONTENT_ITEM_TYPE,term),null)?.use { c ->
+                while (c.moveToNext()) ids.add(c.getLong(0))
+            }
+            if (context.getString(R.string.ci10_memory).contains(term,true)) {
+                context.contentResolver.query(PrivateBook.memory,arrayOf("_id"),null,null,null)?.use { c ->
+                    while (c.moveToNext()) ids.add(c.getLong(0))
+                }
+            }
+        }
         // names
         context.contentResolver.query(
-            ContactsContract.Contacts.CONTENT_URI,
+            PrivateBook.contacts,
             arrayOf(ContactsContract.Contacts._ID),
             "${ContactsContract.Contacts.DISPLAY_NAME_PRIMARY} LIKE ? ESCAPE '\\'",
             arrayOf(like),
@@ -481,7 +528,7 @@ class ContactsRepository(
 
         // Structured name phonetic fields are DATA7, DATA8 and DATA9.
         context.contentResolver.query(
-            ContactsContract.Data.CONTENT_URI,
+            PrivateBook.data,
             arrayOf(ContactsContract.Data.CONTACT_ID),
             "${ContactsContract.Data.MIMETYPE} = ? AND (${ContactsContract.Data.DATA7} LIKE ? ESCAPE '\\' OR ${ContactsContract.Data.DATA8} LIKE ? ESCAPE '\\' OR ${ContactsContract.Data.DATA9} LIKE ? ESCAPE '\\')",
             arrayOf(ContactsContract.CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE, like, like, like),
@@ -492,7 +539,7 @@ class ContactsRepository(
 
         // Phone numbers, email, company names and notes share DATA1.
         context.contentResolver.query(
-            ContactsContract.Data.CONTENT_URI,
+            PrivateBook.data,
             arrayOf(ContactsContract.Data.CONTACT_ID),
             "${ContactsContract.Data.MIMETYPE} IN (?, ?, ?, ?) AND ${ContactsContract.Data.DATA1} LIKE ? ESCAPE '\\'",
             arrayOf(
@@ -513,7 +560,7 @@ class ContactsRepository(
 
         if (isNumberQuery) {
             context.contentResolver.query(
-                ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                PrivateBook.phones,
                 arrayOf(
                     ContactsContract.CommonDataKinds.Phone.CONTACT_ID,
                     ContactsContract.CommonDataKinds.Phone.NUMBER,
@@ -551,7 +598,7 @@ class ContactsRepository(
             val queryDigits = query.filter(Char::isDigit)
 
             context.contentResolver.query(
-                ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                PrivateBook.phones,
                 arrayOf(
                     ContactsContract.CommonDataKinds.Phone.CONTACT_ID,
                     ContactsContract.CommonDataKinds.Phone.NUMBER,
@@ -576,7 +623,7 @@ class ContactsRepository(
 
             if (t9) {
                 context.contentResolver.query(
-                    ContactsContract.Contacts.CONTENT_URI,
+                    PrivateBook.contacts,
                     arrayOf(
                         ContactsContract.Contacts._ID,
                         ContactsContract.Contacts.DISPLAY_NAME_PRIMARY
@@ -618,13 +665,13 @@ class ContactsRepository(
      */
     suspend fun getContactAccounts(): Map<Long, String> = withContext(Dispatchers.IO) {
 
-        if (!PermissionUtils.hasContactsReadPermission(context)) return@withContext emptyMap()
+        if (!PermissionUtils.hasContactsPermission(context)) return@withContext emptyMap()
 
         val accountNames = fetchAccountNames()
         val result = LinkedHashMap<Long, String>()
 
         context.contentResolver.query(
-            ContactsContract.Contacts.CONTENT_URI,
+            PrivateBook.contacts,
             arrayOf(ContactsContract.Contacts._ID),
             null,
             null,
@@ -658,9 +705,9 @@ class ContactsRepository(
         val accountNames = fetchAccountNames(requested)
 
         context.contentResolver.query(
-            ContactsContract.Contacts.CONTENT_URI,
+            PrivateBook.contacts,
             projection,
-            extraSelection,
+            if (extraSelection == null) PrivateBook.LIST_ONLY else extraSelection,
             extraSelectionArgs,
             "${ContactsContract.Contacts.DISPLAY_NAME_PRIMARY} ASC"
         )?.use { cursor ->
@@ -702,26 +749,6 @@ class ContactsRepository(
      *
      * @param contactIds only fetch numbers of these contacts, all of them when null
      */
-    fun profileContacts() = combine(
-        context.dataStore.data.map { it[PreferencesKeys.MY_PROFILE].orEmpty() }.distinctUntilChanged(),
-        observeContactChanges(),
-        androidx.compose.runtime.snapshotFlow { com.sosauce.cinnamon.core.utils.HomeCountry.iso }
-    ) { profile, _, _ ->
-        val numbers = profile.lines().drop(1).map { dialKey(it) }.filter { it.isNotEmpty() }.toSet()
-        if (numbers.isEmpty() || !PermissionUtils.hasContactsReadPermission(context)) emptySet<Long>()
-        else try {
-            val phone = ContactsContract.CommonDataKinds.Phone.CONTENT_URI
-            context.contentResolver.query(phone, arrayOf(ContactsContract.Data.CONTACT_ID, ContactsContract.Data.DATA1),
-                null, null, null)?.use { cursor ->
-                buildSet<Long> {
-                    while (cursor.moveToNext()) {
-                        if (dialKey(cursor.getString(1).orEmpty()) in numbers) add(cursor.getLong(0))
-                    }
-                }
-            }.orEmpty()
-        } catch (_: SecurityException) { emptySet<Long>() }
-    }.flowOn(Dispatchers.IO)
-
     private fun fetchAllPhoneNumbers(contactIds: Collection<Long>? = null): Map<Long, List<ContactPhone>> {
         // contactId -> (dedup key -> phone), insertion ordered
         val map = mutableMapOf<Long, LinkedHashMap<String, ContactPhone>>()
@@ -739,7 +766,7 @@ class ContactsRepository(
 
 
         context.contentResolver.query(
-            ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+            PrivateBook.phones,
             arrayOf(
                 ContactsContract.CommonDataKinds.Phone.CONTACT_ID,
                 ContactsContract.CommonDataKinds.Phone.NUMBER,
@@ -792,7 +819,7 @@ class ContactsRepository(
 
                 if (existing == null) {
                     phones[key] = ContactPhone(
-                        number = number.beautifyNumber(),
+                        number = number,
                         type = cursor.getInt(typeColumn),
                         customLabel = cursor.getString(labelColumn),
                         isDefault = isDefault,
@@ -817,7 +844,7 @@ class ContactsRepository(
         val websites = mutableMapOf<String, String>()
 
         context.contentResolver.query(
-            ContactsContract.Data.CONTENT_URI,
+            PrivateBook.data,
             arrayOf(
                 ContactsContract.Data.MIMETYPE,
                 ContactsContract.Data.DATA1,
@@ -943,7 +970,7 @@ class ContactsRepository(
 
             val rawContacts = mutableListOf<CuteRawContact>()
 
-            val uri = ContactsContract.RawContacts.CONTENT_URI
+            val uri = PrivateBook.raw
             val projection = arrayOf(
                 ContactsContract.RawContacts._ID,
                 ContactsContract.RawContacts.ACCOUNT_NAME,
@@ -1024,7 +1051,7 @@ class ContactsRepository(
             )
 
             context.contentResolver.query(
-                ContactsContract.Data.CONTENT_URI,
+                PrivateBook.data,
                 projection,
                 "${ContactsContract.Data.RAW_CONTACT_ID} = ?",
                 arrayOf(rawContactId.toString()),
@@ -1059,7 +1086,7 @@ class ContactsRepository(
                             val number = cursor.getString(data1Col) ?: continue
                             phoneNumbers.add(
                                 ContactPhone(
-                                    number = number,
+                                    number = com.sosauce.cinnamon.core.utils.editorNumber(number),
                                     customLabel = cursor.getString(data3Col),
                                     type = cursor.getInt(data2Col),
                                     isDefault = isDefault,
@@ -1152,12 +1179,12 @@ class ContactsRepository(
      */
     private fun fetchAccountNames(contactIds: Collection<Long>? = null): Map<Long, String> {
 
-        if (!PermissionUtils.hasContactsReadPermission(context)) return emptyMap()
+        if (!PermissionUtils.hasContactsPermission(context)) return emptyMap()
 
         val map = mutableMapOf<Long, String>()
         if (contactIds?.isEmpty() == true) return map
         context.contentResolver.query(
-            ContactsContract.RawContacts.CONTENT_URI,
+            PrivateBook.raw,
             arrayOf(
                 ContactsContract.RawContacts.CONTACT_ID,
                 ContactsContract.RawContacts.ACCOUNT_NAME
@@ -1194,7 +1221,7 @@ class ContactsRepository(
                 // create new contact
 
                 val rawContactBuilder =
-                    ContentProviderOperation.newInsert(ContactsContract.RawContacts.CONTENT_URI)
+                    ContentProviderOperation.newInsert(PrivateBook.raw)
                         .withValues(
                             if (account.name == null) {
                                 contentValuesOf()
@@ -1212,7 +1239,7 @@ class ContactsRepository(
 
                 if (pfpByteArray != null) {
                     operations.add(
-                        ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
+                        ContentProviderOperation.newInsert(PrivateBook.data)
                             .withValueBackReference(
                                 ContactsContract.Data.RAW_CONTACT_ID,
                                 backRefIndex
@@ -1230,7 +1257,7 @@ class ContactsRepository(
                     rawContact.phoneticFirstName, rawContact.phoneticMiddleName, rawContact.phoneticLastName,
                     rawContact.namePrefix, rawContact.nameSuffix).any { !it.isNullOrBlank() }) {
                     operations.add(
-                        ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
+                        ContentProviderOperation.newInsert(PrivateBook.data)
                             .withValueBackReference(
                                 ContactsContract.Data.RAW_CONTACT_ID,
                                 backRefIndex
@@ -1262,7 +1289,7 @@ class ContactsRepository(
 
                 if (!rawContact.company.isNullOrEmpty()) {
                     operations.add(
-                        ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
+                        ContentProviderOperation.newInsert(PrivateBook.data)
                             .withValueBackReference(
                                 ContactsContract.Data.RAW_CONTACT_ID,
                                 backRefIndex
@@ -1281,7 +1308,7 @@ class ContactsRepository(
 
                 rawContact.phoneNumbers.forEach { phone ->
                     operations.add(
-                        ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
+                        ContentProviderOperation.newInsert(PrivateBook.data)
                             .withValueBackReference(
                                 ContactsContract.Data.RAW_CONTACT_ID,
                                 backRefIndex
@@ -1303,7 +1330,7 @@ class ContactsRepository(
 
                 rawContact.emails.forEach { email ->
                     operations.add(
-                        ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
+                        ContentProviderOperation.newInsert(PrivateBook.data)
                             .withValueBackReference(
                                 ContactsContract.Data.RAW_CONTACT_ID,
                                 backRefIndex
@@ -1324,7 +1351,7 @@ class ContactsRepository(
 
                 rawContact.addresses.forEach { address ->
                     operations.add(
-                        ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
+                        ContentProviderOperation.newInsert(PrivateBook.data)
                             .withValueBackReference(
                                 ContactsContract.Data.RAW_CONTACT_ID,
                                 backRefIndex
@@ -1351,7 +1378,7 @@ class ContactsRepository(
 
                 rawContact.websites.forEach { website ->
                     operations.add(
-                        ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
+                        ContentProviderOperation.newInsert(PrivateBook.data)
                             .withValueBackReference(
                                 ContactsContract.Data.RAW_CONTACT_ID,
                                 backRefIndex
@@ -1367,7 +1394,7 @@ class ContactsRepository(
 
                 if (!rawContact.note.isNullOrBlank()) {
                     operations.add(
-                        ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
+                        ContentProviderOperation.newInsert(PrivateBook.data)
                             .withValueBackReference(
                                 ContactsContract.Data.RAW_CONTACT_ID,
                                 backRefIndex
@@ -1383,7 +1410,7 @@ class ContactsRepository(
 
                 rawContact.events.forEach { event ->
                     operations.add(
-                        ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
+                        ContentProviderOperation.newInsert(PrivateBook.data)
                             .withValueBackReference(
                                 ContactsContract.Data.RAW_CONTACT_ID,
                                 backRefIndex
@@ -1408,7 +1435,7 @@ class ContactsRepository(
                     "${ContactsContract.Data.RAW_CONTACT_ID} = ? AND ${ContactsContract.Data.MIMETYPE} = ?"
 
                 operations.add(
-                    ContentProviderOperation.newDelete(ContactsContract.Data.CONTENT_URI)
+                    ContentProviderOperation.newDelete(PrivateBook.data)
                         .withSelection(
                             rawContactSelection,
                             arrayOf(
@@ -1422,7 +1449,7 @@ class ContactsRepository(
                     rawContact.phoneticFirstName, rawContact.phoneticMiddleName, rawContact.phoneticLastName,
                     rawContact.namePrefix, rawContact.nameSuffix).any { !it.isNullOrBlank() }) {
                     operations.add(
-                        ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
+                        ContentProviderOperation.newInsert(PrivateBook.data)
                             .withValue(ContactsContract.Data.RAW_CONTACT_ID, rawId)
                             .withValue(
                                 ContactsContract.Data.MIMETYPE,
@@ -1450,7 +1477,7 @@ class ContactsRepository(
                 }
 
                 operations.add(
-                    ContentProviderOperation.newDelete(ContactsContract.Data.CONTENT_URI)
+                    ContentProviderOperation.newDelete(PrivateBook.data)
                         .withSelection(
                             rawContactSelection,
                             arrayOf(
@@ -1462,7 +1489,7 @@ class ContactsRepository(
                 )
                 if (!rawContact.company.isNullOrEmpty()) {
                     operations.add(
-                        ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
+                        ContentProviderOperation.newInsert(PrivateBook.data)
                             .withValue(ContactsContract.Data.RAW_CONTACT_ID, rawId)
                             .withValue(
                                 ContactsContract.Data.MIMETYPE,
@@ -1479,7 +1506,7 @@ class ContactsRepository(
                 // photo removed in the editor, or replaced by a readable one
                 if (rawContact.photoString == null || pfpByteArray != null) {
                     operations.add(
-                        ContentProviderOperation.newDelete(ContactsContract.Data.CONTENT_URI)
+                        ContentProviderOperation.newDelete(PrivateBook.data)
                             .withSelection(
                                 rawContactSelection,
                                 arrayOf(
@@ -1492,7 +1519,7 @@ class ContactsRepository(
                 }
                 if (pfpByteArray != null) {
                     operations.add(
-                        ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
+                        ContentProviderOperation.newInsert(PrivateBook.data)
                             .withValue(ContactsContract.Data.RAW_CONTACT_ID, rawId)
                             .withValue(
                                 ContactsContract.Data.MIMETYPE,
@@ -1504,7 +1531,7 @@ class ContactsRepository(
                 }
 
                 operations.add(
-                    ContentProviderOperation.newDelete(ContactsContract.Data.CONTENT_URI)
+                    ContentProviderOperation.newDelete(PrivateBook.data)
                         .withSelection(
                             rawContactSelection,
                             arrayOf(
@@ -1516,7 +1543,7 @@ class ContactsRepository(
                 )
                 rawContact.phoneNumbers.forEach { phone ->
                     operations.add(
-                        ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
+                        ContentProviderOperation.newInsert(PrivateBook.data)
                             .withValue(ContactsContract.Data.RAW_CONTACT_ID, rawId)
                             .withValue(
                                 ContactsContract.Data.MIMETYPE,
@@ -1534,7 +1561,7 @@ class ContactsRepository(
                 }
 
                 operations.add(
-                    ContentProviderOperation.newDelete(ContactsContract.Data.CONTENT_URI)
+                    ContentProviderOperation.newDelete(PrivateBook.data)
                         .withSelection(
                             rawContactSelection,
                             arrayOf(
@@ -1546,7 +1573,7 @@ class ContactsRepository(
                 )
                 rawContact.emails.forEach { email ->
                     operations.add(
-                        ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
+                        ContentProviderOperation.newInsert(PrivateBook.data)
                             .withValue(ContactsContract.Data.RAW_CONTACT_ID, rawId)
                             .withValue(
                                 ContactsContract.Data.MIMETYPE,
@@ -1563,7 +1590,7 @@ class ContactsRepository(
                 }
 
                 operations.add(
-                    ContentProviderOperation.newDelete(ContactsContract.Data.CONTENT_URI)
+                    ContentProviderOperation.newDelete(PrivateBook.data)
                         .withSelection(
                             rawContactSelection,
                             arrayOf(
@@ -1575,7 +1602,7 @@ class ContactsRepository(
                 )
                 rawContact.addresses.forEach { address ->
                     operations.add(
-                        ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
+                        ContentProviderOperation.newInsert(PrivateBook.data)
                             .withValue(ContactsContract.Data.RAW_CONTACT_ID, rawId)
                             .withValue(
                                 ContactsContract.Data.MIMETYPE,
@@ -1598,7 +1625,7 @@ class ContactsRepository(
                 }
 
                 operations.add(
-                    ContentProviderOperation.newDelete(ContactsContract.Data.CONTENT_URI)
+                    ContentProviderOperation.newDelete(PrivateBook.data)
                         .withSelection(
                             rawContactSelection,
                             arrayOf(
@@ -1610,7 +1637,7 @@ class ContactsRepository(
                 )
                 rawContact.websites.forEach { website ->
                     operations.add(
-                        ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
+                        ContentProviderOperation.newInsert(PrivateBook.data)
                             .withValue(ContactsContract.Data.RAW_CONTACT_ID, rawId)
                             .withValue(
                                 ContactsContract.Data.MIMETYPE,
@@ -1622,7 +1649,7 @@ class ContactsRepository(
                 }
 
                 operations.add(
-                    ContentProviderOperation.newDelete(ContactsContract.Data.CONTENT_URI)
+                    ContentProviderOperation.newDelete(PrivateBook.data)
                         .withSelection(
                             rawContactSelection,
                             arrayOf(
@@ -1634,7 +1661,7 @@ class ContactsRepository(
                 )
                 rawContact.events.forEach { event ->
                     operations.add(
-                        ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
+                        ContentProviderOperation.newInsert(PrivateBook.data)
                             .withValue(ContactsContract.Data.RAW_CONTACT_ID, rawId)
                             .withValue(
                                 ContactsContract.Data.MIMETYPE,
@@ -1650,7 +1677,7 @@ class ContactsRepository(
                 }
 
                 operations.add(
-                    ContentProviderOperation.newDelete(ContactsContract.Data.CONTENT_URI)
+                    ContentProviderOperation.newDelete(PrivateBook.data)
                         .withSelection(
                             rawContactSelection,
                             arrayOf(
@@ -1662,7 +1689,7 @@ class ContactsRepository(
                 )
                 if (!rawContact.note.isNullOrBlank()) {
                     operations.add(
-                        ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
+                        ContentProviderOperation.newInsert(PrivateBook.data)
                             .withValue(ContactsContract.Data.RAW_CONTACT_ID, rawId)
                             .withValue(
                                 ContactsContract.Data.MIMETYPE,
@@ -1674,12 +1701,12 @@ class ContactsRepository(
                 }
             }
 
-            val result = context.contentResolver.applyBatch(ContactsContract.AUTHORITY, operations)
-            // The Android write already succeeded. A local preference failure must not repeat the insert.
+            val result = context.contentResolver.applyBatch(PrivateBook.authority, operations)
+            // The private write already succeeded. A local preference failure must not repeat the insert.
             rawContact.placementChange?.let { category ->
                 try {
                     val uri = if (rawId == null) result.firstOrNull()?.uri else
-                        android.content.ContentUris.withAppendedId(ContactsContract.RawContacts.CONTENT_URI, rawId)
+                        android.content.ContentUris.withAppendedId(PrivateBook.raw, rawId)
                     val id = uri?.let {
                         context.contentResolver.query(it, arrayOf(ContactsContract.RawContacts.CONTACT_ID), null, null, null)
                             ?.use { c -> if (c.moveToFirst()) c.getLong(0) else null }
@@ -1724,11 +1751,11 @@ class ContactsRepository(
             contactIds.fastForEach { id ->
                 ops.add(
                     ContentProviderOperation
-                        .newDelete(ContentUris.withAppendedId(ContactsContract.Contacts.CONTENT_URI, id))
+                        .newDelete(ContentUris.withAppendedId(PrivateBook.contacts, id))
                         .build()
                 )
             }
-            val results = context.contentResolver.applyBatch(ContactsContract.AUTHORITY, ops)
+            val results = context.contentResolver.applyBatch(PrivateBook.authority, ops)
 
             val failedIds = contactIds.filterIndexed { index, _ ->
                 (results.getOrNull(index)?.count ?: 0) == 0
@@ -1754,14 +1781,14 @@ class ContactsRepository(
         contacts.fastForEach { contact ->
             val id = contact.id
             val isFavorite = contact.isFavorite
-            val uri = Uri.withAppendedPath(ContactsContract.Contacts.CONTENT_URI, id.toString())
+            val uri = Uri.withAppendedPath(PrivateBook.contacts, id.toString())
             ops.add(
                 ContentProviderOperation.newUpdate(uri)
                     .withValue(ContactsContract.Contacts.STARRED, if (isFavorite) 0 else 1)
                     .build()
             )
         }
-        context.contentResolver.applyBatch(ContactsContract.AUTHORITY, ops)
+        context.contentResolver.applyBatch(PrivateBook.authority, ops)
     }
 
     suspend fun blockContact(
