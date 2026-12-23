@@ -45,7 +45,7 @@ fun PinnedConversation(
 
     FavoriteItem(
         modifier = modifier,
-        title = conversation.name,
+        title = com.sosauce.cinnamon.core.utils.senderTitle(conversation.participants.singleOrNull()?.rawNumber, conversation.name, conversation.snippet),
         subtitle = conversation.snippet,
         isSelected = isSelected,
         isInSelectionMode = isInSelectionMode,

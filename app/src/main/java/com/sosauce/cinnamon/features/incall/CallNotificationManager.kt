@@ -185,7 +185,7 @@ class CallNotificationManager(
 
         return Person.Builder()
             .setIcon(icon)
-            .setName(name)
+            .setName(com.sosauce.cinnamon.core.utils.notificationTitle(name, callerNumber, context))
             .build()
     }
 

@@ -272,7 +272,7 @@ fun SharedTransitionScope.ContactDetailsScreen(
                                 .padding(horizontal = 10.dp)
                         ) {
                             Text(
-                                text = com.sosauce.cinnamon.core.utils.mixedText(state.contact.displayName),
+                                text = com.sosauce.cinnamon.core.utils.mixedText(com.sosauce.cinnamon.core.utils.displayNameOrPhone(state.contact.displayName, state.contact.phoneNumbers.firstOrNull()?.number.orEmpty())),
                                 modifier = Modifier
                                     .sharedBounds(
                                         sharedContentState = rememberSharedContentState(

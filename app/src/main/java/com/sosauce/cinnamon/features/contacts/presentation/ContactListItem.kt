@@ -55,7 +55,7 @@ fun ContactListItem(
         }
     ) {
         Text(
-            text = com.sosauce.cinnamon.core.utils.mixedText(contact.displayName),
+            text = com.sosauce.cinnamon.core.utils.mixedText(com.sosauce.cinnamon.core.utils.displayNameOrPhone(contact.displayName, contact.phoneNumbers.firstOrNull()?.number.orEmpty())),
             style = MaterialTheme.typography.titleMediumEmphasized,
             maxLines = 1,
             modifier = Modifier.basicMarquee()
@@ -64,7 +64,7 @@ fun ContactListItem(
         if (showNumber && contact.phoneNumbers.isNotEmpty()) {
             Text(
                 text = buildString {
-                    append(com.sosauce.cinnamon.core.utils.isolatedNumber(contact.phoneNumbers.first().number))
+                    append(com.sosauce.cinnamon.core.utils.displayPhone(contact.phoneNumbers.first().number))
                     if (contact.phoneNumbers.size > 1) {
                         append(" and ${contact.phoneNumbers.size - 1} more")
                     }

@@ -77,7 +77,7 @@ fun NumberPickerDialog(
                             }
                         }
                     ) {
-                        Text(number.beautifyNumber())
+                        Text(com.sosauce.cinnamon.core.utils.displayPhone(number))
                     }
 //                    DropdownMenuItem(
 //                        onClick = { onPickNumber(number) },
@@ -85,7 +85,7 @@ fun NumberPickerDialog(
 //                        colors = MenuDefaults.itemVibrantColors(
 //                            color
 //                        ),
-//                        text = { Text(number.beautifyNumber()) },
+//                        text = { Text(com.sosauce.cinnamon.core.utils.displayPhone(number)) },
 //                        leadingIcon = {
 //                            Text("${index + 1}.")
 //                        }

@@ -1,5 +1,6 @@
 package com.sosauce.cinnamon.features.contacts.presentation
 
+import com.sosauce.cinnamon.core.utils.displayPhone
 import kotlinx.coroutines.launch
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.combinedClickable
@@ -21,7 +22,6 @@ import com.sosauce.cinnamon.core.datastore.PreferencesKeys
 import com.sosauce.cinnamon.core.datastore.rememberPreference
 import com.sosauce.cinnamon.core.repository.SimsRepository
 import com.sosauce.cinnamon.core.utils.dialKey
-import com.sosauce.cinnamon.core.utils.isolatedNumber
 import com.sosauce.cinnamon.core.utils.serviceTag
 import com.sosauce.cinnamon.features.contacts.data.repository.ContactsRepository
 import com.sosauce.cinnamon.features.contacts.domain.CuteContact
@@ -227,7 +227,7 @@ fun NumberSim(number: String, compact: Boolean = false) {
                 Icon(painterResource(if (selected == null) R.drawable.sim_card else R.drawable.sim_card_filled), "$title · $label")
             }
         } else TextButton(onClick = { menuOpen = true }) {
-            Text("$title · ${isolatedNumber(number)} · $label")
+            Text("$title · ${displayPhone(number)} · $label")
         }
         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
             val rest = saved.filterNot { it.startsWith(prefix) }.toSet()

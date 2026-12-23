@@ -11,7 +11,7 @@ This personal fork continues Cinnamon Privacy Alpha 2. The original GPL license 
 
 ## Alpha 7
 
-For an existing Alpha 6 checkout, extract the changes archive at the root next to settings.gradle.kts. Keep .git, local.properties and your existing signing configuration. Use the full archive for a fresh checkout.
+For an existing Alpha 5, 6 or 7 checkout with the cumulative repair archive, extract the changes archive at the root next to settings.gradle.kts. Keep .git, local.properties and your existing signing configuration. Use the full archive for a fresh checkout.
 
 - Settings → Contacts displays the home SIM country. Cinxi checks the default voice SIM, then the default SMS SIM, then a single country shared by active SIMs. If Android hides the list, it can use the default SIM country. Without a reliable result, the region stays unknown. Opening or resuming Cinxi refreshes this value. Roaming does not change it. No GPS or IP lookup is used.
 - Tunisian local formatting and the bulk +216 conversion tool require a Tunisian home SIM. Other home regions use Android international formatting for recognized new local numbers. Existing contacts remain unchanged until edited.

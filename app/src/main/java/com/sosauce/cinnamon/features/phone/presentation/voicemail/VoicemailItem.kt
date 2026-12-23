@@ -120,7 +120,7 @@ fun VoicemailItem(
             }
         ) {
             Text(
-                text = voicemail.displayName
+                text = com.sosauce.cinnamon.core.utils.displayNameOrPhone(voicemail.displayName, voicemail.number)
             )
             Text(
                 text = "${voicemail.date} · ${voicemail.duration}",

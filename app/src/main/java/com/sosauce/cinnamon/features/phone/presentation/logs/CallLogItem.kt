@@ -2,6 +2,7 @@
 
 package com.sosauce.cinnamon.features.phone.presentation.logs
 
+import androidx.compose.foundation.layout.widthIn
 import android.content.ClipData
 import android.widget.Toast
 import androidx.compose.animation.core.animateFloatAsState
@@ -131,7 +132,7 @@ fun CallLogItem(
         scope.launch {
             clipboard.setClipEntry(
                 ClipEntry(
-                    ClipData.newPlainText(callLog.number, callLog.number)
+                    ClipData.newPlainText(callLog.number, com.sosauce.cinnamon.core.utils.internationalContact(callLog.number))
                 )
             )
             Toast.makeText(context, R.string.number_copied, Toast.LENGTH_SHORT).show()
@@ -401,10 +402,15 @@ fun CallLogItem(
                             style = MaterialTheme.typography.bodyMediumEmphasized
                         )
                     }
-                    callLog.location?.let { location ->
+                    val locationInfo = if (canUseNumber) com.sosauce.cinnamon.core.utils.numberDisplay(callLog.number) else null
+                    val locationText = locationInfo?.label(java.util.Locale.getDefault(), showFlag = callLog.contactId != null)
+                        ?: callLog.location?.takeIf { canUseNumber && locationInfo?.region == null && !callLog.number.trim().startsWith("+") && !callLog.number.trim().startsWith("00") }
+                    locationText?.let { location ->
                         Spacer(Modifier.width(2.dp))
                         Text(
                             text = location,
+                            maxLines = 1,
+                            modifier = Modifier.widthIn(max = 112.dp).basicMarquee(),
                             style = MaterialTheme.typography.bodySmallEmphasized.copy(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
