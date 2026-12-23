@@ -49,6 +49,7 @@ fun ContactProtectionSettings() {
     }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { active = held(); contactAccess = PermissionUtils.hasContactsReadPermission(context); now = System.currentTimeMillis() }
 
+    Text(stringResource(R.string.ci7_preset), style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
     SettingsGroup(title = stringResource(R.string.privacy_contact_protection)) {
         SettingsSwitch(title = stringResource(R.string.privacy_master),
             description = stringResource(R.string.privacy_master_desc), checked = enabled,

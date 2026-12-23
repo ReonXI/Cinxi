@@ -2,6 +2,7 @@
 
 package com.sosauce.cinnamon.core.datastore
 
+import kotlinx.coroutines.flow.distinctUntilChanged
 import android.annotation.SuppressLint
 import android.content.Context
 import android.telecom.PhoneAccount
@@ -43,27 +44,40 @@ import com.sosauce.cinnamon.features.phone.domain.CallConfirmationMode
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.mapLatest
 
 class UserPreferences(
     private val context: Context,
     private val telecomManager: TelecomManager
 ) {
 
-    val numberAccounts = context.dataStore.data.map { it[PreferencesKeys.NUMBER_ACCOUNTS].orEmpty() }
+    val numberAccounts = context.dataStore.data.map { it[PreferencesKeys.NUMBER_ACCOUNTS].orEmpty() }.distinctUntilChanged()
 
     val contactsOnlyCalls = context.dataStore.data.map { it[PreferencesKeys.CONTACTS_ONLY_CALLS] ?: false }
     val archiveUnknownMessages = context.dataStore.data.map { it[PreferencesKeys.ARCHIVE_UNKNOWN_MESSAGES] ?: false }
 
     val pinnedConversations = context.dataStore.data.map {
         it[PINNED_CONVOS] ?: emptySet()
-    }
+    }.distinctUntilChanged()
 
     val archivedConversations = context.dataStore.data.map {
-        it[ARCHIVED_CONVOS].orEmpty() + it[PreferencesKeys.QUARANTINE].orEmpty()
+        it[ARCHIVED_CONVOS].orEmpty() + it[PreferencesKeys.QUARANTINE].orEmpty() + it[PreferencesKeys.BIN_THREADS].orEmpty()
+    }.distinctUntilChanged()
+
+    val binnedThreads = context.dataStore.data.map { it[PreferencesKeys.BIN_THREADS].orEmpty() }.distinctUntilChanged()
+
+    suspend fun binThreads(ids: List<Long>) {
+        context.dataStore.edit {
+            it[PreferencesKeys.BIN_THREADS] = it[PreferencesKeys.BIN_THREADS].orEmpty() + ids.map(Long::toString)
+        }
     }
 
-    val quarantined = context.dataStore.data.map { it[PreferencesKeys.QUARANTINE].orEmpty() }
+    suspend fun restoreThread(id: Long) {
+        context.dataStore.edit {
+            it[PreferencesKeys.BIN_THREADS] = it[PreferencesKeys.BIN_THREADS].orEmpty() - id.toString()
+        }
+    }
+
+    val quarantined = context.dataStore.data.map { it[PreferencesKeys.QUARANTINE].orEmpty() }.distinctUntilChanged()
 
     suspend fun quarantineThread(id: Long) {
         context.dataStore.edit {
@@ -74,7 +88,7 @@ class UserPreferences(
 
     val searchMessageContent = context.dataStore.data.map {
         it[SEARCH_MESSAGE_CONTENT] ?: true
-    }
+    }.distinctUntilChanged()
 
     val groupAsMms = context.dataStore.data.map {
         it[SEND_GROUP_AS_MMS] ?: false
@@ -104,12 +118,12 @@ class UserPreferences(
 
     val defaultMessagesSim = context.dataStore.data.map {
         it[DEFAULT_MESSAGES_SIM] ?: SubscriptionManager.getDefaultSmsSubscriptionId()
-    }
+    }.distinctUntilChanged()
 
 
     val sortLogsAscending = context.dataStore.data.map {
         it[SORT_LOGS_ASCENDING] ?: true
-    }
+    }.distinctUntilChanged()
 
     val callConfirmationMode = context.dataStore.data.map {
         CallConfirmationMode.fromKey(it[PreferencesKeys.CALL_CONFIRMATION_MODE])
@@ -117,11 +131,11 @@ class UserPreferences(
 
     val groupSubsequentCalls = context.dataStore.data.map {
         it[GROUP_SUBSEQUENT_CALLS] ?: false
-    }
+    }.distinctUntilChanged()
 
     val enableT9Dialing = context.dataStore.data.map {
         it[ENABLE_T9_DIALING] ?: true
-    }
+    }.distinctUntilChanged()
 
 
     /**
@@ -151,7 +165,7 @@ class UserPreferences(
     suspend fun forgetFolders(threadIds: List<Long>) {
         val ids = threadIds.map(Long::toString).toSet()
         context.dataStore.edit {
-            for (key in listOf(ARCHIVED_CONVOS, PreferencesKeys.QUARANTINE, PINNED_CONVOS)) {
+            for (key in listOf(ARCHIVED_CONVOS, PreferencesKeys.QUARANTINE, PreferencesKeys.BIN_THREADS, PINNED_CONVOS)) {
                 it[key] = it[key].orEmpty() - ids
             }
         }
@@ -191,7 +205,7 @@ class UserPreferences(
             val number = entry.substringAfter(":", "").ifBlank { null }
             if (digit != null && number != null) digit to number else null
         }.toMap()
-    }
+    }.distinctUntilChanged()
 
     suspend fun saveSpeedDial(digit: Int, number: String) {
         require(digit in 1..9)
@@ -212,10 +226,10 @@ class UserPreferences(
     }
 
     fun getSortConversationsAscending() =
-        context.dataStore.data.mapLatest { it[SORT_CONVERSATIONS_ASCENDING] ?: true }
+        context.dataStore.data.map { it[SORT_CONVERSATIONS_ASCENDING] ?: true }.distinctUntilChanged()
 
     fun getSortContactsAscending() =
-        context.dataStore.data.mapLatest { it[SORT_CONTACTS_ASCENDING] ?: true }
+        context.dataStore.data.map { it[SORT_CONTACTS_ASCENDING] ?: true }.distinctUntilChanged()
 
 
     /**

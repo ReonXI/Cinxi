@@ -490,14 +490,16 @@ class ContactsRepository(
             while (cursor.moveToNext()) ids.add(cursor.getLong(0))
         }
 
-        // phone numbers & emails (both stored in DATA1)
+        // Phone numbers, email, company names and notes share DATA1.
         context.contentResolver.query(
             ContactsContract.Data.CONTENT_URI,
             arrayOf(ContactsContract.Data.CONTACT_ID),
-            "${ContactsContract.Data.MIMETYPE} IN (?, ?) AND ${ContactsContract.Data.DATA1} LIKE ? ESCAPE '\\'",
+            "${ContactsContract.Data.MIMETYPE} IN (?, ?, ?, ?) AND ${ContactsContract.Data.DATA1} LIKE ? ESCAPE '\\'",
             arrayOf(
                 ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE,
                 ContactsContract.CommonDataKinds.Email.CONTENT_ITEM_TYPE,
+                ContactsContract.CommonDataKinds.Note.CONTENT_ITEM_TYPE,
+                ContactsContract.CommonDataKinds.Organization.CONTENT_ITEM_TYPE,
                 like
             ),
             null
@@ -702,8 +704,9 @@ class ContactsRepository(
      */
     fun profileContacts() = combine(
         context.dataStore.data.map { it[PreferencesKeys.MY_PROFILE].orEmpty() }.distinctUntilChanged(),
-        observeContactChanges()
-    ) { profile, _ ->
+        observeContactChanges(),
+        androidx.compose.runtime.snapshotFlow { com.sosauce.cinnamon.core.utils.HomeCountry.iso }
+    ) { profile, _, _ ->
         val numbers = profile.lines().drop(1).map { dialKey(it) }.filter { it.isNotEmpty() }.toSet()
         if (numbers.isEmpty() || !PermissionUtils.hasContactsReadPermission(context)) emptySet<Long>()
         else try {

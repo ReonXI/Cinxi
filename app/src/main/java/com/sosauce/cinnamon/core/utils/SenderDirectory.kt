@@ -17,7 +17,7 @@ private data class Listing(val label: Int, val host: String? = null)
 private val entries = buildMap<String, Listing> {
     fun add(label: Int, host: String?, vararg addresses: String) {
         val listing = Listing(label, host)
-        addresses.forEach { put(dialKey(it).lowercase(), listing) }
+        addresses.forEach { put(if (it.length == 8 && it.all(Char::isDigit)) "+216$it" else it.lowercase(), listing) }
     }
     add(R.string.ci5_med, null, "190")
     add(R.string.ci5_guard, null, "193")
@@ -38,19 +38,22 @@ private val entries = buildMap<String, Listing> {
 
 private fun listing(address: String?, body: String = ""): Listing? {
     if (address.isNullOrBlank()) return null
-    if (address.trim() == "21621" && (body.contains("free fire", true) || body.contains("garena", true)))
+    if (HomeCountry.iso == "TN" && address.trim() == "21621" && (body.contains("free fire", true) || body.contains("garena", true)))
         return Listing(R.string.ci5_possible, "ff.garena.com")
-    return entries[dialKey(address).lowercase()]
+    val key = dialKey(address).lowercase()
+    if (key.all(Char::isDigit) && HomeCountry.iso != "TN") return null
+    return entries[key]
 }
 
 fun directoryMatch(address: String?) = listing(address) != null
 
 @Composable
 fun senderTitle(address: String?, original: String, body: String = ""): String {
-    val item = remember(address, body) { listing(address, body) } ?: return original
+    val fallback = remember(address, original, HomeCountry.iso) { displayNameOrPhone(original, address.orEmpty()) }
+    val item = remember(address, body, HomeCountry.iso) { listing(address, body) } ?: return fallback
     if (original.isNotBlank() && dialKey(original) != dialKey(address.orEmpty())) return original
     val title = androidx.compose.ui.res.stringResource(item.label)
-    return if (address.orEmpty().any(Char::isDigit)) title + " · " + isolatedNumber(address.orEmpty()) else original
+    return if (address.orEmpty().any(Char::isDigit)) title + " · " + displayPhone(address.orEmpty()) else original
 }
 
 private val locks = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
@@ -107,7 +110,7 @@ val LocalTags = compositionLocalOf<Map<Long, String>?> { null }
 @Composable
 fun senderIcon(address: String?, body: String = ""): Uri? {
     if (!LocalIcons.current) return null
-    val host = remember(address, body) { listing(address, body)?.host } ?: return null
+    val host = remember(address, body, HomeCountry.iso) { listing(address, body)?.host } ?: return null
     val context = LocalContext.current.applicationContext
     return key(host) {
         produceState<Uri?>(null, host) {

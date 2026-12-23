@@ -311,9 +311,8 @@ suspend fun ConversationsAction.perform(
 
         is ConversationsAction.PinConversations -> userPreferences.pinThreads(threadIds)
         is ConversationsAction.DeleteConversations -> {
-            conversationsRepository.deleteThreads(threadIds)
-            userPreferences.forgetFolders(threadIds)
-            messageNotificationManager.forgetConversations(threadIds)
+            userPreferences.binThreads(threadIds)
+            threadIds.forEach { messageNotificationManager.hideThread(it) }
         }
 
         is ConversationsAction.MarkAsRead -> {

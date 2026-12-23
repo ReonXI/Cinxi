@@ -2,8 +2,6 @@ package com.sosauce.cinnamon.core.utils
 
 private val localNumber = Regex("[0-9]{8}")
 
-private val internationalNumber = Regex("00216[0-9]{8}")
-
 private val wordBreak = Regex("[^\\p{L}\\p{N}]+")
 
 /** Tunisian local and international forms share a key. Never strip USSD delimiters. */
@@ -11,8 +9,8 @@ fun dialKey(value: String): String {
     val raw = value.trim().filterNot { it.isWhitespace() || it in "().-" }
         .map { it.digitToIntOrNull()?.digitToChar() ?: it }.joinToString("")
     return when {
-        raw.matches(localNumber) -> "+216$raw"
-        raw.matches(internationalNumber) -> "+" + raw.drop(2)
+        HomeCountry.iso == "TN" && raw.matches(localNumber) -> "+216$raw"
+        raw.startsWith("00") && raw.length in 9..17 && raw.all(Char::isDigit) -> "+" + raw.drop(2)
         else -> raw
     }
 }

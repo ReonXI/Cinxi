@@ -42,6 +42,7 @@ data object PreferencesKeys {
     val MY_PROFILE = stringPreferencesKey("cinxi_profile")
     val NUMBER_ACCOUNTS = stringSetPreferencesKey("cinxi_call_accounts")
     val SERVICE_TAGS = stringSetPreferencesKey("cinxi_service_tags")
+    val BIN_THREADS = stringSetPreferencesKey("bin_threads")
     val QUARANTINE = stringSetPreferencesKey("quarantine_threads")
     val PLACEMENTS = stringSetPreferencesKey("contact_placements")
     val CONTACTS_ONLY_CALLS = booleanPreferencesKey("privacy_contacts_only_calls")

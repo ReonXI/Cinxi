@@ -13,7 +13,7 @@ object ContactPrivacyLookup {
     fun isEmergency(number: String): Boolean =
         number.isNotBlank() && PhoneNumberUtils.isEmergencyNumber(number)
 
-    fun blocked(context: Context, address: String): Boolean = try {
+    fun blocked(context: Context, address: String): Boolean = blockedPreset(address) || try {
         android.provider.BlockedNumberContract.isBlocked(context, address)
     } catch (_: SecurityException) {
         false
@@ -28,6 +28,7 @@ object ContactPrivacyLookup {
     }
 
     suspend fun filter(context: Context, address: String, call: Boolean, failedVerification: Boolean = false): Boolean {
+        if (blockedPreset(address)) return true
         if (address.isBlank()) return false
         return try {
             val prefs = context.dataStore.data.first()

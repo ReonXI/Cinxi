@@ -13,7 +13,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import com.sosauce.cinnamon.R
 
 /**
@@ -27,17 +26,8 @@ fun DeleteConversationsDialog(
 ) {
     DeleteConfirmationDialog(
         icon = R.drawable.delete_filled,
-        title = {
-            Text(
-                text = pluralStringResource(
-                    R.plurals.plural_delete_conversations,
-                    numberOfConversations,
-                    numberOfConversations
-                ),
-                textAlign = TextAlign.Center
-            )
-        },
-        text = pluralStringResource(R.plurals.delete_x_conversations_confirm, numberOfConversations, numberOfConversations),
+        title = { Text(stringResource(R.string.ci7_move)) },
+        text = pluralStringResource(R.plurals.ci7_move_many, numberOfConversations, numberOfConversations),
         onDismissRequest = onDismissRequest,
         onDelete = onDelete
     )
@@ -53,8 +43,8 @@ fun DeleteConversationDialog(
 ) {
     DeleteConfirmationDialog(
         icon = R.drawable.delete,
-        title = { Text(stringResource(R.string.delete_convo)) },
-        text = stringResource(R.string.delete_convo_u_sure),
+        title = { Text(stringResource(R.string.ci7_move)) },
+        text = stringResource(R.string.ci7_convo_hint),
         onDismissRequest = onDismissRequest,
         onDelete = onDelete
     )
@@ -82,7 +72,7 @@ private fun DeleteConfirmationDialog(
                 onClick = onDelete,
                 shapes = ButtonDefaults.shapes()
             ) {
-                Text(stringResource(R.string.delete))
+                Text(stringResource(R.string.ci7_move))
             }
         },
         dismissButton = {

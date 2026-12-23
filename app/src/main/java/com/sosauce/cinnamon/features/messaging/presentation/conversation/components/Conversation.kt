@@ -99,7 +99,8 @@ fun Conversation(
                 modifier = Modifier.padding(end = 5.dp)
             ) {
 
-                if (conversation.isAnyBlocked && !conversation.isGroupChat) {
+                if (conversation.isAnyBlocked && !conversation.isGroupChat &&
+                    conversation.participants.none { com.sosauce.cinnamon.core.utils.blockedPreset(it.rawNumber) }) {
                     IconButton(
                         onClick = { showUnblockDialog = true },
                         shapes = IconButtonDefaults.shapes()
@@ -111,7 +112,11 @@ fun Conversation(
                     }
                 } else {
                     Text(
-                        text = conversation.date,
+                        text = listOfNotNull(
+                            conversation.participants.singleOrNull()?.takeIf { it.contactId != null }?.let {
+                                com.sosauce.cinnamon.core.utils.numberDisplay(it.rawNumber).flag.takeIf { flag -> flag.isNotEmpty() }
+                            }, conversation.date
+                        ).joinToString(" "),
                         style = MaterialTheme.typography.bodySmallEmphasized.copy(
                             color = if (conversation.read) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onBackground
                         )

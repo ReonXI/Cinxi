@@ -92,7 +92,7 @@ fun ConversationSwipeBox(
             label = R.string.mark_as_read
         ) { onHandleConversationsAction(ConversationsAction.MarkAsRead(conversation.threadId)) }
 
-        SwipeAction.BLOCK -> soloParticipant?.let {
+        SwipeAction.BLOCK -> soloParticipant?.takeUnless { com.sosauce.cinnamon.core.utils.blockedPreset(it.rawNumber) }?.let {
             CuteSwipeAction(
                 icon = R.drawable.block,
                 label = if (it.isBlocked) R.string.unblock else R.string.block,

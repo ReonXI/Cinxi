@@ -1,4 +1,4 @@
-# Cinxi Alpha 5
+# Cinxi Alpha 7
 
 This personal fork continues Cinnamon Privacy Alpha 2. The original GPL license and upstream credits are included. Changes were made with AI assistance.
 
@@ -8,6 +8,26 @@ This personal fork continues Cinnamon Privacy Alpha 2. The original GPL license 
 2. Extract this archive to a new folder. Open the Cinxi folder containing settings.gradle.kts in Android Studio.
 3. Sync using compile SDK 37.2. This release selects Android Gradle plugin 9.4.0 for the Studio version that reported that limit. The Gradle wrapper is unchanged.
 4. Use the same build variant and signing key as your working build. For a normal Android Studio debug build, use the same Windows user and PC, select your phone and press Shift + F10. The application ID remains com.sosauce.cinnamon.privacy with the usual .debug suffix for debug builds. If Android reports a signature mismatch, stop and locate the old signing key. Uninstalling can erase local data.
+
+## Alpha 7
+
+For an existing Alpha 6 checkout, extract the changes archive at the root next to settings.gradle.kts. Keep .git, local.properties and your existing signing configuration. Use the full archive for a fresh checkout.
+
+- Settings → Contacts displays the home SIM country. Cinxi checks the default voice SIM, then the default SMS SIM, then a single country shared by active SIMs. If Android hides the list, it can use the default SIM country. Without a reliable result, the region stays unknown. Opening or resuming Cinxi refreshes this value. Roaming does not change it. No GPS or IP lookup is used.
+- Tunisian local formatting and the bulk +216 conversion tool require a Tunisian home SIM. Other home regions use Android international formatting for recognized new local numbers. Existing contacts remain unchanged until edited.
+- The fixed +972 and 00972 rule precedes exceptions and pauses. For incoming calls grant Caller ID and spam screening plus Contacts access. For SMS and MMS select Cinxi as default SMS app. Matching messages delivered to Cinxi are retained without alerts in Blocked. The rule needs a visible international prefix. It cannot infer a withheld or spoofed identity.
+- Tap the magnifying glass in Calls, Contacts or Messages to search across them. The results are limited previews. Message content follows your search preference. Archived, blocked, quarantined and binned threads are excluded. A call match opens the dialer.
+- Settings → Privacy → Conversation bin holds whole conversations until restored or permanently erased. New messages in them remain hidden and silent. Restoring respects existing archive and block rules. This is a local folder, so other apps can still access the messages and clearing app data removes folder assignments. Individual message and contact deletion bypass the bin.
+- Start a keyword rule with = for a whole word or phrase. For example, =win ignores window. The sample tester in Privacy supports the same syntax.
+- Notification actions run on an IO dispatcher and keep the receiver active until completion. Unchanged list preferences no longer trigger redundant updates. Frequently displayed numbers are cached in process memory. Stutter still needs comparison on the target phone.
+
+## Alpha 6 history
+
+- Tunisia is the home numbering plan. A local number or +216 / 00216 number displays as 22 123 456. No home flag or country label is added. The full address remains available in the editor. Copying an ordinary local contact or call number includes +216. Dialing, SMS routing and the original text of messages are unchanged.
+- Newly entered ordinary eight-digit local numbers are saved with +216. Include a foreign prefix when entering foreign numbers. Existing unedited rows, short codes, USSD, extensions, imports and backups are left alone. To convert existing rows, go to Settings → Contacts → Review numbers for +216. Review up to 100 selected rows at a time and confirm. Only choose known local lines. Back up first because edits can sync to your contact accounts.
+- The ≈ mark estimates the originally assigned carrier based on the prefix. Check the conversation header, contact details or a call. It cannot identify a ported line or a named SMS gateway. Some uncertain ranges have no label. Reference sources include the ITU Tunisia numbering plan https://www.itu.int/dms_pub/itu-t/oth/02/02/T02020000D50002PDFF.pdf and the INT numbering dossier https://www.intt.tn/fr/index.php?rub=265&srub=372.
+- Foreign + and 00 numbers use offline numbering metadata and localized region names. Flags refer to the numbering plan, never real-time location or sender authentication. Special, ambiguous and unrecognized numbers can remain numeric. +972 has no flag or country name. No additional network permission or service is used. See THIRD_PARTY_PHONE.txt.
+- The changes archive is relative to your Alpha 5 project root. Keep .git and any local build settings. This release has not been compiled or tested on a device here.
 
 ## Alpha 5
 
@@ -40,6 +60,6 @@ This personal fork continues Cinnamon Privacy Alpha 2. The original GPL license 
 
 ## Verification
 
-Static XML, resource and shortcut checks are in scripts/check-source.py. Standalone Kotlin tests in scripts/CinxiChecks.kt compile alongside app/src/main/java/com/sosauce/cinnamon/core/utils/Cinxi.kt. These checks do not build the Android app.
+Static XML, resource and shortcut checks are in scripts/check-source.py. Standalone Kotlin tests in scripts/CinxiChecks.kt compile alongside Cinxi.kt, HomeCountry.kt, KeywordMatcher.kt, CallingPlans.kt and NumberDisplay.kt from app/src/main/java/com/sosauce/cinnamon/core/utils. These checks do not build the Android app.
 
 On the phone, use test contacts to check both SIM choices, Me and favorites, block and unblock a pinned conversation, search for an archived message, and export a test contact and call note. Check an Arabic SMS containing a Latin URL and a phone number. Use only familiar carrier codes since some codes can change service settings. No Android build or device test was performed for this release.

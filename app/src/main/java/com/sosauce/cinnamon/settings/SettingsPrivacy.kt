@@ -39,6 +39,7 @@ fun SettingsPrivacy() {
     val state by viewModel.state.collectAsStateWithLifecycle()
 
     MessageRules()
+    ConversationBin()
     DeviceChecks()
     ContactProtectionSettings()
     SettingsPrivacyContent(

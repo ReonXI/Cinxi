@@ -255,16 +255,17 @@ fun AboutConversationScreen(
                                         }
                                     ) {
                                         Text(
-                                            text = participant.displayName,
+                                            text = com.sosauce.cinnamon.core.utils.displayNameOrPhone(participant.displayName, participant.rawNumber),
                                             style = MaterialTheme.typography.bodyLargeEmphasized,
                                             maxLines = 1,
                                             modifier = Modifier.basicMarquee()
                                         )
+                                        com.sosauce.cinnamon.core.utils.NumberHint(participant.rawNumber)
                                         val beautifiedNumber =
                                             participant.rawNumber.beautifyNumber()
                                         if (beautifiedNumber != participant.displayName) {
                                             Text(
-                                                text = beautifiedNumber,
+                                                text = com.sosauce.cinnamon.core.utils.displayPhone(participant.rawNumber),
                                                 style = MaterialTheme.typography.bodyMedium,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 maxLines = 1
@@ -286,7 +287,7 @@ fun AboutConversationScreen(
                                         }
                                     )
                                 )
-                                if (soloParticipant != null) {
+                                if (soloParticipant != null && !com.sosauce.cinnamon.core.utils.blockedPreset(soloParticipant.rawNumber)) {
                                     add(
                                         Action(
                                             text = if (soloParticipant.isBlocked) R.string.unblock else R.string.block,

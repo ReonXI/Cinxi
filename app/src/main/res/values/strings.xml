@@ -633,7 +633,7 @@
     <string name="ci_less">Fewer name fields</string>
     <string name="ci5_rules">Message keyword rules</string>
     <string name="ci5_icons">Download icons for known senders from their public websites. Sites see your IP address. No phone numbers or messages are sent.</string>
-    <string name="ci5_hint">One phrase per line. Matches anywhere in SMS and MMS text, ignoring case and accents. Block moves the entire conversation to Quarantine and takes priority over silent. Filter pause and exceptions apply.</string>
+    <string name="ci5_hint">One phrase per line. Start a line with = to match whole words only. Other phrases match anywhere in SMS and MMS text, ignoring case and accents. Block moves the entire conversation to Quarantine and takes priority over silent. Filter pause and exceptions apply.</string>
     <string name="ci5_quiet">Silent • keep in inbox</string>
     <string name="ci5_hide">Block • quarantine thread</string>
     <string name="ci5_all">Include saved contacts</string>
@@ -669,4 +669,30 @@
     <string name="ci5_low">Low importance</string>
     <string name="ci5_on">Channel enabled</string>
     <string name="ci5_refresh">Refresh device checks</string>
+    <string name="ci6_review">Review numbers for +216</string>
+    <string name="ci6_empty">No local numbers need updating.</string>
+    <string name="ci6_hint">Choose up to 100 numbers you know are Tunisian. Skip foreign numbers and special services.</string>
+    <string name="ci6_warning">This changes Android contacts and may sync to your accounts. Back up your contacts first.</string>
+    <string name="ci6_error">Could not access or update these rows. Check contact permissions and read-only accounts, then reopen this list.</string>
+    <string name="ci6_close">Close</string>
+    <string name="ci6_check">Review (%1$d)</string>
+    <string name="ci6_save">Update (%1$d)</string>
+    <string name="ci6_done">Numbers updated: %1$d</string>
+    <string name="ci7_country">Home SIM country · %1$s</string>
+    <string name="ci7_preset">Always blocked · +972 and 00972 incoming numbers, including saved contacts. Overrides pauses and exceptions. Requires call screening, contact access and default SMS roles.</string>
+    <string name="ci7_bin">Conversation bin</string>
+    <string name="ci7_info">Hidden in Cinxi until restored, including new messages. Other apps may still see these conversations. Permanent deletion removes SMS and MMS from the phone.</string>
+    <string name="ci7_restore">Restore</string>
+    <string name="ci7_purge">Delete permanently</string>
+    <string name="ci7_confirm">Erase all messages with %1$s from this phone? This cannot be undone.</string>
+    <string name="ci7_empty">No conversations in the bin.</string>
+    <string name="ci7_search">Search across Cinxi</string>
+    <string name="ci7_no">No visible matches</string>
+    <string name="ci7_hint">Enter at least two characters to search contacts, calls and inbox messages.</string>
+    <string name="ci7_move">Move to bin</string>
+    <string name="ci7_convo_hint">New messages in this conversation will also stay hidden and silent until restored in Privacy.</string>
+    <plurals name="ci7_move_many">
+        <item quantity="one">Move this conversation to Bin? New messages will stay hidden and silent until restored in Privacy.</item>
+        <item quantity="other">Move %1$d conversations to Bin? New messages will stay hidden and silent until restored in Privacy.</item>
+    </plurals>
 </resources>

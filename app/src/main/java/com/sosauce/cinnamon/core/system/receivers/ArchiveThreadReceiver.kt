@@ -21,9 +21,17 @@ class ArchiveThreadReceiver : BroadcastReceiver(), KoinComponent {
         val ioScope by inject<CoroutineScope>()
         val notifManager by inject<NotificationManager>()
 
-        ioScope.launch {
-            userPreferences.archiveThreads(listOf(threadId))
-            notifManager.cancel("thread_$threadId", threadId.toInt())
-        }
+        val pending = goAsync()
+        ioScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            try {
+                userPreferences.archiveThreads(listOf(threadId))
+                notifManager.cancel("thread_$threadId", threadId.toInt())
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Leave the notification available for retry if the provider rejects the action.
+                android.util.Log.w("Cinxi", "Notification action failed")
+            }
+        }.invokeOnCompletion { pending.finish() }
     }
 }

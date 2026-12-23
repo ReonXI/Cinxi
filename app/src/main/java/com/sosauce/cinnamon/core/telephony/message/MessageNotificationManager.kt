@@ -127,7 +127,8 @@ class MessageNotificationManager(
     ) {
 
         if (ActiveThreadId.threadId == threadId || !notificationManager.areNotificationsEnabled()) return
-        if (threadId.toString() in userPreferences.archivedConversations.first()) {
+        if (com.sosauce.cinnamon.core.utils.blockedPreset(number.orEmpty()) ||
+            threadId.toString() in userPreferences.archivedConversations.first()) {
             hideThread(threadId)
             return
         }
@@ -200,7 +201,8 @@ class MessageNotificationManager(
             null
         }
         val contactName = details?.first
-        val name = contactName?.takeIf { it.isNotBlank() } ?: number?.beautifyNumber()?.takeIf { it.isNotBlank() } ?: context.getString(R.string.unknown)
+        val rawName = contactName?.takeIf { it.isNotBlank() } ?: number?.beautifyNumber()?.takeIf { it.isNotBlank() } ?: context.getString(R.string.unknown)
+        val name = com.sosauce.cinnamon.core.utils.notificationTitle(rawName, number.orEmpty(), context)
         val personIcon = try {
             numberLookup.fetchPersonIcon(details?.second?.let { Uri.parse(it) })
         } catch (e: kotlinx.coroutines.CancellationException) {
