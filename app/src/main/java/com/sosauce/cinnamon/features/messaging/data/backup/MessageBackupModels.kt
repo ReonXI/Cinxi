@@ -7,7 +7,7 @@ const val MESSAGE_BACKUP_VERSION = 1
 @Serializable
 data class MessageBackupFile(
     val version: Int = MESSAGE_BACKUP_VERSION,
-    val app: String = "Cinnamon",
+    val app: String = "Cinxi",
     val createdAtMillis: Long,
     val conversations: List<BackupConversation>
 )

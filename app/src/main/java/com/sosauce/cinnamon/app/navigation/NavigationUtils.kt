@@ -10,7 +10,7 @@ fun NavBackStack<NavKey>.navigate(element: NavKey) {
 
 fun NavBackStack<NavKey>.navigateBack() {
     if (size == 1) {
-        add(Screen.Conversations)
+        add(if (last() is Screen.Dialer) Screen.Calls else Screen.Dialer())
     } else {
         removeLastOrNull()
     }

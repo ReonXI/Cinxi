@@ -9,6 +9,7 @@ import android.telephony.SubscriptionManager
 import com.sosauce.cinnamon.core.datastore.UserPreferences
 import com.sosauce.cinnamon.core.telephony.message.CuteTelephonyManager
 import com.sosauce.cinnamon.core.telephony.message.MessageNotificationManager
+import com.sosauce.cinnamon.core.utils.ContactPrivacyLookup
 import com.sosauce.cinnamon.core.utils.getThreadIdOrCreate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -39,7 +40,6 @@ class SmsReceiver : BroadcastReceiver(), KoinComponent {
 
         scope.launch(Dispatchers.IO) {
             try {
-                val archived = userPreferences.archivedConversations.first()
                 val threadId = address.getThreadIdOrCreate(context)
                 val sms = cuteTelephonyManager.saveSmsToDevice(
                     address = address,
@@ -48,7 +48,12 @@ class SmsReceiver : BroadcastReceiver(), KoinComponent {
                     read = 0,
                     subscriptionId = subscriptionId
                 )
-                if (threadId.toString() in archived) return@launch
+                if (com.sosauce.cinnamon.core.utils.ContactPrivacyLookup.blocked(context, address)) return@launch
+                if (sms != null && ContactPrivacyLookup.filter(context, address, call = false)) {
+                    userPreferences.quarantineThread(threadId)
+                    return@launch
+                }
+                if (threadId.toString() in userPreferences.archivedConversations.first()) return@launch
                 messagesNotificationManager.sendOrAppendMessageNotification(
                     threadId = threadId,
                     message = message,

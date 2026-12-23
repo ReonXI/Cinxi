@@ -459,6 +459,27 @@ fun SharedTransitionScope.EditContactScreen(
                         onClickRemove = null
                     )
                     ContactEditTextField(
+                        value = rawContact.phoneticFirstName ?: "",
+                        label = R.string.phonetic_first_name,
+                        leadingIcon = R.drawable.contact,
+                        onValueChange = { rawContact = rawContact.copy(phoneticFirstName = it) },
+                        onClickRemove = null
+                    )
+                    ContactEditTextField(
+                        value = rawContact.phoneticMiddleName ?: "",
+                        label = R.string.phonetic_middle_name,
+                        leadingIcon = R.drawable.contact,
+                        onValueChange = { rawContact = rawContact.copy(phoneticMiddleName = it) },
+                        onClickRemove = null
+                    )
+                    ContactEditTextField(
+                        value = rawContact.phoneticLastName ?: "",
+                        label = R.string.phonetic_last_name,
+                        leadingIcon = R.drawable.contact,
+                        onValueChange = { rawContact = rawContact.copy(phoneticLastName = it) },
+                        onClickRemove = null
+                    )
+                    ContactEditTextField(
                         value = rawContact.company ?: "",
                         label = R.string.company,
                         leadingIcon = R.drawable.company,
@@ -1007,7 +1028,7 @@ private fun ContactImagePickerTile(
     onRemoveImage: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
-    val shape = if (isPoster) RoundedCornerShape(28.dp) else MaterialShapes.Cookie9Sided.toShape()
+    val shape = if (isPoster) RoundedCornerShape(28.dp) else MaterialShapes.Circle.toShape()
     val tileModifier = Modifier
         .width(tileWidth)
         .height(if (isPoster) tileWidth * 1.46f else tileWidth)
@@ -1039,7 +1060,7 @@ private fun ContactImagePickerTile(
                                 .size(if (isPoster) 52.dp else 66.dp)
                                 .background(
                                     colors.primaryContainer,
-                                    MaterialShapes.Cookie9Sided.toShape()
+                                    MaterialShapes.Circle.toShape()
                                 )
                         ) {
                             Icon(

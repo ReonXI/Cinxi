@@ -79,7 +79,7 @@ class ConversationsRepository(private val context: Context) {
         extraSelection: String? = null,
         extraSelectionArgs: Array<String> = emptyArray()
     ): Flow<List<CuteConversationEntity>> {
-        return context.contentResolver.observe(Telephony.Threads.CONTENT_URI).mapLatest {
+        return observeConversationChanges().mapLatest {
             fetchConversations(extraSelection, extraSelectionArgs)
         }.flowOn(Dispatchers.IO)
     }
@@ -103,7 +103,10 @@ class ConversationsRepository(private val context: Context) {
     }
 
     fun observeConversationChanges(): Flow<Boolean> =
-        context.contentResolver.observe(Telephony.Threads.CONTENT_URI)
+        kotlinx.coroutines.flow.merge(
+            context.contentResolver.observe(Telephony.Threads.CONTENT_URI),
+            context.contentResolver.observe(BlockedNumberContract.BlockedNumbers.CONTENT_URI)
+        )
 
 
     /**
@@ -364,11 +367,7 @@ class ConversationsRepository(private val context: Context) {
             PhoneLookup.CONTACT_ID
         )
 
-        val isBlocked =
-            BlockedNumberContract.canCurrentUserBlockNumbers(context) && BlockedNumberContract.isBlocked(
-                context,
-                number
-            )
+        val isBlocked = com.sosauce.cinnamon.core.utils.ContactPrivacyLookup.blocked(context, number)
 
         context.contentResolver.query(
             uri,

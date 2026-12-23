@@ -1,0 +1,22 @@
+# Cinnamon Privacy · 1.6.0-privacy-alpha.2
+
+Personal fork of sosauce/Cinnamon, snapshot db1fa50e7f0c0ba431f9e7fa638ad2029390705a. Original license and attribution retained. Changes assisted by AI. This is an experimental source distribution. No Android build or device test was performed.
+
+## What changed
+
+- Neutral teal launcher and splash, system typography, simpler circular controls, smaller contact header and simpler settings. System, light, dark and AMOLED modes remain. Existing chat wallpaper and color controls remain. New and rewritten strings use English fallback where translations are unavailable.
+- Under Settings → Privacy, enable Android call screening and choose contacts-only calls or message quarantine separately. These two switches start off. The global switch controls app rules, including the inherited failed-verification call check. Android system blocks are independent. Add the Privacy rules tile using the Android Quick Settings editor. The tile reflects the master switch and pause, without verifying roles. A one-hour pause resumes by wall clock.
+- Enter one exception or prefix per line. Use the actual incoming format. A national number and its international form can need separate entries. Exceptions win over prefixes. Prefixes apply even to saved contacts. Missing contact access and lookup errors allow contact checks to pass. Android may exclude private callers. The screening service allows calls after a 2.5 second timeout. This cannot verify who owns a caller ID.
+- The Messages folder opens Archived and Quarantine tabs. Quarantine hides the whole thread from the main inbox and skips new alerts. This can include group threads and verification codes. Use Unarchive to release a thread. Add an exception to prevent later filtering. Already archived threads may stay archived. Messages remain in Android storage and may be visible in other apps, searches, backups or after switching defaults. This feature is not a secure vault.
+- System blocks can discard future messages before delivery. Use Settings → System blocks to add entries, export readable JSON, or merge JSON or one entry per line in a text file. The importer limits files to 2 MB and 10,000 entries. It adds batches of 100 and may partially succeed. It never clears the list. Filters and exceptions are separate and local.
+- The contacts list moves company-only entries and service codes below people. On a contact, choose List placement to override grouping or keep an entry at the bottom. Favorites retain their own section. Local placement uses Android contact IDs and may need resetting after merges or a phone migration. Names remain unchanged. Contact details show phonetic names. The editor and vCard backup tools support phonetic given, middle and family names through X-PHONETIC fields. Third-party vCard compatibility varies.
+- Share calling poster sends the selected local poster image through Android's share sheet. A recipient can save and select it manually. Automatic Google calling card sync, Google RCS, Google spam labels and native two-way call recording are unavailable in this fork. Keep Google Phone available for its manual recording feature.
+- Fixed launcher shortcuts for the fork and removed the upstream update card and preaddressed crash email. No new external dependencies.
+
+## First run
+
+Keep Google apps installed. Back up important data first. Grant the roles you want to test. Settings → Backup and restore → Check device data reads counts only. Check contacts, SMS, MMS, calls and system blocks before importing anything. Android records already visible on this phone do not need importing. Compare a few sample records. Counts alone cannot confirm data integrity. Never share private backups. Use dummy contacts when testing edits, especially linked accounts and custom fields. Existing upstream contact editing can replace whole rows and may omit fields outside the editor.
+
+## Verification
+
+Run python scripts/check-source.py for static XML, resource and wiring checks. Use the existing Gradle wrapper for your own build. Debug and release use separate IDs. For an upgrade from Alpha 1 use the same build type and signing key. The supplied project requests compile SDK 37 minor 2. Test saved and unsaved callers, revocation, restart, hidden calls, SMS and MMS, unarchive, service codes, phonetic edits and duplicate imports on the target phone. Do not call emergency services for testing.

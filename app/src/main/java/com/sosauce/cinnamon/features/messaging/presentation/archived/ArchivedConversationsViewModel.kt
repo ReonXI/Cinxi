@@ -4,6 +4,8 @@ package com.sosauce.cinnamon.features.messaging.presentation.archived
 
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Stable
+import com.sosauce.cinnamon.core.utils.MessageFolder
+import com.sosauce.cinnamon.core.utils.messageFolder
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.util.fastAny
 import androidx.compose.ui.util.fastFilter
@@ -57,15 +59,22 @@ class ArchivedConversationsViewModel(
     val state = combine(
         userPreferences.archivedConversations,
         conversationsRepository.fetchLatestConversations(),
-        searchQuery
-    ) { archived, conversations, search ->
-        val archivedConversations =
-            conversations.fastFilter { archived.contains(it.threadId.toString()) }
-                .fastFilter { it.participants.fastAny { it.displayName.contains(search, true) } }
-
+        searchQuery, userPreferences.quarantined
+    ) { archived, conversations, search, held ->
+        val matches = conversations.filter { thread ->
+            search.isBlank() || thread.participants.any {
+                it.displayName.contains(search, true) || it.rawNumber.contains(search, true)
+            }
+        }
+        val folders = matches.groupBy {
+            val id = it.threadId.toString()
+            messageFolder(it.blocked, id in archived, id in held)
+        }
         ArchivedState(
             isLoading = false,
-            conversations = archivedConversations.fastMap { it.toCuteConversation("") }
+            conversations = folders[MessageFolder.ARCHIVED].orEmpty().map { it.toCuteConversation("") },
+            quarantine = folders[MessageFolder.QUARANTINE].orEmpty().map { it.toCuteConversation("") },
+            blocked = folders[MessageFolder.BLOCKED].orEmpty().map { it.toCuteConversation("") }
         )
     }.stateIn(
         viewModelScope,
@@ -112,5 +121,7 @@ class ArchivedConversationsViewModel(
 @Stable
 data class ArchivedState(
     val isLoading: Boolean = false,
+    val blocked: List<CuteConversation> = emptyList(),
+    val quarantine: List<CuteConversation> = emptyList(),
     val conversations: List<CuteConversation> = emptyList()
 )

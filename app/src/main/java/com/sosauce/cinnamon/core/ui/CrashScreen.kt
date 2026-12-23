@@ -74,10 +74,10 @@ fun CrashScreen(
                             "Device information: SDK v${Build.VERSION.SDK_INT} \n\n $crashLog"
                         val mailtoUri = "mailto:".toUri()
                             .buildUpon()
-                            .appendQueryParameter("to", "sosauce_dev@protonmail.com")
+
                             .appendQueryParameter(
                                 "subject",
-                                "[Crash] Cinnamon v${context.appVersion}"
+                                "[Crash] Cinxi v${context.appVersion}"
                             )
                             .appendQueryParameter("body", text)
                             .build()
@@ -156,7 +156,7 @@ fun CrashScreen(
                             .size(55.dp)
                             .background(
                                 color = MaterialTheme.colorScheme.error,
-                                shape = MaterialShapes.Cookie9Sided.toShape()
+                                shape = MaterialShapes.Circle.toShape()
                             ),
                         contentAlignment = Alignment.Center
                     ) {

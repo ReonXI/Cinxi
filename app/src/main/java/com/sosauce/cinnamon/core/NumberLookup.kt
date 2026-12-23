@@ -99,11 +99,14 @@ class NumberLookup(
      * @param fullQuality If false, will provide a thumbnail
      * @return Pair(displayName, photoUriString), each null when not found.
      */
-    suspend fun fetchContactInfo(
+    suspend fun fetchContactInfo(number: String, fullQuality: Boolean): Pair<String?, String?> =
+        fetchContactWithId(number, fullQuality).let { it.first to it.second }
+
+    suspend fun fetchContactWithId(
         number: String,
         fullQuality: Boolean
-    ): Pair<String?, String?> = withContext(Dispatchers.IO) {
-        if (number.isEmpty()) return@withContext null to null
+    ): Triple<String?, String?, Long?> = withContext(Dispatchers.IO) {
+        if (number.isEmpty()) return@withContext Triple(null, null, null)
 
         val uri = Uri.withAppendedPath(
             ContactsContract.PhoneLookup.CONTENT_FILTER_URI,
@@ -117,7 +120,7 @@ class NumberLookup(
             uri,
             arrayOf(
                 ContactsContract.PhoneLookup.DISPLAY_NAME,
-                photoQuality
+                photoQuality, ContactsContract.PhoneLookup.CONTACT_ID
             ),
             null,
             null,
@@ -127,10 +130,10 @@ class NumberLookup(
             val photoColumn = cursor.getColumnIndexOrThrow(photoQuality)
 
             if (cursor.moveToFirst()) {
-                return@withContext cursor.getString(nameColumn) to cursor.getString(photoColumn)
+                return@withContext Triple(cursor.getString(nameColumn), cursor.getString(photoColumn), cursor.getLong(2))
             }
         }
-        return@withContext null to null
+        return@withContext Triple(null, null, null)
     }
 
     /**

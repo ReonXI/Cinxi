@@ -70,7 +70,7 @@ fun CutePinDots(
                 Box(
                     Modifier
                         .size(18.dp)
-                        .background(MaterialTheme.colorScheme.primary, MaterialShapes.Cookie4Sided.toShape())
+                        .background(MaterialTheme.colorScheme.primary, MaterialShapes.Circle.toShape())
                 )
             }
         }

@@ -24,7 +24,7 @@ fun SetupDefaultDialerScreen(
         icon = R.drawable.phone_filled,
         title = stringResource(R.string.default_dialer_app),
         description = stringResource(description),
-        shape = MaterialShapes.Clover8Leaf,
+        shape = MaterialShapes.Circle,
         buttonText = stringResource(R.string.request_permission),
         onClick = { launcher.launchRoleRequest(context.createDefaultDialerIntent()) },
         onSkip = onSkip

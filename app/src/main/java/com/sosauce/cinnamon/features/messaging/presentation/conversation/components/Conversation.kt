@@ -137,12 +137,15 @@ fun Conversation(
         }
     ) {
         Text(
-            text = conversation.name,
+            text = com.sosauce.cinnamon.core.utils.mixedText(conversation.name),
             style = MaterialTheme.typography.titleMediumEmphasized,
             maxLines = 1,
             modifier = Modifier.basicMarquee()
         )
 
+        conversation.participants.singleOrNull()?.let {
+            com.sosauce.cinnamon.features.contacts.presentation.ServiceLabel(it.displayName, it.contactId)
+        }
         val matchingMessages = if (conversation.matchingMessagesCount > 0) {
             pluralStringResource(
                 R.plurals.matching_messages,
@@ -176,11 +179,11 @@ fun Conversation(
                         )
                     ) { append(stringResource(R.string.draft_prefix)) }
                     append(" ")
-                    append(conversation.draft)
+                    append(com.sosauce.cinnamon.core.utils.mixedText(conversation.draft))
                 }
             }
 
-            else -> AnnotatedString(conversation.snippet)
+            else -> AnnotatedString(com.sosauce.cinnamon.core.utils.mixedText(conversation.snippet))
         }
 
 
@@ -190,6 +193,7 @@ fun Conversation(
                 maxLines = if (conversation.read) 1 else 2,
                 overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.bodyMediumEmphasized.copy(
+                    textDirection = androidx.compose.ui.text.style.TextDirection.ContentOrLtr,
                     color = if (conversation.read) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onBackground,
                 )
             )

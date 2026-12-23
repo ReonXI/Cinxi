@@ -122,7 +122,7 @@ fun SettingsPermissions() {
                 onContainer = MaterialTheme.colorScheme.onPrimary,
                 action = MaterialTheme.colorScheme.primary,
                 onAction = MaterialTheme.colorScheme.onPrimary,
-                badgeShape =MaterialShapes.Cookie9Sided.toShape(),
+                badgeShape =MaterialShapes.Circle.toShape(),
                 onClick = {
                     val roleIntent = context.createDefaultDialerIntent()
                     if (roleIntent.action != null && roleIntent.action!!.isNotEmpty()) {
@@ -157,7 +157,7 @@ fun SettingsPermissions() {
                 onContainer = MaterialTheme.colorScheme.onTertiary,
                 action = MaterialTheme.colorScheme.tertiary,
                 onAction = MaterialTheme.colorScheme.onTertiary,
-                badgeShape = MaterialShapes.Cookie9Sided.toShape(),
+                badgeShape = MaterialShapes.Circle.toShape(),
                 onClick = {
                     val intent = context.createDefaultSmsIntent()
                     if (intent.action?.isNotEmpty() == true) {
@@ -273,7 +273,7 @@ private fun NotificationSettingsItem() {
             description = stringResource(R.string.notifications_desc),
             badgeContainer = MaterialTheme.colorScheme.secondary,
             badgeContent = MaterialTheme.colorScheme.onSecondary,
-            badgeShape = MaterialShapes.Cookie9Sided.toShape()
+            badgeShape = MaterialShapes.Circle.toShape()
         )
         Button(
             onClick = {

@@ -4,7 +4,7 @@
     <string name="version">Версия</string>
     <string name="check_updates">Проверить обновления</string>
     <string name="support">Поддержка</string>
-    <string name="welcome">Добро пожаловать в Cinnamon</string>
+    
     <string name="reply">Ответить</string>
     <string name="okay">ОК</string>
     <string name="me">Я</string>
@@ -31,10 +31,10 @@
     <string name="delete_convo_u_sure">Вы действительно хотите удалить этот чат? Отменить это действие нельзя.</string>
     <string name="delete_call_log">Удалить запись о вызове?</string>
     <string name="delete_call_log_u_sure">Вы действительно хотите удалить эту запись из журнала? Отменить это действие нельзя.</string>
-    <string name="not_default_sms">Cinnamon не выбран основным приложением для SMS.</string>
-    <string name="not_default_dialer">Cinnamon не выбран основным приложением для звонков.</string>
-    <string name="is_default_sms">Cinnamon выбран основным приложением для SMS</string>
-    <string name="is_default_dialer">Cinnamon выбран основным приложением для звонков</string>
+    <string name="not_default_sms">Cinxi не выбран основным приложением для SMS.</string>
+    <string name="not_default_dialer">Cinxi не выбран основным приложением для звонков.</string>
+    <string name="is_default_sms">Cinxi выбран основным приложением для SMS</string>
+    <string name="is_default_dialer">Cinxi выбран основным приложением для звонков</string>
     <string name="set_as_sms_app">Сделать основным для SMS</string>
     <string name="set_as_dialer_app">Сделать основным для звонков</string>
     <string name="capture">Снять фото</string>
@@ -62,7 +62,7 @@
     <string name="camera">Камера</string>
     <string name="gallery">Галерея</string>
     <string name="look_and_feel">Оформление</string>
-    <string name="look_and_feel_desc">Тема, цветовая палитра, шрифт и фон чатов</string>
+    
     <string name="system">Системная</string>
     <string name="system_font_option">Системный</string>
     <string name="dark">Тёмная</string>
@@ -77,7 +77,7 @@
     <string name="attachment">Вложение</string>
     <string name="remove_attachment">Убрать вложение</string>
     <string name="no_convo_found">Нет чатов</string>
-    <string name="no_convo_found_desc">Здесь появятся ваши переписки</string>
+    
     <string name="behavior">Поведение</string>
     <string name="behavior_desc">Параметры работы приложения</string>
     <string name="general">Основные</string>
@@ -127,16 +127,16 @@
     <string name="incoming_messages">Входящие сообщения</string>
     <string name="unblock_them_first">Сначала разблокируйте этот контакт</string>
     <string name="no_archived_convos">Архив пуст</string>
-    <string name="no_archived_convos_desc">Здесь будут храниться скрытые чаты</string>
+    
     <string name="conversation_starter">Начните диалог</string>
-    <string name="conversation_starter_desc">Напишите первое сообщение ниже</string>
+    
     <string name="no_contacts_found">Контактов пока нет</string>
-    <string name="no_contacts_found_desc">Добавьте контакты или импортируйте их из файла</string>
-    <string name="no_contacts_found_starter_desc">По вашему запросу контакты не найдены</string>
-    <string name="no_contacts_found_dialer_desc">Совпадений в контактах не найдено</string>
+    
+    
+    
     <string name="all">Все</string>
     <string name="create_contact">Создать контакт</string>
-    <string name="no_widget_for_u">Виджеты пока недоступны</string>
+    
     <string name="share">Поделиться</string>
     <string name="block_contact_u_sure">Заблокировать %1$s? Будут заблокированы все номера этого контакта (и эл. адреса при выборе опции ниже).</string>
     <string name="block_emails">Блокировать эл. адреса</string>
@@ -144,12 +144,12 @@
     <string name="outgoing">Исходящие</string>
     <string name="missed">Пропущенные</string>
     <string name="no_calls_found">Журнал вызовов пуст</string>
-    <string name="no_calls_found_desc">Здесь будет отображаться история звонков</string>
+    
     <string name="messages_settings_desc">SIM-карта, поиск, MMS и отчёты о доставке</string>
     <string name="contacts_settings_desc">Управление контактами и импорт</string>
     <string name="phone_settings_desc">SIM-карта, набор T9 и экран вызова</string>
     <string name="no_result_found">Ничего не найдено</string>
-    <string name="no_result_found_desc">Попробуйте изменить запрос</string>
+    
     <string name="not_sent">Не отправлено</string>
     <string name="sending">Отправка…</string>
     <string name="new_chat">Новый чат</string>
@@ -162,7 +162,7 @@
     <string name="palette_vibrant">Яркая</string>
     <string name="palette_fidelity">Точная</string>
     <string name="no_voicemail_found">Нет голосовых сообщений</string>
-    <string name="no_voicemail_found_desc">Новые записи голосовой почты появятся здесь</string>
+    
     <string name="importing_contact">Импорт контактов…</string>
     <string name="importing_contact_success">Контакты успешно импортированы</string>
     <string name="import_contact_from_vcf">Импорт контактов из файла .vcf</string>
@@ -194,7 +194,7 @@
     <string name="navigation_desc">Выбор стартовой вкладки при открытии</string>
     <string name="default_apps">Приложения по умолчанию</string>
     <string name="permissions">Разрешения</string>
-    <string name="permissions_desc">Настройка системных разрешений и ролей</string>
+    
     <string name="enter_number">Введите номер</string>
     <string name="answer">Ответить</string>
     <string name="decline">Отклонить</string>
@@ -252,7 +252,7 @@
     <string name="import_parsing">Чтение файла резервной копии…</string>
     <string name="import_empty_file">В этом файле нет данных для импорта.</string>
     <string name="import_parse_error">Не удалось прочитать файл резервной копии.</string>
-    <string name="import_needs_default_sms">Для импорта сообщений сделайте Cinnamon основным приложением для SMS.</string>
+    <string name="import_needs_default_sms">Для импорта сообщений сделайте Cinxi основным приложением для SMS.</string>
     <string name="import_preview_sms">Чатов: %1$d • Сообщений: %2$d</string>
     <string name="import_preview_contacts">Контактов: %1$d</string>
     <string name="import_messages_count">Сообщений: %1$d</string>
@@ -322,7 +322,7 @@
     <string name="sim_card">SIM-карта</string>
     <string name="default_sim">SIM-карта по умолчанию</string>
     <string name="default_sim_messages">Основная SIM-карта для отправки сообщений</string>
-    <string name="no_sim_available">SIM-карта не обнаружена</string>
+    
     <string name="no_sim_phone_permission">SIM-карты недоступны. Выдайте разрешение «Телефон», чтобы выбрать основную SIM-карту.</string>
     <string name="ask_every_time">Спрашивать каждый раз</string>
     <string name="call_with">Вызов с SIM-карты</string>
@@ -332,7 +332,7 @@
     <string name="default_sms_desc">Необходимо для отправки и получения SMS и MMS</string>
     <string name="set_as_default_dialer">Сделать основным для звонков</string>
     <string name="full_screen_calls_tip">Для полноэкранных вызовов требуется разрешение на отправку уведомлений.</string>
-    <string name="grant_me">Требуется разрешение</string>
+    
 
     <plurals name="participants_count">
         <item quantity="one">%d участник</item>
@@ -348,9 +348,9 @@
     <string name="pick_wallpaper">Выбрать обои</string>
     <string name="change_wallpaper">Сменить обои</string>
     <string name="remove_wallpaper">Удалить обои</string>
-    <string name="preview_received_1">Как тебе новое оформление?</string>
-    <string name="preview_received_2">Теперь чат выглядит отлично</string>
-    <string name="preview_sent">Свежие цвета, ничего лишнего</string>
+    
+    
+    
     <string name="participants">Участники</string>
     <string name="view_contact">Открыть контакт</string>
     <string name="delete_conversation">Удалить чат</string>
@@ -392,9 +392,9 @@
 
     <!-- App lock -->
     <string name="privacy_security">Конфиденциальность и защита</string>
-    <string name="privacy_security_desc">Блокировка входа по PIN-коду или биометрии</string>
+    
     <string name="app_lock">Блокировка приложения</string>
-    <string name="app_lock_switch">Блокировать Cinnamon</string>
+    <string name="app_lock_switch">Блокировать Cinxi</string>
     <string name="app_lock_switch_desc">Запрашивать PIN-код при входе и скрывать текст сообщений в уведомлениях. Звонки не блокируются.</string>
     <string name="change_pin">Изменить PIN-код</string>
     <string name="lock_after">Автоблокировка</string>
@@ -422,9 +422,9 @@
     <string name="try_again_in">Слишком много попыток. Повторите через %1$s</string>
     <string name="forgot_pin">Забыли PIN-код?</string>
     <string name="forgot_pin_title">Забыли PIN-код?</string>
-    <string name="forgot_pin_desc">В целях конфиденциальности восстановить PIN-код нельзя. Чтобы снова пользоваться Cinnamon, очистите данные приложения в настройках системы («О приложении» › «Хранилище» › «Очистить хранилище»). Ваши сообщения, контакты и журнал вызовов хранятся в системе Android и не пострадают, но настройки самого Cinnamon сбросятся.</string>
+    <string name="forgot_pin_desc">В целях конфиденциальности восстановить PIN-код нельзя. Чтобы снова пользоваться Cinxi, очистите данные приложения в настройках системы («О приложении» › «Хранилище» › «Очистить хранилище»). Ваши сообщения, контакты и журнал вызовов хранятся в системе Android и не пострадают, но настройки самого Cinxi сбросятся.</string>
     <string name="open_app_info">О приложении</string>
-    <string name="unlock_cinnamon">Разблокировать Cinnamon</string>
+    <string name="unlock_cinnamon">Разблокировать Cinxi</string>
     <string name="use_pin">Ввести PIN-код</string>
     <string name="delete_digit">Удалить цифру</string>
     <string name="confirm">Подтвердить</string>
@@ -448,11 +448,11 @@
     <string name="draft_prefix">Черновик:</string>
     <string name="and_x_more">и ещё %1$d</string>
     <string name="unnamed_contact_index">Контакт %1$d</string>
-    <string name="crash_title">В прошлый раз произошёл сбой</string>
-    <string name="crash_subtitle">Вы можете отправить отчёт разработчику</string>
+    
+    
     <string name="choose_email_client">Выберите почтовое приложение</string>
     <string name="scheduled_msg_not_exists">Отложенное сообщение не найдено</string>
-    <string name="not_default_sms_app">Cinnamon не выбран для SMS по умолчанию</string>
+    <string name="not_default_sms_app">Cinxi не выбран для SMS по умолчанию</string>
     <string name="unknown_error">Неизвестная ошибка</string>
     <plurals name="delete_x_conversations_confirm">
         <item quantity="one">Удалить %1$d чат? Это действие нельзя отменить.</item>

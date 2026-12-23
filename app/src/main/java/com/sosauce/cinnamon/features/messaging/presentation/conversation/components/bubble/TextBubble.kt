@@ -102,7 +102,7 @@ fun TextBubbleContent(
                 fontSize = if (text.isEmoji()) 35.sp else bodyLarge.fontSize,
                 lineHeight = if (text.isEmoji()) 42.sp else bodyLarge.lineHeight,
                 color = contentColorFor(bubbleColor),
-                textDirection = TextDirection.ContentOrRtl
+                textDirection = TextDirection.ContentOrLtr
             )
         )
     }
@@ -114,20 +114,21 @@ private fun String.highlightOccurrences(
     query: String?,
     style: SpanStyle
 ): AnnotatedString = buildAnnotatedString {
-    append(this@highlightOccurrences)
+    val display = com.sosauce.cinnamon.core.utils.DisplayText(this@highlightOccurrences)
+    append(display.text)
 
     val matcher = Patterns.WEB_URL.matcher(this@highlightOccurrences)
     while (matcher.find()) {
         val url = matcher.group()
         val openableUrl = if (url.contains("://")) url else "https://$url"
-        addLink(LinkAnnotation.Url(openableUrl, linkStyles), matcher.start(), matcher.end())
+        addLink(LinkAnnotation.Url(openableUrl, linkStyles), display.start(matcher.start()), display.end(matcher.end()))
     }
 
     if (query.isNullOrEmpty()) return@buildAnnotatedString
 
-    var start = indexOf(query, ignoreCase = true)
+    var start = this@highlightOccurrences.indexOf(query, ignoreCase = true)
     while (start >= 0) {
-        addStyle(style, start, start + query.length)
-        start = indexOf(query, startIndex = start + query.length, ignoreCase = true)
+        addStyle(style, display.start(start), display.end(start + query.length))
+        start = this@highlightOccurrences.indexOf(query, startIndex = start + query.length, ignoreCase = true)
     }
 }

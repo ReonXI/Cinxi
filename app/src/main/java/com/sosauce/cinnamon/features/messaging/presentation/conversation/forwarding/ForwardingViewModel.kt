@@ -24,6 +24,7 @@ import kotlin.time.Duration.Companion.milliseconds
 
 class ForwardingViewModel(
     private val message: String,
+    private val preferences: com.sosauce.cinnamon.core.datastore.UserPreferences,
     private val conversationsRepository: ConversationsRepository
 ) : ViewModel() {
 
@@ -33,9 +34,9 @@ class ForwardingViewModel(
 
     val state = combine(
         conversationsRepository.fetchLatestConversations(),
-        searchQuery
-    ) { conversations, search ->
-        val searched = conversations.fastFilter { it.participants.fastAny { it.displayName.contains(search, true) } }
+        searchQuery, preferences.archivedConversations
+    ) { conversations, search, hidden ->
+        val searched = conversations.fastFilter { !it.blocked && it.threadId.toString() !in hidden && it.participants.fastAny { it.displayName.contains(search, true) } }
 
         ForwardingState(
             isLoading = false,

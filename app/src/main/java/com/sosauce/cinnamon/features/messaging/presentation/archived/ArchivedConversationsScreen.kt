@@ -39,6 +39,13 @@ fun SharedTransitionScope.ArchivedConversationsScreen(
     onHandleThreadsAction: (ConversationsAction) -> Unit
 ) {
 
+    var folder by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
+    val visible = when (folder) {
+        1 -> state.blocked
+        2 -> state.quarantine
+        else -> state.conversations
+    }
+    val showHeld = folder == 2
     val sweetSelectState = rememberSweetSelectState<CuteConversation>()
     val swipeRight by rememberConversationSwipeRight()
     val swipeLeft by rememberConversationSwipeLeft()
@@ -75,7 +82,7 @@ fun SharedTransitionScope.ArchivedConversationsScreen(
                 } else {
                     ConversationsSelectedBar(
                         modifier = Modifier.selfAlignHorizontally(),
-                        items = state.conversations,
+                        items = visible,
                         multiSelectState = sweetSelectState,
                         onDeleteConversations = {
                             val threadIds = sweetSelectState.selectedItems.map { it.threadId }
@@ -100,9 +107,32 @@ fun SharedTransitionScope.ArchivedConversationsScreen(
         LazyColumn(
             contentPadding = paddingValues
         ) {
-            threadsList(
+            item {
+                androidx.compose.foundation.lazy.LazyRow {
+                    val titles = listOf(R.string.archived, R.string.blocked_folder, R.string.quarantine)
+                    items(titles.size) { index ->
+                        androidx.compose.material3.FilterChip(
+                            selected = folder == index,
+                            onClick = { sweetSelectState.clearSelected(); folder = index },
+                            label = { androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(titles[index])) }
+                        )
+                    }
+                }
+            }
+            if (folder == 1) {
+                items(visible.size, key = { visible[it].threadId }) { index ->
+                    val chat = visible[index]
+                    com.sosauce.cinnamon.features.messaging.presentation.conversation.components.Conversation(
+                        conversation = chat,
+                        onClick = { onNavigate(Screen.ConversationDetails(chat.threadId)) }
+                    )
+                }
+                if (visible.isEmpty() && !state.isLoading) item {
+                    NoXFound(headlineText = R.string.no_blocked_chats, bodyText = R.string.blocked_help, icon = R.drawable.block)
+                }
+            } else threadsList(
                 pinnedConversations = emptyList(),
-                conversations = state.conversations,
+                conversations = visible,
                 sweetSelectState = sweetSelectState,
                 swipeRight = swipeRight,
                 swipeLeft = swipeLeft,
@@ -110,8 +140,8 @@ fun SharedTransitionScope.ArchivedConversationsScreen(
                 sharedTransitionScope = this@ArchivedConversationsScreen,
                 emptyState = {
                     NoXFound(
-                        headlineText = R.string.no_archived_convos,
-                        bodyText = R.string.no_archived_convos_desc,
+                        headlineText = if (showHeld) R.string.q_empty else R.string.no_archived_convos,
+                        bodyText = if (showHeld) R.string.q_help else R.string.no_archived_convos_desc,
                         icon = R.drawable.archive
                     )
                 },

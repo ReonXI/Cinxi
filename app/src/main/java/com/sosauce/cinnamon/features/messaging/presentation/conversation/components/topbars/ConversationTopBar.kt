@@ -145,11 +145,14 @@ fun ConversationTopBar(
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    text = name,
+                    text = com.sosauce.cinnamon.core.utils.mixedText(name),
                     style = MaterialTheme.typography.titleMediumEmphasized,
                     maxLines = 1,
                     modifier = Modifier.basicMarquee()
                 )
+                state.participants.singleOrNull()?.let {
+                    com.sosauce.cinnamon.features.contacts.presentation.ServiceLabel(it.displayName, it.contactId)
+                }
                 val subtitle = if (state.participants.isGroupChat()) {
                     pluralStringResource(
                         R.plurals.participants_count,

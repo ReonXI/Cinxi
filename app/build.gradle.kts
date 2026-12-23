@@ -16,7 +16,7 @@ androidComponents {
             variant.outputs.single { it.outputType == VariantOutputConfiguration.OutputType.SINGLE }
 
         @Suppress("UnstableApiUsage")
-        mainOutput.outputFileName = "Cinnamon_${mainOutput.versionName.get()}.apk"
+        mainOutput.outputFileName = "Cinxi_${mainOutput.versionName.get()}.apk"
     }
 }
 
@@ -30,11 +30,11 @@ android {
 
 
     defaultConfig {
-        applicationId = "com.sosauce.cinnamon"
+        applicationId = "com.sosauce.cinnamon.privacy"
         minSdk = 26
         targetSdk = 37
-        versionCode = 16
-        versionName = "1.6.0"
+        versionCode = 18
+        versionName = "1.6.0-cinxi-alpha.3"
 
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

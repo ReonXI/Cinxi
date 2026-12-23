@@ -6,6 +6,12 @@ import android.content.ContentProviderOperation
 import android.content.ContentUris
 import android.content.Context
 import android.database.Cursor
+import com.sosauce.cinnamon.core.datastore.PreferencesKeys
+import com.sosauce.cinnamon.core.datastore.dataStore
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import android.net.Uri
 import android.provider.BlockedNumberContract
 import android.provider.BlockedNumberContract.BlockedNumbers
@@ -45,6 +51,7 @@ import com.sosauce.cinnamon.features.contacts.domain.RawContactEdit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import com.sosauce.cinnamon.core.utils.dialKey
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.mapLatest
@@ -54,6 +61,10 @@ import kotlinx.coroutines.withContext
 class ContactsRepository(
     private val context: Context
 ) {
+
+    private fun isBlockedSafely(value: String): Boolean = try {
+        BlockedNumberContract.isBlocked(context, value)
+    } catch (_: SecurityException) { false }
 
     private val deviceAccountName get() = context.getString(R.string.device)
     fun fetchLatestContacts() =
@@ -172,8 +183,43 @@ class ContactsRepository(
         }
     }
 
-    fun observeContactChanges() =
-        context.contentResolver.observe(ContactsContract.Contacts.CONTENT_URI)
+    fun observeContactChanges() = combine(
+        context.contentResolver.observe(ContactsContract.Contacts.CONTENT_URI),
+        context.dataStore.data.map { it[PreferencesKeys.PLACEMENTS].orEmpty() }.distinctUntilChanged()
+    ) { changed, _ -> categoryCache = null; changed }
+
+    @Volatile private var categoryCache: Map<Long, Int>? = null
+
+    private fun specialContacts(): Map<Long, Int> {
+        categoryCache?.let { return it }
+        val result = mutableMapOf<Long, Int>()
+        val org = ContactsContract.CommonDataKinds.Organization.CONTENT_ITEM_TYPE
+        val phone = ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE
+        val name = ContactsContract.CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE
+        val people = mutableSetOf<Long>()
+        val ordinary = mutableSetOf<Long>()
+        val codes = mutableSetOf<Long>()
+        context.contentResolver.query(ContactsContract.Data.CONTENT_URI,
+            arrayOf(ContactsContract.Data.CONTACT_ID, ContactsContract.Data.MIMETYPE, ContactsContract.Data.DATA1,
+                ContactsContract.Data.DATA2, ContactsContract.Data.DATA3),
+            "${ContactsContract.Data.MIMETYPE} IN (?,?,?)", arrayOf(org, phone, name), null
+        )?.use { cursor ->
+            while (cursor.moveToNext()) {
+                val id = cursor.getLong(0)
+                val value = cursor.getString(2).orEmpty().trim()
+                when (cursor.getString(1)) {
+                    org -> if (value.isNotBlank()) result[id] = 1
+                    name -> if (!cursor.getString(4).isNullOrBlank() || !cursor.getString(3).isNullOrBlank()) people.add(id)
+                    phone -> if (value.startsWith("*") || value.startsWith("#") || value.endsWith("#")) codes.add(id)
+                        else if (value.isNotBlank()) ordinary.add(id)
+                }
+            }
+        }
+        people.forEach { result.remove(it) }
+        codes.filterNot { it in ordinary }.forEach { result[it] = 2 }
+        categoryCache = result
+        return result
+    }
 
     /**
      * @param ringtoneUri the new ringtone, null or [Settings.System.DEFAULT_RINGTONE_URI] resets it to the default one
@@ -303,11 +349,23 @@ class ContactsRepository(
         limit: Int
     ): ContactsPage = withContext(Dispatchers.IO) {
 
-        if (!PermissionUtils.isDefaultDialerApp(context)) return@withContext ContactsPage(
+        if (!PermissionUtils.hasContactsReadPermission(context)) return@withContext ContactsPage(
             contacts = emptyList(),
             totalCount = 0
         )
 
+        val placement = try { specialContacts().toMutableMap() }
+        catch (e: CancellationException) { throw e }
+        catch (_: Exception) { mutableMapOf<Long, Int>() }
+        context.dataStore.data.first()[PreferencesKeys.PLACEMENTS].orEmpty().forEach { value ->
+            val id = value.substringBefore(':').toLongOrNull() ?: return@forEach
+            placement[id] = when (value.substringAfter(':')) {
+                "business" -> 1
+                "service" -> 2
+                "bottom" -> 3
+                else -> 0
+            }
+        }
         val rows = mutableListOf<CuteContactEntity>()
         var totalCount = 0
 
@@ -349,8 +407,21 @@ class ContactsRepository(
                 cursor.getColumnIndexOrThrow(ContactsContract.Contacts.PHOTO_THUMBNAIL_URI)
             val hqPhotoCol = cursor.getColumnIndexOrThrow(ContactsContract.Contacts.PHOTO_URI)
 
-            if (limit > 0 && cursor.moveToPosition(offset)) {
-                do {
+            // Partition before applying the page window. Retain Android sorting within each section.
+            val buckets = List(4) { mutableListOf<Int>() }
+            cursor.moveToPosition(-1)
+            while (cursor.moveToNext()) {
+                val rank = placement[cursor.getLong(idCol)] ?: 0
+                buckets[rank].add(cursor.position)
+            }
+            val titles = listOf(null, context.getString(R.string.category_business),
+                context.getString(R.string.category_service), context.getString(R.string.category_bottom))
+            var remaining = offset
+            for ((rank, positions) in buckets.withIndex()) {
+                if (remaining >= positions.size) { remaining -= positions.size; continue }
+                for (position in positions.asSequence().drop(remaining)) {
+                    if (rows.size >= limit) break
+                    if (!cursor.moveToPosition(position)) continue
                     rows.add(
                         CuteContactEntity(
                             id = cursor.getLong(idCol),
@@ -361,10 +432,12 @@ class ContactsRepository(
                             photo = cursor.getString(hqPhotoCol),
                             accountName = deviceAccountName,
                             phoneNumbers = emptyList(),
-                            groupTitle = index?.titleAt(cursor.position)
+                            groupTitle = titles[rank] ?: index?.titleAt(cursor.position)
                         )
                     )
-                } while (rows.size < limit && cursor.moveToNext())
+                }
+                remaining = 0
+                if (rows.size >= limit) break
             }
         }
 
@@ -396,6 +469,17 @@ class ContactsRepository(
             arrayOf(ContactsContract.Contacts._ID),
             "${ContactsContract.Contacts.DISPLAY_NAME_PRIMARY} LIKE ? ESCAPE '\\'",
             arrayOf(like),
+            null
+        )?.use { cursor ->
+            while (cursor.moveToNext()) ids.add(cursor.getLong(0))
+        }
+
+        // Structured name phonetic fields are DATA7, DATA8 and DATA9.
+        context.contentResolver.query(
+            ContactsContract.Data.CONTENT_URI,
+            arrayOf(ContactsContract.Data.CONTACT_ID),
+            "${ContactsContract.Data.MIMETYPE} = ? AND (${ContactsContract.Data.DATA7} LIKE ? ESCAPE '\\' OR ${ContactsContract.Data.DATA8} LIKE ? ESCAPE '\\' OR ${ContactsContract.Data.DATA9} LIKE ? ESCAPE '\\')",
+            arrayOf(ContactsContract.CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE, like, like, like),
             null
         )?.use { cursor ->
             while (cursor.moveToNext()) ids.add(cursor.getLong(0))
@@ -527,7 +611,7 @@ class ContactsRepository(
      */
     suspend fun getContactAccounts(): Map<Long, String> = withContext(Dispatchers.IO) {
 
-        if (!PermissionUtils.isDefaultDialerApp(context)) return@withContext emptyMap()
+        if (!PermissionUtils.hasContactsReadPermission(context)) return@withContext emptyMap()
 
         val accountNames = fetchAccountNames()
         val result = LinkedHashMap<Long, String>()
@@ -609,6 +693,17 @@ class ContactsRepository(
      *
      * @param contactIds only fetch numbers of these contacts, all of them when null
      */
+    fun profileContacts() = combine(
+        context.dataStore.data.map { it[PreferencesKeys.MY_PROFILE].orEmpty() }.distinctUntilChanged(),
+        observeContactChanges().onStart { emit(false) }
+    ) { profile, _ ->
+        val numbers = profile.lines().drop(1).map { dialKey(it) }.filter { it.isNotEmpty() }.toSet()
+        if (numbers.isEmpty() || !PermissionUtils.hasContactsReadPermission(context)) emptySet<Long>()
+        else try {
+            fetchAllPhoneNumbers().filterValues { phones -> phones.any { dialKey(it.number) in numbers } }.keys.toSet()
+        } catch (_: SecurityException) { emptySet<Long>() }
+    }.flowOn(Dispatchers.IO)
+
     private fun fetchAllPhoneNumbers(contactIds: Collection<Long>? = null): Map<Long, List<ContactPhone>> {
         // contactId -> (dedup key -> phone), insertion ordered
         val map = mutableMapOf<Long, LinkedHashMap<String, ContactPhone>>()
@@ -671,7 +766,7 @@ class ContactsRepository(
                         number = number.beautifyNumber(),
                         type = cursor.getInt(typeColumn),
                         isDefault = isDefault,
-                        isBlocked = BlockedNumberContract.isBlocked(context, number)
+                        isBlocked = isBlockedSafely(number)
                     )
                 } else if (isDefault && !existing.isDefault) {
                     phones[key] = existing.copy(isDefault = true)
@@ -698,6 +793,10 @@ class ContactsRepository(
                 ContactsContract.Data.DATA1,
                 ContactsContract.Data.DATA2,
                 ContactsContract.Data.DATA3,
+                ContactsContract.Data.DATA5,
+                ContactsContract.Data.DATA7,
+                ContactsContract.Data.DATA8,
+                ContactsContract.Data.DATA9,
                 ContactsContract.Data.IS_PRIMARY,
                 ContactsContract.Data.PHOTO_URI,
                 ContactsContract.Data.CUSTOM_RINGTONE,
@@ -741,6 +840,15 @@ class ContactsRepository(
                 }
 
                 val mime = cursor.getString(mimeColumn)
+                if (mime == ContactsContract.CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE) {
+                    builder.setFirstName(cursor.getString(data2Column))
+                    builder.setMiddleName(cursor.getString(cursor.getColumnIndexOrThrow(ContactsContract.Data.DATA5)))
+                    builder.setLastName(cursor.getString(data3Column))
+                    builder.phoneticGiven = cursor.getString(cursor.getColumnIndexOrThrow(ContactsContract.Data.DATA7))
+                    builder.phoneticMiddle = cursor.getString(cursor.getColumnIndexOrThrow(ContactsContract.Data.DATA8))
+                    builder.phoneticFamily = cursor.getString(cursor.getColumnIndexOrThrow(ContactsContract.Data.DATA9))
+                    continue
+                }
                 val data1 = cursor.getString(data1Column) ?: continue
                 val data2 = cursor.getInt(data2Column)
                 val isDefault = cursor.getInt(isDefaultColumn) != 0
@@ -756,16 +864,11 @@ class ContactsRepository(
                                 email = data1,
                                 type = data2,
                                 isDefault = isDefault,
-                                isBlocked = BlockedNumberContract.isBlocked(context, data1)
+                                isBlocked = isBlockedSafely(data1)
                             )
                         } else if (isDefault && !existing.isDefault) {
                             emails[key] = existing.copy(isDefault = true)
                         }
-                    }
-
-                    ContactsContract.CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE -> {
-                        builder.setFirstName(cursor.getString(data2Column))
-                        builder.setLastName(cursor.getString(data3Column))
                     }
 
                     ContactsContract.CommonDataKinds.Organization.CONTENT_ITEM_TYPE ->
@@ -854,6 +957,11 @@ class ContactsRepository(
             var firstName: String? = null
             var middleName: String? = null
             var lastName: String? = null
+            var phoneticFirstName: String? = null
+            var phoneticMiddleName: String? = null
+            var phoneticLastName: String? = null
+            var namePrefix: String? = null
+            var nameSuffix: String? = null
             var company: String? = null
             var note: String? = null
             var photo: String? = null
@@ -872,7 +980,12 @@ class ContactsRepository(
                 ContactsContract.Data.DATA1,
                 ContactsContract.Data.DATA2,
                 ContactsContract.Data.DATA3,
+                ContactsContract.Data.DATA4,
                 ContactsContract.Data.DATA5,
+                ContactsContract.Data.DATA6,
+                ContactsContract.Data.DATA7,
+                ContactsContract.Data.DATA8,
+                ContactsContract.Data.DATA9,
                 ContactsContract.Data.IS_PRIMARY,
                 ContactsContract.Data.PHOTO_URI
             )
@@ -916,7 +1029,7 @@ class ContactsRepository(
                                     number = number,
                                     type = cursor.getInt(data2Col),
                                     isDefault = isDefault,
-                                    isBlocked = BlockedNumberContract.isBlocked(context, number)
+                                    isBlocked = isBlockedSafely(number)
                                 )
                             )
                         }
@@ -936,6 +1049,11 @@ class ContactsRepository(
                             firstName = cursor.getString(data2Col)
                             middleName = cursor.getString(data5Col)
                             lastName = cursor.getString(data3Col)
+                            namePrefix = cursor.getString(cursor.getColumnIndexOrThrow(ContactsContract.Data.DATA4))
+                            nameSuffix = cursor.getString(cursor.getColumnIndexOrThrow(ContactsContract.Data.DATA6))
+                            phoneticFirstName = cursor.getString(cursor.getColumnIndexOrThrow(ContactsContract.Data.DATA7))
+                            phoneticMiddleName = cursor.getString(cursor.getColumnIndexOrThrow(ContactsContract.Data.DATA8))
+                            phoneticLastName = cursor.getString(cursor.getColumnIndexOrThrow(ContactsContract.Data.DATA9))
                         }
 
                         ContactsContract.CommonDataKinds.Organization.CONTENT_ITEM_TYPE -> {
@@ -977,6 +1095,11 @@ class ContactsRepository(
                 firstName = firstName,
                 middleName = middleName,
                 lastName = lastName,
+                phoneticFirstName = phoneticFirstName,
+                phoneticMiddleName = phoneticMiddleName,
+                phoneticLastName = phoneticLastName,
+                namePrefix = namePrefix,
+                nameSuffix = nameSuffix,
                 company = company,
                 note = note,
                 photoString = photo,
@@ -995,7 +1118,7 @@ class ContactsRepository(
      */
     private fun fetchAccountNames(contactIds: Collection<Long>? = null): Map<Long, String> {
 
-        if (!PermissionUtils.isDefaultDialerApp(context)) return emptyMap()
+        if (!PermissionUtils.hasContactsReadPermission(context)) return emptyMap()
 
         val map = mutableMapOf<Long, String>()
         if (contactIds?.isEmpty() == true) return map
@@ -1069,7 +1192,9 @@ class ContactsRepository(
                     )
                 }
 
-                if (!rawContact.firstName.isNullOrBlank() || !rawContact.lastName.isNullOrBlank() || !rawContact.middleName.isNullOrBlank()) {
+                if (listOf(rawContact.firstName, rawContact.middleName, rawContact.lastName,
+                    rawContact.phoneticFirstName, rawContact.phoneticMiddleName, rawContact.phoneticLastName,
+                    rawContact.namePrefix, rawContact.nameSuffix).any { !it.isNullOrBlank() }) {
                     operations.add(
                         ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
                             .withValueBackReference(
@@ -1092,6 +1217,11 @@ class ContactsRepository(
                                 ContactsContract.CommonDataKinds.StructuredName.FAMILY_NAME,
                                 rawContact.lastName
                             )
+                            .withValue(ContactsContract.CommonDataKinds.StructuredName.PHONETIC_GIVEN_NAME, rawContact.phoneticFirstName)
+                            .withValue(ContactsContract.CommonDataKinds.StructuredName.PHONETIC_MIDDLE_NAME, rawContact.phoneticMiddleName)
+                            .withValue(ContactsContract.CommonDataKinds.StructuredName.PHONETIC_FAMILY_NAME, rawContact.phoneticLastName)
+                            .withValue(ContactsContract.CommonDataKinds.StructuredName.PREFIX, rawContact.namePrefix)
+                            .withValue(ContactsContract.CommonDataKinds.StructuredName.SUFFIX, rawContact.nameSuffix)
                             .build()
                     )
                 }
@@ -1253,7 +1383,9 @@ class ContactsRepository(
                         )
                         .build()
                 )
-                if (!rawContact.firstName.isNullOrBlank() || !rawContact.lastName.isNullOrBlank() || !rawContact.middleName.isNullOrBlank()) {
+                if (listOf(rawContact.firstName, rawContact.middleName, rawContact.lastName,
+                    rawContact.phoneticFirstName, rawContact.phoneticMiddleName, rawContact.phoneticLastName,
+                    rawContact.namePrefix, rawContact.nameSuffix).any { !it.isNullOrBlank() }) {
                     operations.add(
                         ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
                             .withValue(ContactsContract.Data.RAW_CONTACT_ID, rawId)
@@ -1273,6 +1405,11 @@ class ContactsRepository(
                                 ContactsContract.CommonDataKinds.StructuredName.FAMILY_NAME,
                                 rawContact.lastName
                             )
+                            .withValue(ContactsContract.CommonDataKinds.StructuredName.PHONETIC_GIVEN_NAME, rawContact.phoneticFirstName)
+                            .withValue(ContactsContract.CommonDataKinds.StructuredName.PHONETIC_MIDDLE_NAME, rawContact.phoneticMiddleName)
+                            .withValue(ContactsContract.CommonDataKinds.StructuredName.PHONETIC_FAMILY_NAME, rawContact.phoneticLastName)
+                            .withValue(ContactsContract.CommonDataKinds.StructuredName.PREFIX, rawContact.namePrefix)
+                            .withValue(ContactsContract.CommonDataKinds.StructuredName.SUFFIX, rawContact.nameSuffix)
                             .build()
                     )
                 }

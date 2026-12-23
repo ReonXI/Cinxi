@@ -468,7 +468,7 @@ private fun PlayBadge(small: Boolean = false) {
             )
             .background(
                 color = MaterialTheme.colorScheme.primary,
-                shape = MaterialShapes.Cookie9Sided.toShape()
+                shape = MaterialShapes.Circle.toShape()
             )
     ) {
         Icon(

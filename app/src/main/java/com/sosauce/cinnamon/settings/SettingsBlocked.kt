@@ -42,6 +42,7 @@ fun SettingsBlocked() {
         )
     }
 
+    BlocklistTransferSettings()
     val blocked = state ?: return
 
     SettingsGroup(title = stringResource(R.string.blocked_contacts)) {

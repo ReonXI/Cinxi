@@ -26,7 +26,9 @@ class MmsReceiver : MmsReceivedReceiver(), KoinComponent {
     override fun onMessageReceived(context: Context, uri: Uri?) {
         val mmsUri = uri ?: return
 
+        val pending = goAsync()
         scope.launch(Dispatchers.IO) {
+            try {
             val mms = context.contentResolver.query(
                 mmsUri,
                 arrayOf(Mms._ID, Mms.THREAD_ID),
@@ -58,6 +60,11 @@ class MmsReceiver : MmsReceivedReceiver(), KoinComponent {
                 if (cursor.moveToFirst()) cursor.getString(0) else null
             }
 
+            if (sender != null && com.sosauce.cinnamon.core.utils.ContactPrivacyLookup.blocked(context, sender)) return@launch
+            if (sender != null && com.sosauce.cinnamon.core.utils.ContactPrivacyLookup.filter(context, sender, call = false)) {
+                userPreferences.quarantineThread(threadId)
+                return@launch
+            }
             var imageUri: Uri? = null
             val uri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 Mms.Part.CONTENT_URI
@@ -108,6 +115,7 @@ class MmsReceiver : MmsReceivedReceiver(), KoinComponent {
                 messageId = mmsId,
                 isSms = false
             )
+            } finally { pending?.finish() }
         }
     }
 

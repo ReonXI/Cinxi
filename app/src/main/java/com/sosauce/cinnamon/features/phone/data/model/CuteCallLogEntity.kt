@@ -13,5 +13,6 @@ data class CuteCallLogEntity(
     val presentation: Int,
     val type: Int,
     val photo: String?,
-    val sim: CuteSimCard?
+    val sim: CuteSimCard?,
+    val contactId: Long? = null
 )
