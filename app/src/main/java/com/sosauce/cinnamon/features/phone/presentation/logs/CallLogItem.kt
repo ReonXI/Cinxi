@@ -342,7 +342,7 @@ fun CallLogItem(
                     ) {
                         DefaultContactIcon(
                             firstLetter = callLog.displayName.firstOrNull(),
-                            contactPfp = callLog.photo
+                            contactPfp = callLog.photo ?: com.sosauce.cinnamon.core.utils.senderIcon(if (canUseNumber) callLog.number else null)
                         )
                     }
                 },
@@ -370,7 +370,7 @@ fun CallLogItem(
                 }
             ) {
                 Text(
-                    text = com.sosauce.cinnamon.core.utils.mixedText(callLog.displayName) + if (numberOfAppearance > 1) " \u2066($numberOfAppearance)\u2069" else "",
+                    text = com.sosauce.cinnamon.core.utils.mixedText(com.sosauce.cinnamon.core.utils.senderTitle(if (canUseNumber) callLog.number else null, callLog.displayName)) + if (numberOfAppearance > 1) " \u2066($numberOfAppearance)\u2069" else "",
                     style = MaterialTheme.typography.titleMediumEmphasized,
                     maxLines = 1,
                     modifier = Modifier.basicMarquee()

@@ -283,7 +283,8 @@ fun SharedTransitionScope.ContactDetailsScreen(
                                     .basicMarquee(),
                                 style = MaterialTheme.typography.headlineLargeEmphasized
                             )
-                            ServiceLabel(state.contact.displayName, state.contact.id)
+                            ServiceLabel(state.contact.displayName, state.contact.id, state.contact.phoneNumbers.firstOrNull { com.sosauce.cinnamon.core.utils.directoryMatch(it.number) }?.number, profile = true)
+                            MergeContacts(state.contact, onOpen = { onNavigate(Screen.ContactDetails(it)) }, finished = onNavigateBack)
                             val phonetic = listOfNotNull(state.details.phoneticGiven, state.details.phoneticMiddle,
                                 state.details.phoneticFamily).filter { it.isNotBlank() }.joinToString(" ")
                             if (phonetic.isNotBlank()) Text(phonetic, style = MaterialTheme.typography.bodyMedium)

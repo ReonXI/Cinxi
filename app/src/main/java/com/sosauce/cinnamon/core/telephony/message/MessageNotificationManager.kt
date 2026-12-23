@@ -54,7 +54,6 @@ class MessageNotificationManager(
         PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
     } else PendingIntent.FLAG_UPDATE_CURRENT
 
-    // TODO: make this navigate to the discussion
     private val intent = Intent(context, MainActivity::class.java)
     private val contentIntent =
         PendingIntent.getActivity(context, 1001, intent, PendingIntent.FLAG_IMMUTABLE)
@@ -71,25 +70,27 @@ class MessageNotificationManager(
     ) {
         // Nullable tho if we're replying to a notification obviously it should exist
         val threadIdAsNotif =
-            notificationManager.activeNotifications.find { it.id == threadId.toInt() }
+            notificationManager.activeNotifications.find { it.tag == conversationId(threadId) && it.id == threadId.toInt() }
         val messageStyle =
             NotificationCompat.MessagingStyle.Message(message, System.currentTimeMillis(), person)
 
         scope.launch {
             val maxMessages = userPreferences.maxMessagesPerNotification.first()
             val actions = userPreferences.notificationActions.first()
-            threadIdAsNotif?.let { notification ->
+            threadIdAsNotif?.takeUnless { userPreferences.appLockEnabled.first() }?.let { notification ->
                 val activeStyle = NotificationCompat.MessagingStyle
                     .extractMessagingStyleFromNotification(notification.notification)
                     ?.let { style ->
                         NotificationCompat.MessagingStyle(style.user).also { capped ->
-                            style.messages.takeLast(maxMessages - 1).forEach(capped::addMessage)
+                            style.messages.takeLast((maxMessages - 1).coerceAtLeast(0)).forEach(capped::addMessage)
                             capped.addMessage(messageStyle)
                         }
                     }
                 notificationManager.notify(
-                    threadId.toInt(),
+                    conversationId(threadId), threadId.toInt(),
                     messageNotificationBuilder(threadId, activeStyle, actions, isSms = true, messageId = 0)
+                        .setContentIntent(notification.notification.contentIntent)
+                        .setOnlyAlertOnce(true)
                         .build()
                 )
             }
@@ -101,7 +102,22 @@ class MessageNotificationManager(
         }
     }
 
+    private val notificationLocks = Array(16) { kotlinx.coroutines.sync.Mutex() }
+
     suspend fun sendOrAppendMessageNotification(
+        threadId: Long, message: String, number: String?, messageId: Long,
+        isSms: Boolean = true, imageUri: Uri? = null
+    ) {
+        val lock = notificationLocks[(threadId and 15L).toInt()]
+        lock.lock()
+        try {
+            postMessage(threadId, message, number, messageId, isSms, imageUri)
+        } finally {
+            lock.unlock()
+        }
+    }
+
+    private suspend fun postMessage(
         threadId: Long,
         message: String,
         number: String?,
@@ -110,21 +126,14 @@ class MessageNotificationManager(
         imageUri: Uri? = null
     ) {
 
-        if (ActiveThreadId.threadId == threadId) return
-
-        val contactName = number?.let { numberLookup.fetchContactDisplayName(it) }
-        val name = contactName ?: number?.beautifyNumber() ?: context.getString(R.string.unknown)
-        val personIcon = number?.let { numberLookup.fetchPersonIcon(it) }
-            ?: placeholderPersonIcon(contactName)
-
-
-        val person = Person.Builder()
-            .setIcon(personIcon)
-            .setName(name)
-            .build()
+        if (ActiveThreadId.threadId == threadId || !notificationManager.areNotificationsEnabled()) return
+        if (threadId.toString() in userPreferences.archivedConversations.first()) {
+            hideThread(threadId)
+            return
+        }
 
         val threadIdAsNotif =
-            notificationManager.activeNotifications.find { it.id == threadId.toInt() }
+            notificationManager.activeNotifications.find { it.tag == conversationId(threadId) && it.id == threadId.toInt() }
 
         val intent = Intent(context, MainActivity::class.java).apply {
             action = CuteIntents.NOTIFICATION_NAVIGATE_TO_THREAD
@@ -137,23 +146,14 @@ class MessageNotificationManager(
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
 
-        makeRoomForShortcut(conversationId(threadId))
-        ShortcutManagerCompat.pushDynamicShortcut(
-            context,
-            ShortcutInfoCompat.Builder(context, conversationId(threadId))
-                .setShortLabel(name)
-                .setIcon(personIcon)
-                .setPerson(person)
-                .setLongLived(true)
-                .setIntent(intent)
-                .build()
-        )
-
         val appLockEnabled = userPreferences.appLockEnabled.first()
         val notificationActions = userPreferences.notificationActions.first()
 
         // app lock disables certain things about message notif
         if (appLockEnabled) {
+            val person = Person.Builder().setName(context.getString(R.string.app_name)).build()
+            try { ShortcutManagerCompat.removeLongLivedShortcuts(context, listOf(conversationId(threadId))) }
+            catch (_: RuntimeException) { /* No shortcut support */ }
             val previousCount = threadIdAsNotif?.notification?.let { notification ->
                 if (notification.extras.getBoolean(EXTRA_CONTENT_HIDDEN)) {
                     notification.number
@@ -176,12 +176,12 @@ class MessageNotificationManager(
             val contentHiddenExtra = Bundle().apply { putBoolean(EXTRA_CONTENT_HIDDEN, true) }
 
             notificationManager.notify(
-                threadId.toInt(),
+                conversationId(threadId), threadId.toInt(),
                 NotificationCompat.Builder(context, INCOMING_MESSAGES_CHANNEL_ID)
                     .setSmallIcon(R.drawable.app_icon)
                     .setPriority(NotificationCompat.PRIORITY_MAX)
                     .setCategory(NotificationCompat.CATEGORY_MESSAGE)
-                    .setShortcutId(conversationId(threadId))
+                    .setVisibility(NotificationCompat.VISIBILITY_SECRET)
                     .setStyle(NotificationCompat.MessagingStyle(person).addMessage(summary))
                     .setNumber(count)
                     .addExtras(contentHiddenExtra)
@@ -192,11 +192,52 @@ class MessageNotificationManager(
             return
         }
 
+        val details = try {
+            number?.let { numberLookup.fetchContactInfo(it, fullQuality = false) }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: RuntimeException) {
+            null
+        }
+        val contactName = details?.first
+        val name = contactName?.takeIf { it.isNotBlank() } ?: number?.beautifyNumber()?.takeIf { it.isNotBlank() } ?: context.getString(R.string.unknown)
+        val personIcon = try {
+            numberLookup.fetchPersonIcon(details?.second?.let { Uri.parse(it) })
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: RuntimeException) {
+            null
+        }
+            ?: placeholderPersonIcon(contactName)
+
+
+        val person = Person.Builder()
+            .setIcon(personIcon)
+            .setName(name)
+            .build()
+
+        try {
+            makeRoomForShortcut(conversationId(threadId))
+            ShortcutManagerCompat.pushDynamicShortcut(
+                context,
+                ShortcutInfoCompat.Builder(context, conversationId(threadId))
+                    .setShortLabel(name)
+                    .setIcon(personIcon)
+                    .setPerson(person)
+                    .setLongLived(true)
+                    .setIntent(intent)
+                    .build()
+            )
+    
+        } catch (_: RuntimeException) {
+            // Shortcut limits and OEM launcher failures must not prevent delivery.
+        }
+
         val receivedMessage =
             NotificationCompat.MessagingStyle.Message(message, System.currentTimeMillis(), person)
                 .apply {
                     if (imageUri != null) {
-                        setData("image/", imageUri)
+                        setData("image/*", imageUri)
                     }
                 }
         val notificationStyle = NotificationCompat.MessagingStyle(person)
@@ -212,20 +253,20 @@ class MessageNotificationManager(
                 NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(notification.notification)
                     ?.let { style ->
                         NotificationCompat.MessagingStyle(style.user).also { capped ->
-                            style.messages.takeLast(maxMessages - 1).forEach(capped::addMessage)
+                            style.messages.takeLast((maxMessages - 1).coerceAtLeast(0)).forEach(capped::addMessage)
                             capped.addMessage(receivedMessage)
                         }
                     }
 
             notificationManager.notify(
-                threadId.toInt(),
-                messageNotificationBuilder(threadId, activeStyle, notificationActions, otp, messageId, isSms)
+                conversationId(threadId), threadId.toInt(),
+                messageNotificationBuilder(threadId, activeStyle ?: notificationStyle, notificationActions, otp, messageId, isSms)
                     .setContentIntent(pendingIntent)
                     .setAutoCancel(true)
                     .build()
             )
         } ?: notificationManager.notify(
-            threadId.toInt(),
+            conversationId(threadId), threadId.toInt(),
             messageNotificationBuilder(threadId, notificationStyle, notificationActions, otp, messageId, isSms)
                 .setContentIntent(pendingIntent)
                 .setAutoCancel(true)
@@ -257,7 +298,7 @@ class MessageNotificationManager(
         if (NotificationAction.REPLY in actions) builder.addAction(replyAction(threadId))
         if (NotificationAction.MARK_AS_READ in actions) builder.addAction(markAsReadAction(threadId))
         if (NotificationAction.COPY_CODE in actions) otp?.let { builder.addAction(copyOtpAction(threadId, it)) }
-        if (NotificationAction.DELETE in actions && messageCount == 1) builder.addAction(deleteAction(threadId, messageId, isSms))
+        if (NotificationAction.DELETE in actions && messageId > 0 && messageCount == 1) builder.addAction(deleteAction(threadId, messageId, isSms))
         if (NotificationAction.ARCHIVE in actions) builder.addAction(archiveAction(threadId))
 
         return builder
@@ -360,7 +401,13 @@ class MessageNotificationManager(
         ).build()
     }
 
-    fun clearThreadNotifications(threadId: Long) = notificationManager.cancel(threadId.toInt())
+    fun hideThread(threadId: Long) {
+        clearThreadNotifications(threadId)
+        try { ShortcutManagerCompat.removeLongLivedShortcuts(context, listOf(conversationId(threadId))) }
+        catch (_: RuntimeException) { /* Optional launcher feature */ }
+    }
+
+    fun clearThreadNotifications(threadId: Long) = notificationManager.cancel(conversationId(threadId), threadId.toInt())
 
     fun openNotificationSettings(threadId: Long, conversationName: String) {
         val intent = Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
@@ -387,15 +434,15 @@ class MessageNotificationManager(
     }
 
     private fun makeRoomForShortcut(id: String) {
-        val dynamic = ShortcutManagerCompat.getDynamicShortcuts(context)
-        if (dynamic.any { it.id == id }) return
+        val dynamicShortcuts = ShortcutManagerCompat.getDynamicShortcuts(context)
+        if (dynamicShortcuts.any { it.id == id }) return
         val manifestCount =
             ShortcutManagerCompat.getShortcuts(context, ShortcutManagerCompat.FLAG_MATCH_MANIFEST).size
-        val excess = dynamic.size + manifestCount - ShortcutManagerCompat.getMaxShortcutCountPerActivity(context) + 1
+        val excess = dynamicShortcuts.size + manifestCount - ShortcutManagerCompat.getMaxShortcutCountPerActivity(context) + 1
         if (excess <= 0) return
         ShortcutManagerCompat.removeDynamicShortcuts(
             context,
-            dynamic.sortedBy { it.lastChangedTimestamp }.take(excess).map { it.id }
+            dynamicShortcuts.sortedBy { it.lastChangedTimestamp }.take(excess).map { it.id }
         )
     }
 

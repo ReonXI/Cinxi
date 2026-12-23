@@ -165,16 +165,18 @@ class CallNotificationManager(
 
 
     private fun Call.Details.callerNumber(): String =
-        gatewayInfo?.originalAddress?.schemeSpecificPart ?: handle.schemeSpecificPart
+        gatewayInfo?.originalAddress?.schemeSpecificPart ?: handle?.schemeSpecificPart.orEmpty()
 
     private suspend fun Call.Details.createPerson(): Person {
 
         val callerNumber = callerNumber()
+        if (callerNumber.isBlank() || handlePresentation != android.telecom.TelecomManager.PRESENTATION_ALLOWED)
+            return Person.Builder().setName(context.getString(R.string.unknown)).build()
 
         // Contacts query, off the main thread (CallService runs there)
         val name = withContext(Dispatchers.IO) { numberLookup.fetchCallerName(this@createPerson, callerNumber) }
             ?: carrierName
-            ?: callerNumber.beautifyNumber()
+            ?: callerNumber.beautifyNumber().ifBlank { context.getString(R.string.unknown) }
 
         val icon = numberLookup.fetchPersonIcon(
             numberLookup.fetchCallerPhoto(this, callerNumber, fullQuality = false)

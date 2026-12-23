@@ -2,6 +2,8 @@
 
 package com.sosauce.cinnamon.app.navigation
 
+import com.sosauce.cinnamon.core.datastore.PreferencesKeys
+import com.sosauce.cinnamon.core.datastore.rememberPreference
 import android.content.Context
 import android.content.Intent
 import android.content.res.Resources
@@ -137,7 +139,15 @@ fun Nav(
 
 
 
+    val tags = rememberPreference(PreferencesKeys.SERVICE_TAGS, emptySet<String>()).value
+    val indexed = androidx.compose.runtime.remember(tags) {
+        tags.mapNotNull { entry ->
+            entry.substringBefore(':').toLongOrNull()?.let { it to entry.substringAfter(':') }
+        }.toMap()
+    }
     CompositionLocalProvider(
+        com.sosauce.cinnamon.core.utils.LocalIcons provides rememberPreference(PreferencesKeys.BRAND_ICONS, false).value,
+        com.sosauce.cinnamon.core.utils.LocalTags provides indexed,
         LocalScreen provides (backStack.last() as Screen)
     ) {
         SharedTransitionLayout {

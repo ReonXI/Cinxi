@@ -1,18 +1,24 @@
 package com.sosauce.cinnamon.core.utils
 
+private val localNumber = Regex("[0-9]{8}")
+
+private val internationalNumber = Regex("00216[0-9]{8}")
+
+private val wordBreak = Regex("[^\\p{L}\\p{N}]+")
+
 /** Tunisian local and international forms share a key. Never strip USSD delimiters. */
 fun dialKey(value: String): String {
     val raw = value.trim().filterNot { it.isWhitespace() || it in "().-" }
         .map { it.digitToIntOrNull()?.digitToChar() ?: it }.joinToString("")
     return when {
-        raw.matches(Regex("[0-9]{8}")) -> "+216$raw"
-        raw.matches(Regex("00216[0-9]{8}")) -> "+" + raw.drop(2)
+        raw.matches(localNumber) -> "+216$raw"
+        raw.matches(internationalNumber) -> "+" + raw.drop(2)
         else -> raw
     }
 }
 
 fun serviceTag(name: String): String {
-    val words = name.trim().lowercase().split(Regex("[^\\p{L}\\p{N}]+")).toSet()
+    val words = name.trim().lowercase().split(wordBreak).toSet()
     return when {
         words.any { it in setOf("orange", "orangetn", "أورنج", "اورنج", "أورانج") } -> "orange"
         words.any { it in setOf("ooredoo", "ooredootn", "أوريدو", "اوريدو") } -> "ooredoo"

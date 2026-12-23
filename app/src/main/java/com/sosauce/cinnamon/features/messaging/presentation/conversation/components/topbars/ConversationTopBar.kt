@@ -139,19 +139,19 @@ fun ConversationTopBar(
                 DefaultContactIcon(
                     firstLetter = name.firstOrNull(),
                     size = 40.dp,
-                    contactPfp = state.participants.firstOrNull()?.photoUri
+                    contactPfp = state.participants.firstOrNull()?.photoUri ?: com.sosauce.cinnamon.core.utils.senderIcon(state.participants.singleOrNull()?.rawNumber)
                 )
             }
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    text = com.sosauce.cinnamon.core.utils.mixedText(name),
+                    text = com.sosauce.cinnamon.core.utils.mixedText(com.sosauce.cinnamon.core.utils.senderTitle(state.participants.singleOrNull()?.rawNumber, name)),
                     style = MaterialTheme.typography.titleMediumEmphasized,
                     maxLines = 1,
                     modifier = Modifier.basicMarquee()
                 )
                 state.participants.singleOrNull()?.let {
-                    com.sosauce.cinnamon.features.contacts.presentation.ServiceLabel(it.displayName, it.contactId)
+                    com.sosauce.cinnamon.features.contacts.presentation.ServiceLabel(it.displayName, it.contactId, it.rawNumber, profile = true)
                 }
                 val subtitle = if (state.participants.isGroupChat()) {
                     pluralStringResource(

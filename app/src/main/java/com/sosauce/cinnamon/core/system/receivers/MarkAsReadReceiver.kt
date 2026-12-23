@@ -25,7 +25,7 @@ class MarkAsReadReceiver : BroadcastReceiver(), KoinComponent {
 
         ioScope.launch {
             conversationsRepository.markConversationAsRead(threadId)
-            notifManager.cancel(threadId.toInt())
+            notifManager.cancel("thread_$threadId", threadId.toInt())
         }
 
     }

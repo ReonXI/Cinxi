@@ -2,6 +2,7 @@
 
 package com.sosauce.cinnamon.features.contacts.presentation
 
+import kotlinx.coroutines.flow.shareIn
 import android.provider.ContactsContract
 import androidx.compose.ui.util.fastMap
 import androidx.paging.InvalidatingPagingSourceFactory
@@ -51,10 +52,11 @@ class ContactsPager(
 ) {
 
     private val filteredSelection = if (!separateProfile) selection else
-        combine(selection, contactsRepository.profileContacts()) { filter, ids ->
+        combine(selection, contactsRepository.profileContacts().distinctUntilChanged()) { filter, ids ->
             if (ids.isEmpty()) filter else filter.and("${ContactsContract.Contacts._ID} NOT IN (${ids.joinToString(",")})")
         }
     private val query = combine(filteredSelection, sortAscending, ::Pair).distinctUntilChanged()
+        .shareIn(scope, SharingStarted.WhileSubscribed(5000), replay = 1)
 
     // true once the first page of contacts has been loaded, never goes back to false
     // so later refreshes (contact changes, searching) keep the list visible
@@ -85,7 +87,7 @@ class ContactsPager(
      * Non-favorite contacts, paged, with a letter header before each group.
      */
     val contacts: Flow<PagingData<ContactsListItem>> = query
-        .flatMapLatest { [selection, ascending] ->
+        .flatMapLatest { (selection, ascending) ->
             val factory = InvalidatingPagingSourceFactory {
                 ContactsPagingSource(
                     contactsRepository = contactsRepository,
@@ -130,7 +132,7 @@ class ContactsPager(
     private fun String?.and(other: String) = if (this == null) other else "$this AND $other"
 
     companion object {
-        private const val PAGE_SIZE = 50
+        private const val PAGE_SIZE = 24
     }
 }
 

@@ -129,7 +129,7 @@ class ContactsBackupRepository(
         }
 
         details?.websites?.forEach { website ->
-            runCatching { vcard.addUrl(Url(website)) }
+            try { vcard.addUrl(Url(website)) } catch (_: IllegalArgumentException) { /* Invalid legacy URL */ }
         }
 
         details?.note?.takeIf { it.isNotBlank() }?.let { vcard.addNote(it) }

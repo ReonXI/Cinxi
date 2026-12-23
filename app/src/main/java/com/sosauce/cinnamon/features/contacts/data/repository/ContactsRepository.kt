@@ -650,8 +650,10 @@ class ContactsRepository(
 
         val projection = CONTACT_PROJECTION
 
-        val allPhones = fetchAllPhoneNumbers()
-        val accountNames = fetchAccountNames()
+        val requested = if (extraSelection == "${ContactsContract.Contacts._ID} = ?")
+            extraSelectionArgs.singleOrNull()?.toLongOrNull()?.let { listOf(it) } else null
+        val allPhones = fetchAllPhoneNumbers(requested)
+        val accountNames = fetchAccountNames(requested)
 
         context.contentResolver.query(
             ContactsContract.Contacts.CONTENT_URI,
@@ -700,12 +702,20 @@ class ContactsRepository(
      */
     fun profileContacts() = combine(
         context.dataStore.data.map { it[PreferencesKeys.MY_PROFILE].orEmpty() }.distinctUntilChanged(),
-        observeContactChanges().onStart { emit(false) }
+        observeContactChanges()
     ) { profile, _ ->
         val numbers = profile.lines().drop(1).map { dialKey(it) }.filter { it.isNotEmpty() }.toSet()
         if (numbers.isEmpty() || !PermissionUtils.hasContactsReadPermission(context)) emptySet<Long>()
         else try {
-            fetchAllPhoneNumbers().filterValues { phones -> phones.any { dialKey(it.number) in numbers } }.keys.toSet()
+            val phone = ContactsContract.CommonDataKinds.Phone.CONTENT_URI
+            context.contentResolver.query(phone, arrayOf(ContactsContract.Data.CONTACT_ID, ContactsContract.Data.DATA1),
+                null, null, null)?.use { cursor ->
+                buildSet<Long> {
+                    while (cursor.moveToNext()) {
+                        if (dialKey(cursor.getString(1).orEmpty()) in numbers) add(cursor.getLong(0))
+                    }
+                }
+            }.orEmpty()
         } catch (_: SecurityException) { emptySet<Long>() }
     }.flowOn(Dispatchers.IO)
 
@@ -713,6 +723,16 @@ class ContactsRepository(
         // contactId -> (dedup key -> phone), insertion ordered
         val map = mutableMapOf<Long, LinkedHashMap<String, ContactPhone>>()
         if (contactIds?.isEmpty() == true) return emptyMap()
+        // Avoid a binder call per row when there are no system blocks. For nonempty
+        // lists and restricted providers retain the platform's exact matching logic.
+        val checkBlocks = try {
+            context.contentResolver.query(BlockedNumbers.CONTENT_URI, arrayOf(BlockedNumbers.COLUMN_ORIGINAL_NUMBER),
+                null, null, null)?.use { it.moveToFirst() } ?: true
+        } catch (_: SecurityException) {
+            false
+        } catch (_: RuntimeException) {
+            true
+        }
 
 
         context.contentResolver.query(
@@ -773,7 +793,7 @@ class ContactsRepository(
                         type = cursor.getInt(typeColumn),
                         customLabel = cursor.getString(labelColumn),
                         isDefault = isDefault,
-                        isBlocked = isBlockedSafely(number)
+                        isBlocked = checkBlocks && isBlockedSafely(number)
                     )
                 } else if (isDefault && !existing.isDefault) {
                     phones[key] = existing.copy(isDefault = true)
@@ -888,7 +908,10 @@ class ContactsRepository(
                         events.add(ContactEvent(data1.trim(), data2))
 
                     ContactsContract.CommonDataKinds.Website.CONTENT_ITEM_TYPE ->
-                        websites.getOrPut(data1.trim().trimEnd('/').lowercase()) { data1 }
+                        {
+                            val key = data1.trim().trimEnd('/').lowercase()
+                            if (key !in websites) websites[key] = data1
+                        }
 
                     ContactsContract.CommonDataKinds.StructuredPostal.CONTENT_ITEM_TYPE -> {
                         val key = data1.lowercase().filterNot { it.isWhitespace() }

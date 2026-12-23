@@ -74,6 +74,7 @@ class NumberLookup(
 
         val request = ImageRequest.Builder(context)
             .data(photo)
+            .size(192, 192)
             .transformations(CircleCropTransformation())
             .build()
         val bitmap = context.imageLoader.execute(request).image?.toBitmap()

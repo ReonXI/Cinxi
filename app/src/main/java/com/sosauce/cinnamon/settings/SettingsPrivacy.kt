@@ -38,6 +38,8 @@ fun SettingsPrivacy() {
     val viewModel = koinViewModel<AppLockSettingsViewModel>()
     val state by viewModel.state.collectAsStateWithLifecycle()
 
+    MessageRules()
+    DeviceChecks()
     ContactProtectionSettings()
     SettingsPrivacyContent(
         state = state,

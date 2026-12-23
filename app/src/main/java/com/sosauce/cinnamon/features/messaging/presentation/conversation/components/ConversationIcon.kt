@@ -16,6 +16,6 @@ fun ConversationIcon(
     DefaultContactIcon(
         firstLetter = conversation.name.firstOrNull(),
         size = size,
-        contactPfp = if (highQuality) conversation.hqPhoto else conversation.photo
+        contactPfp = (if (highQuality) conversation.hqPhoto else conversation.photo) ?: com.sosauce.cinnamon.core.utils.senderIcon(conversation.participants.singleOrNull()?.rawNumber, conversation.snippet)
     )
 }

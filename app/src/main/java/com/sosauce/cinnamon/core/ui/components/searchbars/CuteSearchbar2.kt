@@ -48,7 +48,8 @@ fun CuteSearchbar2(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                val contactsTab = com.sosauce.cinnamon.core.utils.LocalScreen.current == Screen.Contacts
+                val tab = com.sosauce.cinnamon.core.utils.LocalScreen.current
+                val contactsTab = tab == Screen.Contacts
                 if (contactsTab) com.sosauce.cinnamon.features.contacts.presentation.MyProfileCard(onNavigate)
                 TextField(
                     state = textFieldState,
@@ -91,6 +92,13 @@ fun CuteSearchbar2(
                                     }
                                 } else {
                                     sortingMenu?.invoke()
+                                }
+                            }
+                            if (textFieldState.text.isEmpty() && (tab == Screen.Calls || tab == Screen.Conversations)) {
+                                val calls = tab == Screen.Calls
+                                IconButton(onClick = { onNavigate(if (calls) Screen.Voicemail else Screen.ArchivedThreads) }) {
+                                    Icon(painterResource(if (calls) R.drawable.voicemail else R.drawable.archive),
+                                        stringResource(if (calls) R.string.voicemail else R.string.folder_entry))
                                 }
                             }
                             if (!contactsTab) IconButton(

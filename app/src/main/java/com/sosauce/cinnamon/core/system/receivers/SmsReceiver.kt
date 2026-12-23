@@ -1,5 +1,6 @@
 package com.sosauce.cinnamon.core.system.receivers
 
+import com.sosauce.cinnamon.core.utils.RuleResult
 import android.content.BroadcastReceiver
 import android.content.ContentUris
 import android.content.Context
@@ -48,12 +49,22 @@ class SmsReceiver : BroadcastReceiver(), KoinComponent {
                     read = 0,
                     subscriptionId = subscriptionId
                 )
-                if (com.sosauce.cinnamon.core.utils.ContactPrivacyLookup.blocked(context, address)) return@launch
-                if (sms != null && ContactPrivacyLookup.filter(context, address, call = false)) {
+                if (com.sosauce.cinnamon.core.utils.ContactPrivacyLookup.blocked(context, address)) { messagesNotificationManager.hideThread(threadId); return@launch }
+                if (ContactPrivacyLookup.filter(context, address, call = false)) {
                     userPreferences.quarantineThread(threadId)
+                    messagesNotificationManager.hideThread(threadId)
                     return@launch
                 }
                 if (threadId.toString() in userPreferences.archivedConversations.first()) return@launch
+                when (com.sosauce.cinnamon.core.utils.messageRule(context, address, message)) {
+                    RuleResult.HIDE -> {
+                        userPreferences.quarantineThread(threadId)
+                        messagesNotificationManager.hideThread(threadId)
+                        return@launch
+                    }
+                    RuleResult.SILENT -> return@launch
+                    RuleResult.PASS -> Unit
+                }
                 messagesNotificationManager.sendOrAppendMessageNotification(
                     threadId = threadId,
                     message = message,

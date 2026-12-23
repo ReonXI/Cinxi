@@ -209,24 +209,6 @@ fun SharedTransitionScope.ConversationsScreen(
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 4.dp),
                     state = listState
                 ) {
-                    item(LazyListKeys.ARCHIVED) {
-                            FilledTonalButton(
-                                onClick = { onNavigate(Screen.ArchivedThreads) },
-                                shapes = ButtonDefaults.shapes(),
-                                modifier = Modifier
-                                    .animateItem()
-                                    .selfAlignHorizontally()
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.archive),
-                                    contentDescription = null
-                                )
-                                Spacer(Modifier.width(5.dp))
-                                Text(stringResource(R.string.folder_entry))
-                            }
-                            Spacer(Modifier.height(10.dp))
-                    }
-
                     threadsList(
                         pinnedConversations = state.pinnedConversations,
                         conversations = conversations,

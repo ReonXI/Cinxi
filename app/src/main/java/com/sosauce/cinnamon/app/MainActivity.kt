@@ -81,10 +81,18 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private var stopFrames: (() -> Unit)? = null
+
     override fun onStart() {
         // Before super so the lock state is already right when Compose resumes
         appLockManager.onActivityStarted()
         super.onStart()
+        window.decorView.post {
+            if (stopFrames == null && window.decorView.isAttachedToWindow &&
+                lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
+                stopFrames = com.sosauce.cinnamon.settings.FrameSummary.observe(window)
+            }
+        }
     }
 
     override fun onResume() {
@@ -93,6 +101,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        stopFrames?.invoke()
+        stopFrames = null
         super.onStop()
         appLockManager.onActivityStopped(isChangingConfigurations)
     }
@@ -104,6 +114,8 @@ class MainActivity : ComponentActivity() {
         super.startActivityForResult(intent, requestCode, options)
     }
 
+    // Activity Result launchers still dispatch through this bridge. Keep picker lock grace.
+    @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")
     override fun startIntentSenderForResult(
         intent: IntentSender,
         requestCode: Int,

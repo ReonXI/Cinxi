@@ -1,4 +1,4 @@
-# Cinxi Alpha 4
+# Cinxi Alpha 5
 
 This personal fork continues Cinnamon Privacy Alpha 2. The original GPL license and upstream credits are included. Changes were made with AI assistance.
 
@@ -8,6 +8,17 @@ This personal fork continues Cinnamon Privacy Alpha 2. The original GPL license 
 2. Extract this archive to a new folder. Open the Cinxi folder containing settings.gradle.kts in Android Studio.
 3. Sync using compile SDK 37.2. This release selects Android Gradle plugin 9.4.0 for the Studio version that reported that limit. The Gradle wrapper is unchanged.
 4. Use the same build variant and signing key as your working build. For a normal Android Studio debug build, use the same Windows user and PC, select your phone and press Shift + F10. The application ID remains com.sosauce.cinnamon.privacy with the usual .debug suffix for debug builds. If Android reports a signature mismatch, stop and locate the old signing key. Uninstalling can erase local data.
+
+## Alpha 5
+
+- Open a saved contact, then choose Merge contacts to pick another card or review a shared number. Compare both names and number counts. Android links the source records and marks the chosen structured name as preferred when available. Your accounts may resync records or change the displayed name. Back up contacts first. Account-specific fields remain on their original records. Local preferences tied to old IDs may need to be set again.
+- Hold the profile button in Contacts. Save any changes and reopen Me to review shared numbers. Keeping Me adds phone numbers to the local profile. Keeping the Android card writes missing profile numbers to the first underlying account and copies the saved name to Me. Linked cards remain accessible. Only the separately confirmed delete action removes a whole Android contact, potentially across synced accounts. It never copies unique fields.
+- Calls and Messages have a voicemail or folder icon beside settings. Clear the search text to show it.
+- Settings → Privacy → Message keyword rules. One literal substring per line. Silent matches suppress the alert. Block moves the whole conversation, including a group thread, to Quarantine until you restore it. This does not add a permanent system block. Rules start empty and normally skip saved or unresolvable contacts. The sample tester checks phrases only. Existing system blocks, archived threads, contact restrictions, pause and exceptions still apply. Only SMS bodies and MMS plain text are checked. The app must receive the message to filter it.
+- Privacy also shows channel status and main-window frame totals for this process. Refresh after navigating. A 32 ms threshold flags substantial delays, not all missed frames. These numbers cannot identify the cause. No telemetry is uploaded.
+- Online icons are off by default. Enabling them requests /favicon.ico over HTTPS from a fixed set of public sites, without sending the address, message, contact name or a search query. Sites can see the request time and IP. No redirects. Successful icons are cached for 90 days and failed downloads for 30 days in private storage. Turning off the switch stops new requests. Existing photos win. Unsupported icons retain the normal fallback.
+- A check in a profile means a local directory match only. Phone numbers and sender names can be spoofed. The directory never bypasses filtering. 21621 alone has no assigned identity. A Free Fire or Garena snippet can suggest a possible match. The list is partial.
+- Directory sources include https://www.gov.uk/foreign-travel-advice/tunisia/getting-help and https://www.interieur.gov.tn/actualite/3268 for emergency lines, https://www.ooredoo.tn/Personal/fr/nous-contacter and https://play.orange.tn/contact for mobile service, https://www.tunisietelecom.tn/ for telecom support, https://www.steg.com.tn/fr/centre-national-des-services-a-distance and https://www.sonede.com.tn/nous-contacter/ for utilities, https://www.poste.tn/ and https://www.tunisair.com/ for post and airline services. Local aliases and brand names are hints.
 
 ## Layout and contacts in Alpha 4
 

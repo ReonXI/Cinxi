@@ -209,25 +209,6 @@ fun SharedTransitionScope.CallLogsScreen(
                 LazyColumn(
                     modifier = Modifier.fillMaxSize().padding(paddingValues)
                 ) {
-                    item(LazyListKeys.VOICEMAIL) {
-
-                        FilledTonalButton(
-                            onClick = { onNavigate(Screen.Voicemail) },
-                            shapes = ButtonDefaults.shapes(),
-                            modifier = Modifier
-                                .animateItem()
-                                .selfAlignHorizontally()
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.voicemail),
-                                contentDescription = null
-                            )
-                            Spacer(Modifier.width(5.dp))
-                            Text(stringResource(R.string.voicemail))
-                        }
-                        Spacer(Modifier.height(10.dp))
-                    }
-
                     if (callLogs.itemCount == 0 && callLogs.loadState.refresh is LoadState.NotLoading && !state.isLoading) {
                         item(LazyListKeys.EMPTY_STATE) {
                             if (state.isSearching) {
