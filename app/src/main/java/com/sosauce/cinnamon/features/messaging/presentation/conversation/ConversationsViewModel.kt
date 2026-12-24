@@ -72,7 +72,7 @@ class ConversationsViewModel(
     val textFieldState = TextFieldState()
 
     private val searchQuery = snapshotFlow { textFieldState.text.toString() }
-        .debounce(250.milliseconds)
+        .debounce { if (it.isBlank()) 0L else 180L }
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
 
@@ -111,11 +111,9 @@ class ConversationsViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
-    private val links = combine(userPreferences.archivedConversations,isDefaultSmsApp,
-        conversationsRepository.observeConversationChanges()) { hidden,enabled,_ -> hidden to enabled }
-        .mapLatest { (hidden,enabled) ->
-            if (enabled) conversationsRepository.linkedRows(hidden) else emptyMap()
-        }.stateIn(viewModelScope,SharingStarted.WhileSubscribed(5000),emptyMap())
+    private val links = isDefaultSmsApp.flatMapLatest { enabled ->
+        if (enabled) conversationsRepository.linkedIndex else flowOf(emptyMap<Long,List<Long>>())
+    }.stateIn(viewModelScope,SharingStarted.WhileSubscribed(5000),emptyMap())
 
     private val visiblePinnedIds = combine(userPreferences.pinnedConversations,
         userPreferences.archivedConversations,links) { pinned,hidden,groups ->
@@ -144,6 +142,9 @@ class ConversationsViewModel(
     /**
      * Unpinned & unarchived conversations, paged. While searching, only the matching ones.
      */
+    val inboxScroll = androidx.compose.foundation.lazy.LazyListState()
+    var returnAnchor: Triple<Long,Int,String>? = null
+
     val conversations: Flow<PagingData<CuteConversation>> = combine(
         visiblePinnedIds,
         userPreferences.archivedConversations,
@@ -195,6 +196,7 @@ class ConversationsViewModel(
                 row.copy(draft = ids.firstNotNullOfOrNull { allDrafts[it]?.takeIf(String::isNotBlank) }.orEmpty())
             }
         }
+        .cachedIn(viewModelScope)
 
     init {
         viewModelScope.launch {

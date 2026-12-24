@@ -2,6 +2,8 @@
 
 package com.sosauce.cinnamon.features.messaging.data.repository
 
+import com.sosauce.cinnamon.features.messaging.data.model.partFilename
+import com.sosauce.cinnamon.features.messaging.data.model.attachmentName
 import android.content.ContentProviderOperation
 import android.content.ContentUris
 import android.content.Context
@@ -195,7 +197,7 @@ class MessagesRepository(
 
                 while (cursor.moveToNext()) {
                     val partId = cursor.getLong(partIdColumn)
-                    val mimeType = cursor.getString(mimeTypeColumn).orEmpty()
+                    val mimeType = cursor.getString(mimeTypeColumn)?.substringBefore(";")?.trim()?.lowercase() ?: "application/octet-stream".orEmpty()
                     idToMedia.getOrPut(cursor.getLong(messageIdColumn)) { mutableListOf() }.add(
                         CuteAttachment.AttachmentDetails(
                             id = partId,
@@ -621,6 +623,7 @@ class MessagesRepository(
             Mms.Part._ID,
             Mms.Part.MSG_ID,
             Mms.Part.CONTENT_TYPE,
+            Mms.Part.FILENAME, Mms.Part.NAME, Mms.Part.CONTENT_LOCATION,
             Mms.Part.TEXT
         )
         val placeholders = mmsIds.joinToString(",") { "?" }
@@ -629,6 +632,7 @@ class MessagesRepository(
 
         data class RawPart(
             val partId: Long,
+            val name: String?,
             val mimeType: String,
             val text: String
         )
@@ -653,12 +657,13 @@ class MessagesRepository(
             while (cursor.moveToNext()) {
                 val partId = cursor.getLong(partIdColumn)
                 val messageId = cursor.getLong(messageIdColumn)
-                val mimeType = cursor.getString(mimeTypeColumn)
+                val mimeType = cursor.getString(mimeTypeColumn)?.substringBefore(";")?.trim()?.lowercase() ?: "application/octet-stream"
                 val text = cursor.getString(textColumn) ?: ""
 
                 idToParts.getOrPut(messageId) { mutableListOf() }.add(
                     RawPart(
                         partId = partId,
+                        name = cursor.partFilename(),
                         mimeType = mimeType,
                         text = text
                     )
@@ -668,72 +673,27 @@ class MessagesRepository(
         }
 
         return idToParts.mapValues { (id, parts) ->
-            var body = ""
             val attachmentDetails = mutableListOf<CuteAttachment.AttachmentDetails>()
-            var filename = ""
-
-            parts.fastForEach { part ->
+            val names = parts.filter { it.mimeType == "application/smil" }.flatMap { parseAttachmentNames(it.text) }
+            val files = parts.filterNot { it.mimeType == "application/smil" || (it.mimeType == "text/plain" && it.text.isNotBlank()) }
+            val body = parts.filter { it.mimeType == "text/plain" && it.text.isNotBlank() }.joinToString("\n") { it.text }
+            files.forEach { part ->
                 val fileUri = ContentUris.withAppendedId(uri, part.partId)
-
-                when {
-                    part.mimeType == "text/plain" -> body = part.text
-                    part.mimeType.startsWith("image/") -> {
-
-                        attachmentDetails.add(
-                            CuteAttachment.AttachmentDetails(
-                                id = part.partId,
-                                uri = fileUri,
-                                filename = context.getString(R.string.unknown), // TODO get filename
-                                attachmentType = AttachmentType.IMAGE,
-                                size = 0 // we don't care about the size for known filetype since we display them and not info, saves resources
-                            )
-                        )
-                    }
-
-                    part.mimeType.startsWith("video/") -> {
-
-                        attachmentDetails.add(
-                            CuteAttachment.AttachmentDetails(
-                                id = part.partId,
-                                uri = fileUri,
-                                filename = context.getString(R.string.unknown),
-                                attachmentType = AttachmentType.VIDEO,
-                                size = 0
-                            )
-                        )
-                    }
-
-                    part.mimeType.startsWith("audio/") -> {
-
-                        attachmentDetails.add(
-                            CuteAttachment.AttachmentDetails(
-                                id = part.partId,
-                                uri = fileUri,
-                                filename = context.getString(R.string.unknown),
-                                attachmentType = AttachmentType.AUDIO,
-                                size = 0
-                            )
-                        )
-                    }
-
-                    part.mimeType == "application/smil" -> {
-                        filename = parseAttachmentNames(part.text).firstOrNull() ?: "idk"
-                    }
-
-                    else -> {
-                        val size = context.getMMSSize(fileUri)
-                        attachmentDetails.add(
-                            CuteAttachment.AttachmentDetails(
-                                id = part.partId,
-                                uri = fileUri,
-                                filename = filename,
-                                attachmentType = AttachmentType.OTHER,
-                                size = size
-                            )
-                        )
-                    }
-
+                val type = when {
+                    part.mimeType.startsWith("image/") -> AttachmentType.IMAGE
+                    part.mimeType.startsWith("video/") -> AttachmentType.VIDEO
+                    part.mimeType.startsWith("audio/") -> AttachmentType.AUDIO
+                    else -> AttachmentType.OTHER
                 }
+                val name = part.name ?: names.singleOrNull()?.takeIf { files.size == 1 }
+                attachmentDetails.add(CuteAttachment.AttachmentDetails(
+                    id = part.partId, uri = fileUri,
+                    filename = attachmentName(name, part.mimeType, context.getString(R.string.attachment)),
+                    attachmentType = type,
+                    size = if (type == AttachmentType.OTHER) {
+                        try { context.getMMSSize(fileUri) } catch (_: SecurityException) { -1L }
+                    } else 0L
+                ))
             }
 
             CuteAttachment(

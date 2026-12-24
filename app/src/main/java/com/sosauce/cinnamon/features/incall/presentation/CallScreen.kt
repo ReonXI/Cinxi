@@ -354,6 +354,14 @@ private fun CallerInfo(
                 .fillMaxWidth()
                 .basicMarquee()
         )
+        if (callUiState.networkName) Text(stringResource(R.string.ci11_cnap),
+            style = MaterialTheme.typography.labelMedium)
+        if (callUiState.verifiedNumber) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(painterResource(R.drawable.check), null, Modifier.size(18.dp))
+                Text(stringResource(R.string.ci11_verified), style = MaterialTheme.typography.labelMedium)
+            }
+        }
         com.sosauce.cinnamon.core.utils.NumberHint(callUiState.number)
         com.sosauce.cinnamon.features.contacts.presentation.ServiceLabel(
             callUiState.displayName.orEmpty(), callUiState.contactId

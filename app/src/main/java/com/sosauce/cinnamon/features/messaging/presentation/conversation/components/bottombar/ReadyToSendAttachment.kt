@@ -54,6 +54,18 @@ fun ReadyToSendAttachment(
 ) {
 
     val context = LocalContext.current
+    val fallback = stringResource(R.string.attachment)
+    val metadata by androidx.compose.runtime.produceState(fallback to "",attachment) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            try {
+                val mime = context.contentResolver.getType(attachment) ?: "application/octet-stream"
+                val name = com.sosauce.cinnamon.features.messaging.data.model.attachmentName(
+                    attachment.getFileName(context), mime, fallback)
+                name to Formatter.formatFileSize(context, context.getMMSSize(attachment))
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (_: Exception) { fallback to "" }
+        }
+    }
     val isImage = remember(attachment) { attachment.isImage(context) }
     val isVideo = remember(attachment) { attachment.isVideo(context) }
 
@@ -101,16 +113,13 @@ fun ReadyToSendAttachment(
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text(
-                            text = attachment.getFileName(context) ?: "",
+                            text = metadata.first,
                             maxLines = 1,
                             style = MaterialTheme.typography.titleSmallEmphasized,
                             modifier = Modifier.basicMarquee()
                         )
                         Text(
-                            text = Formatter.formatFileSize(
-                                context,
-                                context.getMMSSize(attachment)
-                            ),
+                            text = metadata.second,
                             maxLines = 1,
                             style = MaterialTheme.typography.labelMediumEmphasized,
                             color = MaterialTheme.colorScheme.onSurfaceVariant

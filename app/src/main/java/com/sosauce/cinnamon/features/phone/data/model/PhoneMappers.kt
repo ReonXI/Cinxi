@@ -17,6 +17,7 @@ fun CuteCallLogEntity.toDomain(context: Context): CuteCallLog {
     val callType = when (type) {
         CallLog.Calls.MISSED_TYPE -> CallType.MISSED
         CallLog.Calls.OUTGOING_TYPE -> CallType.OUTGOING
+        com.sosauce.cinnamon.features.phone.data.repository.CallLogsRepository.USER_ENDED -> CallType.USER_ENDED
         CallLog.Calls.REJECTED_TYPE -> CallType.REJECTED
         CallLog.Calls.INCOMING_TYPE -> CallType.INCOMING
         else -> CallType.REJECTED

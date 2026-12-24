@@ -3,7 +3,6 @@
 package com.sosauce.cinnamon.features.messaging.presentation.starter
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -65,7 +64,7 @@ import com.sosauce.nekobites.components.LoadingBox
 import com.sosauce.nekobites.components.NoXFound
 
 @Composable
-fun SharedTransitionScope.StartConversation(
+fun StartConversation(
     state: StartConversationState,
     contacts: LazyPagingItems<ContactsListItem>,
     textFieldState: TextFieldState,

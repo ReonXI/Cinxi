@@ -63,6 +63,10 @@ fun CuteSwipeBox(
     isHeld: () -> Boolean = { false },
     content: @Composable () -> Unit
 ) {
+    if (rightAction == null && leftAction == null) {
+        Box(modifier = modifier) { content() }
+        return
+    }
     val state = rememberSwipeToDismissBoxState(
         positionalThreshold = { totalDistance -> totalDistance * TRIGGER_FRACTION }
     )

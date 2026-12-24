@@ -47,13 +47,11 @@ fun ServiceLabel(name: String, id: Long?, address: String? = null, profile: Bool
         rememberPreference(PreferencesKeys.SERVICE_TAGS, emptySet<String>()).value
             .firstOrNull { it.startsWith("$id:") }?.substringAfter(':')
     if (manual == "none") return
-    if (profile && com.sosauce.cinnamon.core.utils.directoryMatch(address)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Icon(painterResource(R.drawable.check), null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
-            Text(stringResource(R.string.ci5_match), style = MaterialTheme.typography.labelSmall)
-        }
+    if (profile && address != null && com.sosauce.cinnamon.core.utils.directoryMatch(address)) {
+        com.sosauce.cinnamon.core.utils.DirectoryProfile(address)
         return
     }
+    if (manual in setOf("orange","ooredoo") && com.sosauce.cinnamon.core.utils.HomeCountry.iso != "TN") return
     if (manual == null) return
     val inferred = remember(name) { serviceTag(name) }
     if (inferred == manual) return
@@ -174,6 +172,7 @@ fun ContactExtras(contact: CuteContact) {
         ContactOption(R.drawable.label,R.string.service_label) { menuOpen = true }
         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
             tags.forEach { (tag, label) ->
+                if (tag in setOf("orange","ooredoo") && com.sosauce.cinnamon.core.utils.HomeCountry.iso != "TN") return@forEach
                 DropdownMenuItem(text = { Text((if (tag == current) "✓ " else "") + stringResource(label)) }, onClick = {
                     val rest = saved.filterNot { it.startsWith(prefix) }.toSet()
                     saved = if (tag == "auto") rest else rest + (prefix + tag)

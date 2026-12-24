@@ -25,10 +25,10 @@ fun rememberSeedColor(
 fun anyLightColorScheme(): ColorScheme {
     val context = LocalContext.current
 
-    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        dynamicLightColorScheme(context)
-    } else {
-        lightColorScheme()
+    val config = androidx.compose.ui.platform.LocalConfiguration.current
+    return androidx.compose.runtime.remember(context, config) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) dynamicLightColorScheme(context)
+        else lightColorScheme()
     }
 }
 
@@ -36,10 +36,10 @@ fun anyLightColorScheme(): ColorScheme {
 fun anyDarkColorScheme(): ColorScheme {
     val context = LocalContext.current
 
-    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        dynamicDarkColorScheme(context)
-    } else {
-        darkColorScheme()
+    val config = androidx.compose.ui.platform.LocalConfiguration.current
+    return androidx.compose.runtime.remember(context, config) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) dynamicDarkColorScheme(context)
+        else darkColorScheme()
     }
 }
 

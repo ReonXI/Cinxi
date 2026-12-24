@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.sosauce.cinnamon.R
 import com.sosauce.cinnamon.core.datastore.rememberAppTheme
 import com.sosauce.cinnamon.core.datastore.rememberIncomingCallFullscreen
@@ -97,6 +98,25 @@ fun SettingsLookAndFeel(onNavigateToGlobalChatTheme: () -> Unit) {
                 description = stringResource(R.string.global_chat_theme_desc),
                 icon = R.drawable.palette
             )
+        }
+    }
+
+    var scale by com.sosauce.cinnamon.core.datastore.rememberPreference(
+        com.sosauce.cinnamon.core.datastore.PreferencesKeys.FONT_PERCENT, 100)
+    SettingsGroup(title = stringResource(R.string.ci12_controls)) {
+        SettingsPicker(title = stringResource(R.string.ci12_size),
+            description = stringResource(R.string.ci12_scale, scale)) {
+            items(listOf(85, 90, 100, 110, 120, 130), key = { it }) { step ->
+                SelectableTile(
+                    selected = scale == step, onClick = { scale = step },
+                    label = if (step == 100) stringResource(R.string.ci12_default)
+                        else stringResource(R.string.ci12_scale, step),
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                ) {
+                    androidx.compose.material3.Text(stringResource(R.string.ci12_sample),
+                        fontSize = (16f * step / scale.coerceIn(85,130)).sp)
+                }
+            }
         }
     }
 

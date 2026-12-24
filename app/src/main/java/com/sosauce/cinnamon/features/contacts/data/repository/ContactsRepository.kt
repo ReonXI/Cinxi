@@ -351,12 +351,13 @@ class ContactsRepository(
         ascending: Boolean,
         offset: Int,
         limit: Int
-    ): ContactsPage = withContext(Dispatchers.IO) {
+    ): ContactsPage = loadWindow(contactIndex(extraSelection, ascending),offset,limit)
 
-        if (!PermissionUtils.hasContactsPermission(context)) return@withContext ContactsPage(
-            contacts = emptyList(),
-            totalCount = 0
-        )
+    // One ordering per paging generation. Only photo URIs are retained.
+    // The cursor closes before the page loads its phone details.
+    internal suspend fun contactIndex(extraSelection: String?, ascending: Boolean): List<CuteContactEntity> =
+        withContext(Dispatchers.IO) {
+        if (!PermissionUtils.hasContactsPermission(context)) return@withContext emptyList<CuteContactEntity>()
 
         val placement = try {
             specialContacts().toMutableMap()
@@ -375,7 +376,6 @@ class ContactsRepository(
             }
         }
         val rows = mutableListOf<CuteContactEntity>()
-        var totalCount = 0
 
         val direction = if (ascending) "ASC" else "DESC"
         val listed = listOfNotNull(PrivateBook.LIST_ONLY,extraSelection?.let { "($it)" }).joinToString(" AND ")
@@ -405,7 +405,6 @@ class ContactsRepository(
         )
 
         cursor?.use { cursor ->
-            totalCount = cursor.count
             val index = AddressBookIndex.parse(cursor)
 
             val idCol = cursor.getColumnIndexOrThrow(ContactsContract.Contacts._ID)
@@ -452,11 +451,8 @@ class ContactsRepository(
             }
             val titles = listOf(null, context.getString(R.string.category_business),
                 context.getString(R.string.category_service), context.getString(R.string.category_bottom))
-            var remaining = offset
             for ((rank, positions) in buckets.withIndex()) {
-                if (remaining >= positions.size) { remaining -= positions.size; continue }
-                for (position in positions.asSequence().drop(remaining)) {
-                    if (rows.size >= limit) break
+                for (position in positions) {
                     if (!cursor.moveToPosition(position)) continue
                     rows.add(
                         CuteContactEntity(
@@ -472,11 +468,15 @@ class ContactsRepository(
                         )
                     )
                 }
-                remaining = 0
-                if (rows.size >= limit) break
             }
         }
+        rows
+    }
 
+    internal suspend fun loadWindow(index: List<CuteContactEntity>,offset: Int,limit: Int): ContactsPage =
+        withContext(Dispatchers.IO) {
+        if (!PermissionUtils.hasContactsPermission(context)) return@withContext ContactsPage(emptyList(),0)
+        val rows = contactWindow(index, offset, limit)
         val ids = rows.fastMap { it.id }
         val phones = fetchAllPhoneNumbers(ids)
         val accountNames = fetchAccountNames(ids)
@@ -488,7 +488,7 @@ class ContactsRepository(
                     phoneNumbers = phones[it.id] ?: emptyList()
                 )
             },
-            totalCount = totalCount
+            totalCount = index.size
         )
     }
 

@@ -6,6 +6,7 @@
 package com.sosauce.cinnamon.features.messaging.presentation.conversation.components.topbars
 
 import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -63,6 +64,19 @@ fun ConversationTopBar(
     var showDeleteDialog by remember { mutableStateOf(false) }
     val isSoloParticipantBlocked = state.participants.firstOrNull()?.isBlocked == true
     val name = state.participants.name()
+    val opaque = state.participants.singleOrNull()?.takeIf { it.contactId == null &&
+        com.sosauce.cinnamon.features.messaging.data.model.opaqueSender(it.rawNumber) }
+    var inspect by remember(opaque) { mutableStateOf(false) }
+    if (inspect && opaque != null) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { inspect = false },
+        title = { Text(stringResource(R.string.ci11_source)) },
+        text = { androidx.compose.foundation.text.selection.SelectionContainer {
+            Text(opaque.rawNumber + "\n\n" + stringResource(R.string.ci11_unknown_hint))
+        } },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { inspect = false }) {
+            Text(stringResource(android.R.string.ok))
+        } }
+    )
     val actions = listOfNotNull(
         MoreOptions(
             onClick = { onHandleConversationActions(ConversationActions.OpenSearch) },
@@ -138,6 +152,9 @@ fun ConversationTopBar(
             } else {
                 DefaultContactIcon(
                     firstLetter = name.firstOrNull(),
+                    color = state.participants.singleOrNull()?.contactId?.let {
+                        com.sosauce.cinnamon.core.ui.components.contactTint(it)
+                    } ?: MaterialTheme.colorScheme.primary,
                     size = 40.dp,
                     contactPfp = state.participants.firstOrNull()?.photoUri ?: com.sosauce.cinnamon.core.utils.senderIcon(state.participants.singleOrNull()?.rawNumber)
                 )
@@ -148,8 +165,10 @@ fun ConversationTopBar(
                     text = com.sosauce.cinnamon.core.utils.mixedText(com.sosauce.cinnamon.core.utils.senderTitle(state.participants.singleOrNull()?.rawNumber, name)),
                     style = MaterialTheme.typography.titleMediumEmphasized,
                     maxLines = 1,
-                    modifier = Modifier.basicMarquee()
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                 )
+                if (opaque != null) Text(stringResource(R.string.ci11_opaque),
+                    modifier = Modifier.clickable { inspect = true }, style = MaterialTheme.typography.labelSmall)
                 state.participants.singleOrNull()?.let {
                     com.sosauce.cinnamon.features.contacts.presentation.ServiceLabel(it.displayName, it.contactId, it.rawNumber, profile = true)
                 }
@@ -171,7 +190,7 @@ fun ConversationTopBar(
                 }
             }
 
-            if (!state.participants.isGroupChat()) {
+            if (!state.participants.isGroupChat() && !state.isShortCode && state.participants.singleOrNull()?.rawNumber?.any(Char::isLetter) == false) {
                 FilledTonalIconButton(
                     onClick = {
                         state.participants.firstOrNull()?.let {

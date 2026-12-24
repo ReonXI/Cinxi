@@ -3,7 +3,6 @@ package com.sosauce.cinnamon.core.ui.components.searchbars
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.*
-import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.sosauce.cinnamon.app.navigation.Screen
@@ -11,7 +10,7 @@ import com.sosauce.cinnamon.app.navigation.Screen
 val MainTabs: List<Screen> = listOf(Screen.Dialer(), Screen.Calls, Screen.Contacts, Screen.Conversations)
 
 @Composable
-fun SharedTransitionScope.MainSearchbar(
+fun MainSearchbar(
     isInSelectionMode: Boolean,
     fab: @Composable () -> Unit,
     selectedBar: @Composable () -> Unit,

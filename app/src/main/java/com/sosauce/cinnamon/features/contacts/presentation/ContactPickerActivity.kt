@@ -3,7 +3,6 @@ package com.sosauce.cinnamon.features.contacts.presentation
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.getValue
@@ -39,47 +38,45 @@ class ContactPickerActivity : ComponentActivity() {
                     val contacts = contactsViewModel.contacts.collectAsLazyPagingItems()
 
 
-                    SharedTransitionLayout {
-                        LoadingBox(
-                            isLoading = state.isLoading
-                        ) {
-                            Scaffold { paddingValues ->
-                                LazyColumn(
-                                    contentPadding = paddingValues
-                                ) {
-                                    contactsList(
-                                        favorites = state.favorites,
-                                        contacts = contacts,
-                                        emptyState = {
-                                            NoXFound(
-                                                headlineText = R.string.no_contacts_found,
-                                                bodyText = R.string.no_contacts_found_desc,
-                                                icon = R.drawable.contacts
-                                            )
-                                        },
-                                        favoriteContactItem = { contact ->
+                    LoadingBox(
+                        isLoading = state.isLoading
+                    ) {
+                        Scaffold { paddingValues ->
+                            LazyColumn(
+                                contentPadding = paddingValues
+                            ) {
+                                contactsList(
+                                    favorites = state.favorites,
+                                    contacts = contacts,
+                                    emptyState = {
+                                        NoXFound(
+                                            headlineText = R.string.no_contacts_found,
+                                            bodyText = R.string.no_contacts_found_desc,
+                                            icon = R.drawable.contacts
+                                        )
+                                    },
+                                    favoriteContactItem = { contact ->
 
 
-                                            FavoriteContact(
-                                                modifier = Modifier.animateItem(),
-                                                contact = contact,
-                                                isSelected = false,
-                                                onClick = {},
-                                                onLongClick = { },
-                                                showNumber = false
-                                            )
-                                        }
-                                    ) { contact ->
-                                        ContactListItem(
+                                        FavoriteContact(
                                             modifier = Modifier.animateItem(),
                                             contact = contact,
                                             isSelected = false,
-                                            onClick = {
-                                                //onNavigate(Screen.ContactDetails(contact.id))
-                                            },
+                                            onClick = {},
+                                            onLongClick = { },
                                             showNumber = false
                                         )
                                     }
+                                ) { contact ->
+                                    ContactListItem(
+                                        modifier = Modifier.animateItem(),
+                                        contact = contact,
+                                        isSelected = false,
+                                        onClick = {
+                                            //onNavigate(Screen.ContactDetails(contact.id))
+                                        },
+                                        showNumber = false
+                                    )
                                 }
                             }
                         }

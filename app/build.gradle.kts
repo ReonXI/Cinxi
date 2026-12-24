@@ -33,8 +33,8 @@ android {
         applicationId = "com.sosauce.cinnamon.privacy"
         minSdk = 26
         targetSdk = 37
-        versionCode = 25
-        versionName = "1.6.0-cinxi-alpha.10"
+        versionCode = 29
+        versionName = "1.6.0-cinxi-alpha.14"
 
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -50,13 +50,11 @@ android {
             val keystorePassword = System.getenv("KEYSTORE_PASSWORD")
             val keyAlias = System.getenv("KEY_ALIAS")
             val keyPassword = System.getenv("KEY_PASSWORD")
-            if (keystoreFile != null && keystorePassword != null && keyAlias != null && keyPassword != null) {
+            if (!keystoreFile.isNullOrBlank() && !keystorePassword.isNullOrBlank() && !keyAlias.isNullOrBlank() && !keyPassword.isNullOrBlank()) {
                 storeFile = file(keystoreFile)
                 storePassword = keystorePassword
                 this.keyAlias = keyAlias
                 this.keyPassword = keyPassword
-            } else {
-                println("App won't be signed!")
             }
         }
     }
@@ -70,11 +68,22 @@ android {
                 "proguard-rules.pro"
             )
             signingConfig = signingConfigs.getByName("release")
+            // Configure release signing only when the private credentials were supplied.
+            // An explicitly configured but invalid keystore must still fail validation.
         }
         debug {
             isDebuggable = true
             applicationIdSuffix = ".debug"
             versionNameSuffix = "debug"
+        }
+        // Personal performance test build. Shares the local debug install and key.
+        create("smooth") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-smooth"
+            signingConfig = signingConfigs.getByName("debug")
+            isDebuggable = false
+            matchingFallbacks += listOf("release")
         }
     }
     compileOptions {

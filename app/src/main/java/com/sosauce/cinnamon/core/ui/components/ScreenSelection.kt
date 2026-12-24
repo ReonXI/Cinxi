@@ -2,10 +2,10 @@
 
 package com.sosauce.cinnamon.core.ui.components
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -44,7 +44,6 @@ fun ScreenSelection(
     val currentScreen = LocalScreen.current
     val haptic = LocalHapticFeedback.current
     val colors = MaterialTheme.colorScheme
-    val motion = MaterialTheme.motionScheme
     val screens = listOf(
         ScreenCategory(
             screen = Screen.Conversations,
@@ -87,22 +86,17 @@ fun ScreenSelection(
         ordered.forEach { screen ->
             val selected = currentScreen::class == screen.screen::class
             val interactionSource = rememberInteractionSource()
-            val isPressed by interactionSource.collectIsPressedAsState()
+
+            val pressed by interactionSource.collectIsPressedAsState()
+            val pressScale = animateFloatAsState(
+                targetValue = if (pressed) .94f else 1f,
+                animationSpec = tween(if (pressed) 75 else 140),
+                label = "Tab press"
+            )
             val weight = if (selected) 2.2f else 1f
-            val corner by animateDpAsState(
-                targetValue = when {
-                    isPressed -> 12.dp
-                    selected -> 50.dp
-                    else -> 18.dp
-                },
-                animationSpec = motion.fastSpatialSpec()
-            )
-            val containerColor by animateColorAsState(
-                if (selected) colors.primary else colors.surfaceContainerHighest
-            )
-            val contentColor by animateColorAsState(
-                if (selected) colors.onPrimary else colors.onSurfaceVariant
-            )
+            val corner = if (selected) 50.dp else 18.dp
+            val containerColor = if (selected) colors.primary else colors.surfaceContainerHighest
+            val contentColor = if (selected) colors.onPrimary else colors.onSurfaceVariant
 
             Surface(
                 onClick = {
@@ -116,6 +110,10 @@ fun ScreenSelection(
                 interactionSource = interactionSource,
                 modifier = Modifier
                     .weight(weight)
+                    .graphicsLayer {
+                        scaleX = pressScale.value
+                        scaleY = pressScale.value
+                    }
                     .fillMaxHeight()
             ) {
                 Row(

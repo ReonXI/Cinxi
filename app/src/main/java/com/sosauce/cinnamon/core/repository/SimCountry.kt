@@ -8,6 +8,7 @@ import com.sosauce.cinnamon.core.utils.HomeCountry
 import kotlinx.coroutines.*
 
 object SimCountry {
+    internal val emergencyLines = mutableStateOf(emptySet<String>())
     private val country = mutableStateOf("")
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var refresh: Job? = null
@@ -25,8 +26,20 @@ object SimCountry {
         HomeCountry.read = { country.value }
         refresh?.cancel()
         refresh = scope.launch {
+            emergencyLines.value = emptySet()
             country.value = withContext(Dispatchers.IO) { runCatching { resolve(app) }.getOrDefault("") }
+            emergencyLines.value = withContext(Dispatchers.IO) { localEmergencyNumbers(app) }
         }
+    }
+
+    @android.annotation.SuppressLint("MissingPermission")
+    private fun localEmergencyNumbers(context: Context): Set<String> {
+        if (android.os.Build.VERSION.SDK_INT < 29) return emptySet()
+        return runCatching {
+            val manager = context.getSystemService(TelephonyManager::class.java) ?: return emptySet()
+            manager.emergencyNumberList.values.flatten().map { it.number }
+                .filter { it.length in 2..6 && it.all(Char::isDigit) }.toSet()
+        }.getOrDefault(emptySet())
     }
 
     @android.annotation.SuppressLint("MissingPermission")

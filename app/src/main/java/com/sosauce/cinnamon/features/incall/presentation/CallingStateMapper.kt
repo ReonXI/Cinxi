@@ -63,6 +63,8 @@ class CallingStateMapper(
             number = primary.number?.beautifyNumber().orEmpty(),
             callStartMillis = primary.creationTimeMillis,
             displayName = primary.contactName ?: primary.carrierName,
+            networkName = primary.contactName == null && primary.carrierName != null && !isInConference,
+            verifiedNumber = primary.verifiedNumber && !isInConference,
             isMuted = audio.isMuted,
             isHolding = primary.state == CallState.HOLDING,
             timeSpentInCall = primary.elapsedSeconds(now),

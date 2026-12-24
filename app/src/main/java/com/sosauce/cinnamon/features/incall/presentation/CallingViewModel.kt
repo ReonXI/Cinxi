@@ -208,7 +208,9 @@ data class CallingState(
     val canAddCall: Boolean = false,
     val canSwapCalls: Boolean = false,
     val canMergeConference: Boolean = false,
-    val conferenceParticipants: List<ConferenceParticipant> = emptyList()
+    val conferenceParticipants: List<ConferenceParticipant> = emptyList(),
+    val networkName: Boolean = false,
+    val verifiedNumber: Boolean = false
 )
 
 /**

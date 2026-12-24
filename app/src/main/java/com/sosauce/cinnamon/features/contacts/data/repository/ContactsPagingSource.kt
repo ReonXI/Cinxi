@@ -2,7 +2,7 @@ package com.sosauce.cinnamon.features.contacts.data.repository
 
 import androidx.paging.PagingSource
 import androidx.paging.PagingState
-import com.sosauce.cinnamon.core.utils.offsetRefreshKey
+import kotlinx.coroutines.sync.withLock
 import com.sosauce.cinnamon.core.utils.toOffsetAndLimit
 import com.sosauce.cinnamon.features.contacts.data.model.CuteContactEntity
 import kotlinx.coroutines.CancellationException
@@ -19,11 +19,17 @@ class ContactsPagingSource(
     private val onLoaded: () -> Unit = {}
 ) : PagingSource<Int, CuteContactEntity>() {
 
+    private val lock = kotlinx.coroutines.sync.Mutex()
+    private var ordered: List<CuteContactEntity>? = null
+
     override suspend fun load(params: LoadParams<Int>): LoadResult<Int, CuteContactEntity> {
         val (offset, limit) = params.toOffsetAndLimit()
 
         return try {
-            val page = contactsRepository.getContactsPage(extraSelection, ascending, offset, limit)
+            val index = lock.withLock {
+                ordered ?: contactsRepository.contactIndex(extraSelection,ascending).also { ordered = it }
+            }
+            val page = contactsRepository.loadWindow(index,offset,limit)
             val loadedEnd = offset + page.contacts.size
             onLoaded()
 
@@ -41,5 +47,7 @@ class ContactsPagingSource(
     }
 
     override fun getRefreshKey(state: PagingState<Int, CuteContactEntity>): Int? =
-        state.offsetRefreshKey()
+        state.anchorPosition?.let { anchor ->
+            ((state.pages.firstOrNull()?.prevKey ?: 0) + anchor - state.config.initialLoadSize / 2).coerceAtLeast(0)
+        }
 }

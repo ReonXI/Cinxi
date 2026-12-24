@@ -2,7 +2,6 @@ package com.sosauce.cinnamon.features.messaging.data.repository
 
 import androidx.paging.PagingSource
 import androidx.paging.PagingState
-import com.sosauce.cinnamon.core.utils.offsetRefreshKey
 import com.sosauce.cinnamon.core.utils.toOffsetAndLimit
 import com.sosauce.cinnamon.features.messaging.data.model.CuteConversationEntity
 import kotlinx.coroutines.CancellationException
@@ -39,6 +38,11 @@ class ConversationsPagingSource(
         }
     }
 
-    override fun getRefreshKey(state: PagingState<Int, CuteConversationEntity>): Int? =
-        state.offsetRefreshKey()
+    override fun getRefreshKey(state: PagingState<Int, CuteConversationEntity>): Int? {
+        // With placeholders off, the paging anchor is relative to the loaded
+        // window. Keep its absolute provider offset across repeated invalidations.
+        val first = state.pages.firstOrNull()?.prevKey ?: 0
+        val anchor = state.anchorPosition ?: return first
+        return (first + anchor - state.config.initialLoadSize / 2).coerceAtLeast(0)
+    }
 }

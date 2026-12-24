@@ -1,10 +1,8 @@
 package com.sosauce.cinnamon.core.ui.components.items
 
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,9 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
-import com.sosauce.nekobites.animations.bouncySpec
 import com.sosauce.nekobites.helpers.rememberInteractionSource
 import com.sosauce.nekobites.utils.groupedShape
 
@@ -38,19 +34,10 @@ fun CuteListItem(
     content: @Composable ColumnScope.() -> Unit
 ) {
 
+    // Keep the Material ripple. Avoid press springs and a graphics layer per row.
     val interactionSource = rememberInteractionSource()
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val cardScale by animateFloatAsState(
-        targetValue = if (isPressed) 0.95f else 1f,
-        animationSpec = bouncySpec()
-    )
-
     Box(
         modifier = modifier
-            .graphicsLayer {
-                scaleX = cardScale
-                scaleY = cardScale
-            }
             .padding(horizontal = 8.dp, vertical = 1.dp)
             .clip(shape)
             .background(backgroundColor)

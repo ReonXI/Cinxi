@@ -79,6 +79,7 @@ fun TextBubbleContent(
         messageType = type
     )
     val bodyLarge = MaterialTheme.typography.labelLargeEmphasized
+    val emojiOnly = remember(text) { text.isEmoji() }
 
     Box(
         modifier = Modifier
@@ -99,8 +100,8 @@ fun TextBubbleContent(
             modifier = Modifier
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             style = bodyLarge.copy(
-                fontSize = if (text.isEmoji()) 35.sp else bodyLarge.fontSize,
-                lineHeight = if (text.isEmoji()) 42.sp else bodyLarge.lineHeight,
+                fontSize = if (emojiOnly) 35.sp else bodyLarge.fontSize,
+                lineHeight = if (emojiOnly) 42.sp else bodyLarge.lineHeight,
                 color = contentColorFor(bubbleColor),
                 textDirection = TextDirection.ContentOrLtr
             )
@@ -117,8 +118,9 @@ private fun String.highlightOccurrences(
     val display = com.sosauce.cinnamon.core.utils.DisplayText(this@highlightOccurrences)
     append(display.text)
 
-    val matcher = Patterns.WEB_URL.matcher(this@highlightOccurrences)
-    while (matcher.find()) {
+    val couldLink = this@highlightOccurrences.any { it == '.' || it == ':' || it == '。' || it == '．' || it == '｡' }
+    val matcher = if (couldLink) Patterns.WEB_URL.matcher(this@highlightOccurrences) else null
+    while (matcher != null && matcher.find()) {
         val url = matcher.group()
         val openableUrl = if (url.contains("://")) url else "https://$url"
         addLink(LinkAnnotation.Url(openableUrl, linkStyles), display.start(matcher.start()), display.end(matcher.end()))

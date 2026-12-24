@@ -15,7 +15,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateDpAsState
@@ -121,7 +120,7 @@ import java.time.LocalDate
 import java.time.ZoneOffset
 
 @Composable
-fun SharedTransitionScope.EditContactScreen(
+fun EditContactScreen(
     state: EditContactState,
     onNavigateUp: () -> Unit,
     onHandleContactSettingsAction: (ContactSettingsActions) -> Unit,

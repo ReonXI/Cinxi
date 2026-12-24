@@ -11,7 +11,6 @@ import com.sosauce.cinnamon.core.utils.sameAddress
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ContentTransform
-import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -110,7 +109,7 @@ import com.sosauce.cinnamon.features.messaging.presentation.conversation.compone
 import com.sosauce.cinnamon.features.messaging.presentation.conversation.components.topbars.SelectedTopBar
 import com.sosauce.cinnamon.features.phone.domain.CuteSimCard
 import com.sosauce.nekobites.animations.bouncySpec
-import com.sosauce.nekobites.components.LoadingBox
+import com.sosauce.cinnamon.core.ui.components.LoadingBox
 import com.sosauce.nekobites.components.SelectOverlayAction
 import com.sosauce.nekobites.components.SelectOverlayItem
 import com.sosauce.sweetselect.SweetSelectState
@@ -123,7 +122,7 @@ import net.engawapg.lib.zoomable.ExperimentalZoomableApi
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun SharedTransitionScope.ConversationDetailsScreen(
+fun ConversationDetailsScreen(
     state: ConversationDetailsState,
     messages: LazyPagingItems<CuteMessage>,
     searchTextFieldState: TextFieldState,
@@ -493,7 +492,7 @@ private fun LazyItemScope.ConversationMessageItem(
         }
     }
 
-    Column(Modifier.animateItem()) {
+    Column {
         if (showDateHeader) {
             Row(
                 modifier = Modifier
@@ -560,10 +559,8 @@ private fun LazyItemScope.ConversationMessageItem(
                 onSenderClick = { sender?.let { onNavigate(it.contactScreen()) } },
                 animateIn = animateIn,
                 statusContent = {
-                    AnimatedContent(
-                        targetState = message.type
-                    ) {
-                        when (it) {
+                    if (message.type == MessageType.SENDING || message.type == MessageType.FAILED) {
+                        when (message.type) {
                             MessageType.SENDING -> {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically

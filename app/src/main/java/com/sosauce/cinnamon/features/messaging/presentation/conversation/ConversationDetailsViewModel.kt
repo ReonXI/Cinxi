@@ -90,9 +90,9 @@ class ConversationDetailsViewModel(
 ) : AndroidViewModel(application) {
 
 
-    private val linked = combine(userPreferences.archivedConversations,conversationsRepository.observeConversationChanges()) { hidden,_ ->
-        conversationsRepository.linkedRows(hidden)[threadId]?.sorted() ?: listOf(threadId)
-    }.stateIn(viewModelScope,SharingStarted.Eagerly,listOf(threadId))
+    private val linked = conversationsRepository.linkedIndex.map { index ->
+        index[threadId]?.sorted() ?: listOf(threadId)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, listOf(threadId))
 
     private val pagingSourceFactory = InvalidatingPagingSourceFactory {
         ThreadMessagesPagingSource(messagesRepository, linked.value)
@@ -238,7 +238,7 @@ class ConversationDetailsViewModel(
         ConversationDetailsState(
             isLoading = true,
             threadId = threadId,
-            sims = if (simsRepository.hasMultipleSims()) simsRepository.simLookup() else emptyMap()
+            sims = emptyMap()
         )
     )
 
@@ -267,9 +267,17 @@ class ConversationDetailsViewModel(
 
 
     init {
+        viewModelScope.launch(Dispatchers.IO) {
+            val sims = simsRepository.simLookup()
+            if (sims.size > 1) _state.update { it.copy(sims = sims) }
+        }
         viewModelScope.launch {
+            var loadedIds = listOf(threadId)
             linked.collect { ids ->
-                pagingSourceFactory.invalidate()
+                if (ids != loadedIds) {
+                    loadedIds = ids
+                    pagingSourceFactory.invalidate()
+                }
                 if (com.sosauce.cinnamon.core.telephony.message.ActiveThreadId.threadId == threadId) {
                     ids.filter { it != threadId }.forEach {
                         conversationsRepository.markConversationAsRead(it)

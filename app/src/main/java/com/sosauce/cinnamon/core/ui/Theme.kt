@@ -64,12 +64,21 @@ fun CinnamonTheme(
     }
 
 
+    val percent by com.sosauce.cinnamon.core.datastore.rememberPreference(
+        com.sosauce.cinnamon.core.datastore.PreferencesKeys.FONT_PERCENT, 100)
+    val system = androidx.compose.ui.platform.LocalDensity.current
+    val scaled = androidx.compose.runtime.remember(system, percent) {
+        if (percent == 100) system else androidx.compose.ui.unit.Density(
+            system.density, system.fontScale * percent.coerceIn(85,130) / 100f)
+    }
     DynamicMaterialExpressiveTheme(
         state = state,
-        motionScheme = MotionScheme.standard(),
-        typography = Typography(),
-        content = content
-    )
+        motionScheme = androidx.compose.runtime.remember { MotionScheme.standard() },
+        typography = androidx.compose.runtime.remember { Typography() }
+    ) {
+        androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.ui.platform.LocalDensity provides scaled, content = content)
+    }
 
 }
 

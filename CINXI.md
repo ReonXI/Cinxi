@@ -1,4 +1,4 @@
-# Cinxi Alpha 10
+# Cinxi Alpha 14
 
 This personal fork continues Cinnamon Privacy Alpha 2. The original GPL license and upstream credits are included. Changes were made with AI assistance.
 
@@ -8,6 +8,62 @@ This personal fork continues Cinnamon Privacy Alpha 2. The original GPL license 
 2. Extract this archive to a new folder. Open the Cinxi folder containing settings.gradle.kts in Android Studio.
 3. Sync using compile SDK 37.2. This release selects Android Gradle plugin 9.4.0 for the Studio version that reported that limit. The Gradle wrapper is unchanged.
 4. Use the same build variant and signing key as your working build. For a normal Android Studio debug build, use the same Windows user and PC, select your phone and press Shift + F10. The application ID remains com.sosauce.cinnamon.privacy with the usual .debug suffix for debug builds. If Android reports a signature mismatch, stop and locate the old signing key. Uninstalling can erase local data.
+
+## Alpha 14
+
+Apply the changes ZIP over Alpha 13. This AI-assisted update restores short tab and detail transitions, tab press feedback, timestamp reveals and a loading pulse. Cached pages and scroll positions remain in place. Old messages still avoid per-row entrance effects.
+
+For local testing after a debug install, select smooth under View → Tool Windows → Build Variants and run with Shift + F10. This keeps the debug package, local signing key and matching launcher shortcuts. Never publish smooth.
+
+Release uses a separate package. Without all four signing environment variables, assembling release produces an unsigned artifact that requires signing before installation. Use Build → Generate Signed Bundle / APK with your own release key for distribution. For automated signing set KEYSTORE_FILE, KEYSTORE_PASSWORD, KEY_ALIAS and KEY_PASSWORD outside the repository. A supplied invalid key still fails validation. Keep the same key for future release updates.
+
+## Alpha 13
+
+Apply the changes ZIP at the Alpha 12 project root beside settings.gradle.kts. Use the source ZIP for a complete copy. These source changes were made with AI assistance.
+
+- The four main tabs retain their paging state during the activity lifetime. Lists still refresh on provider changes. Process death, role changes and first visits can require new reads. No separate copy of message history is written.
+- Dialler matches and inbox rows have an inset divider. Tap a text bubble to see its time. Incoming SMS and MMS show the sender time when supplied by Android, plus local receipt time. Failed messages still offer retry.
+- Android 10 and later have an experimental microphone button during an active single call. Use only with consent. This cannot access the remote call stream. Audio may be one-sided or unavailable. The app discards detected silent attempts after five seconds. Successful clips are shared audio in Music/Cinxi. Leaving the call screen, holding, muting, changing calls or reaching an hour stops the session.
+- For a useful performance comparison, open each tab once. Reset counters in Settings → Privacy & security → Diagnostics, switch tabs ten times and scroll through each list. Refresh the checks. Compare the 100 ms count and longest frame over the same actions. Layout, drawing and waiting counts can overlap. A system trace is required to attribute a stall to a specific method.
+- On the phone, also check that a new message appears after returning to the inbox, that linked threads stay grouped, that calling and SIM choice work, and that the recorder stops as described. These need real device verification.
+
+## Alpha 12
+
+The changes ZIP applies over Alpha 11. Extract beside settings.gradle.kts and sync. Keep local.properties, your signing key and .git. Before updating in place, back up important data. Never uninstall to resolve a signing mismatch.
+
+### Choosing a build
+
+- For an existing Android Studio debug install, the optional smooth variant uses the same .debug application ID and local debug key. It replaces that install when signed by the same key. It enables R8 and turns off debugging. Keep the debug build for normal development. Keep using release for an existing release install.
+- To try smooth, open Build Variants in Android Studio, choose smooth for app, then use Run. Alternatively build with gradlew.bat :app:assembleSmooth on Windows and install the APK from app/build/outputs/apk/smooth. This build is for local tests only. Never publish a debug-signed APK.
+- If comparing variants, launch each once, then open Settings → Privacy & security → Diagnostics. Reset frame counters, repeat the same scroll and menu actions, then refresh the checks. Compare the fraction of frames taking at least 32 ms and the longest frame. These are main-window totals. They cannot identify the exact cause of a slow frame.
+- If lag persists, an Android Studio System Trace of a short scroll and tab switch can distinguish slow UI work, rendering and provider delays. Review any trace for private data before sharing.
+
+### Changes
+
+- Settings → Look & feel → Controls → Font size scales Cinxi text relative to the phone setting. System restores the original size.
+- Contacts shows favorites in the first starred section. Dialler favorites keep their layout. Contacts and calls use grouped rows with consistent photo alignment. Directory icons have a padded background. Contact actions clear the bottom bar.
+- A paging source keeps its ordered contact metadata until invalidation. Phone details still load by page. The cache contains photo references only. Default-app checks are shared across main screens and refreshed on resume. Navigation uses short fades. Removed redundant row scale effects and inactive swipes.
+- Performance references include [Compose best practices](https://developer.android.com/develop/ui/compose/performance/bestpractices) and [Android performance guidance](https://developer.android.com/develop/ui/compose/performance).
+
+## Alpha 11
+
+For Alpha 10, extract the changes alongside settings.gradle.kts. Keep the same signing key and build variant. Review local changes before replacing files. Back up important data first, including separate copies of numbers omitted from vCards.
+
+- Back from an SMS conversation restores the inbox thread and scroll offset while the screen state is retained. Search changes, removal of the thread or process death can reset the position.
+- Tap the long sender ID caption to inspect the original address. Original messages stay intact. Check the filename and extension before opening. When absent, the app uses the reported MIME type to suggest an extension or displays the type. A .bin file is generic binary data. Metadata cannot establish whether a file is safe.
+- Open WhatsApp goes straight to the first eligible international number, preferring the default. Keep in memory and Former number still guard calls and messages inside Cinxi. Cinxi only also excludes the number from WhatsApp shortcuts. See Alpha 10 for limits.
+- The compact SIM selector closes on Back or a tap outside. Ended by you denotes an explicit decline or cancellation before connection. Matching uses the exact call start time, direction and zero duration. Cinxi retains up to 500 action timestamps and directions locally. Some phone providers change timestamps or group calls, so individual markers may be missing.
+- CNAP indicates a network-provided name. The checkmark on a live call indicates Android reported successful number verification. Neither establishes who is speaking. Directory match opens a service profile and never grants a spam exception.
+- Tunisia-specific short codes, sender aliases and carrier menu items follow the home SIM. Explicit international numbers, global services and Android emergency number listings are handled independently. Visibility depends on permissions and network data. Regional directory coverage varies.
+- Search for Blocked calls in settings to open the report. Call screening must be active. Test with a consenting caller, including with the phone locked. For memorial checks, use a spare test contact.
+
+### Directory references
+
+- [Orange Tunisie](https://www.orange.tn/contact)
+- [Topnet](https://www.topnet.tn/contacts/contactez-nous.html)
+- [BH Bank](https://www.bhbank.tn/centre-de-contact)
+- [BIAT](https://www.biat.com.tn/mediateur-bancaire)
+- [Exam results](https://www.lapresse.tn/2026/06/17/bac-2026-comment-consulter-ses-resultats-par-sms-a-partir-de-demain/)
 
 ## Alpha 10
 

@@ -6,7 +6,6 @@
 package com.sosauce.cinnamon.features.messaging.presentation.conversation
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Arrangement
@@ -24,7 +23,7 @@ import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import kotlinx.coroutines.flow.first
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ContainedLoadingIndicator
@@ -72,7 +71,7 @@ import com.sosauce.cinnamon.features.messaging.presentation.conversation.compone
 import com.sosauce.cinnamon.features.messaging.presentation.conversation.components.dialogs.DeleteConversationsDialog
 import com.sosauce.cinnamon.setup.SetupDefaultMessageApp
 import com.sosauce.nekobites.animations.AnimatedFab
-import com.sosauce.nekobites.components.LoadingBox
+import com.sosauce.cinnamon.core.ui.components.LoadingBox
 import com.sosauce.nekobites.components.NoXFound
 import com.sosauce.nekobites.components.SelectOverlayAction
 import com.sosauce.nekobites.components.SelectOverlayItem
@@ -81,7 +80,8 @@ import com.sosauce.sweetselect.rememberSweetSelectState
 import dev.chrisbanes.haze.ExperimentalHazeApi
 
 @Composable
-fun SharedTransitionScope.ConversationsScreen(
+fun ConversationsScreen(
+    inbox: ConversationsViewModel,
     state: ConversationsState,
     conversations: LazyPagingItems<CuteConversation>,
     textFieldState: TextFieldState,
@@ -89,7 +89,20 @@ fun SharedTransitionScope.ConversationsScreen(
     onDefaultSmsAppChanged: (Boolean) -> Unit,
     onHandleConversationsAction: (ConversationsAction) -> Unit
 ) {
-    val listState = rememberLazyListState()
+    val listState = inbox.inboxScroll
+    // The first lazy item holds pinned chats. Restore by thread even after a read
+    // receipt moves the paging window while the details screen is open.
+    LaunchedEffect(inbox, conversations) {
+        val anchor = inbox.returnAnchor ?: return@LaunchedEffect
+        if (anchor.third == state.searchQuery) {
+            androidx.compose.runtime.snapshotFlow {
+                conversations.loadState.refresh !is LoadState.Loading
+            }.first { it }
+            val row = conversations.itemSnapshotList.items.indexOfFirst { it.threadId == anchor.first }
+            if (row >= 0) listState.scrollToItem(row + 1, anchor.second)
+        }
+        inbox.returnAnchor = null
+    }
     val sweetSelectState = rememberSweetSelectState<CuteConversation>()
     val isDefaultSmsApp by PermissionUtils.observeHasDefaultApp(PermissionUtils.SMS)
     val swipeRight by rememberConversationSwipeRight()
@@ -185,7 +198,7 @@ fun SharedTransitionScope.ConversationsScreen(
         }
 
         LoadingBox(
-            isLoading = state.isLoading
+            isLoading = state.isLoading && conversations.itemCount == 0 && state.pinnedConversations.isEmpty()
         ) {
             PullToRefreshBox(
                 modifier = Modifier.fillMaxSize(),
@@ -216,12 +229,17 @@ fun SharedTransitionScope.ConversationsScreen(
                         sweetSelectState = sweetSelectState,
                         swipeRight = swipeRight,
                         swipeLeft = swipeLeft,
-                        onNavigate = onNavigate,
-                        sharedTransitionScope = this@ConversationsScreen,
+                        onNavigate = { screen ->
+                            val index = listState.firstVisibleItemIndex - 1
+                            inbox.returnAnchor = conversations.itemSnapshotList.items.getOrNull(index)?.let {
+                                Triple(it.threadId, listState.firstVisibleItemScrollOffset, state.searchQuery)
+                            }
+                            onNavigate(screen)
+                        },
                         onHandleConversationsAction = onHandleConversationsAction,
                         emptyState = {
                             NoXFound(
-                                modifier = Modifier.animateItem(),
+                                modifier = Modifier,
                                 headlineText = R.string.no_convo_found,
                                 bodyText = R.string.no_convo_found_desc,
                                 icon = R.drawable.message_rounded
@@ -242,7 +260,6 @@ fun LazyListScope.threadsList(
     swipeRight: String,
     swipeLeft: String,
     onNavigate: (Screen) -> Unit,
-    sharedTransitionScope: SharedTransitionScope,
     emptyState: @Composable LazyItemScope.() -> Unit,
     onHandleConversationsAction: (ConversationsAction) -> Unit
 ) {
@@ -258,7 +275,6 @@ fun LazyListScope.threadsList(
         swipeRight = swipeRight,
         swipeLeft = swipeLeft,
         onNavigate = onNavigate,
-        sharedTransitionScope = sharedTransitionScope,
         emptyState = emptyState,
         onHandleConversationsAction = onHandleConversationsAction
     )
@@ -273,7 +289,6 @@ fun LazyListScope.threadsList(
     swipeRight: String,
     swipeLeft: String,
     onNavigate: (Screen) -> Unit,
-    sharedTransitionScope: SharedTransitionScope,
     emptyState: @Composable LazyItemScope.() -> Unit,
     onHandleConversationsAction: (ConversationsAction) -> Unit
 ) {
@@ -287,7 +302,6 @@ fun LazyListScope.threadsList(
         swipeRight = swipeRight,
         swipeLeft = swipeLeft,
         onNavigate = onNavigate,
-        sharedTransitionScope = sharedTransitionScope,
         emptyState = emptyState,
         onHandleConversationsAction = onHandleConversationsAction
     )
@@ -304,7 +318,6 @@ private fun LazyListScope.threadsList(
     swipeRight: String,
     swipeLeft: String,
     onNavigate: (Screen) -> Unit,
-    sharedTransitionScope: SharedTransitionScope,
     emptyState: @Composable LazyItemScope.() -> Unit,
     onHandleConversationsAction: (ConversationsAction) -> Unit
 ) {
@@ -361,52 +374,50 @@ private fun LazyListScope.threadsList(
         }
     }
 
-    with(sharedTransitionScope) {
-        items(
-            count = conversationCount,
-            key = conversationKey,
-            contentType = { "conversation" }
-        ) { index ->
-            val conversation = conversationAt(index) ?: return@items
+    items(
+        count = conversationCount,
+        key = conversationKey,
+        contentType = { "conversation" }
+    ) { index ->
+        val conversation = conversationAt(index) ?: return@items
 
-            val isSelected by sweetSelectState.isSelectedAsState(conversation)
+        val isSelected by sweetSelectState.isSelectedAsState(conversation)
 
-            SelectOverlayItem(
-                modifier = Modifier.animateItem(),
+        SelectOverlayItem(
+            modifier = Modifier,
+            enabled = !sweetSelectState.isInSelectionMode,
+            actions = conversationSelectActions(
+                conversation = conversation,
+                isPinned = false,
+                onHandleConversationsAction = onHandleConversationsAction
+            ),
+            onSelect = { sweetSelectState.toggle(conversation) }
+        ) { showOverlay ->
+            ConversationSwipeBox(
+                conversation = conversation,
+                swipeRight = swipeRight,
+                swipeLeft = swipeLeft,
                 enabled = !sweetSelectState.isInSelectionMode,
-                actions = conversationSelectActions(
+                onHandleConversationsAction = onHandleConversationsAction
+            ) {
+                Conversation(
                     conversation = conversation,
-                    isPinned = false,
-                    onHandleConversationsAction = onHandleConversationsAction
-                ),
-                onSelect = { sweetSelectState.toggle(conversation) }
-            ) { showOverlay ->
-                ConversationSwipeBox(
-                    conversation = conversation,
-                    swipeRight = swipeRight,
-                    swipeLeft = swipeLeft,
-                    enabled = !sweetSelectState.isInSelectionMode,
-                    onHandleConversationsAction = onHandleConversationsAction
-                ) {
-                    Conversation(
-                        conversation = conversation,
-                        onClick = {
-                            if (sweetSelectState.isInSelectionMode) {
-                                sweetSelectState.toggle(conversation)
-                            } else {
-                                onNavigate(conversation.toDetailsScreen(searchQuery))
-                            }
-                        },
-                        onLongClick = {
-                            if (sweetSelectState.isInSelectionMode) {
-                                sweetSelectState.toggle(conversation)
-                            } else {
-                                showOverlay()
-                            }
-                        },
-                        isSelected = isSelected
-                    )
-                }
+                    onClick = {
+                        if (sweetSelectState.isInSelectionMode) {
+                            sweetSelectState.toggle(conversation)
+                        } else {
+                            onNavigate(conversation.toDetailsScreen(searchQuery))
+                        }
+                    },
+                    onLongClick = {
+                        if (sweetSelectState.isInSelectionMode) {
+                            sweetSelectState.toggle(conversation)
+                        } else {
+                            showOverlay()
+                        }
+                    },
+                    isSelected = isSelected
+                )
             }
         }
     }
