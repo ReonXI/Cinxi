@@ -105,11 +105,22 @@ class InCallRepository(
     }
 
     fun reject(id: String) {
-        callsById[id]?.reject(false, null)
+        val call = callsById[id] ?: return
+        call.reject(false, null)
+        recordEnd(call, true)
     }
 
     fun disconnect(id: String) {
-        callsById[id]?.disconnect()
+        val call = callsById[id] ?: return
+        val pending = call.compatState in listOf(Call.STATE_DIALING, Call.STATE_CONNECTING, Call.STATE_RINGING)
+        call.disconnect()
+        if (pending) recordEnd(call, call.toCallDirection() == CallDirection.INCOMING)
+    }
+
+    private fun recordEnd(call: Call, incoming: Boolean) {
+        val details = call.details ?: return
+        if (details.connectTimeMillis > 0 || details.creationTimeMillis <= 0) return
+        callLogsRepository.markUserEnd(details.creationTimeMillis, incoming)
     }
 
     fun toggleHold(id: String) {
@@ -215,6 +226,10 @@ class InCallRepository(
             contactName = contact?.name,
             contactPhotoUri = contact?.photo,
             carrierName = details.carrierName,
+            verifiedNumber = android.os.Build.VERSION.SDK_INT >= 30 &&
+                call.toCallDirection() == CallDirection.INCOMING &&
+                details.handlePresentation == android.telecom.TelecomManager.PRESENTATION_ALLOWED &&
+                details.callerNumberVerificationStatus == android.telecom.Connection.VERIFICATION_STATUS_PASSED,
             state = state,
             creationTimeMillis = details.creationTimeMillis,
             connectTimeMillis = connectTimeFor(id, details, state),
@@ -229,7 +244,7 @@ class InCallRepository(
     private fun saveCarrierName(call: Call, id: String) {
         val details = call.details ?: return
         if (call.toCallDirection() != CallDirection.INCOMING) return
-        if (details.contactNameApi30() != null || contacts[id]?.name != null) return
+        if (details.handlePresentation != android.telecom.TelecomManager.PRESENTATION_ALLOWED || contacts[id]?.name != null) return
         val name = details.carrierName ?: return
         val number = details.number() ?: return
         scope.launch {

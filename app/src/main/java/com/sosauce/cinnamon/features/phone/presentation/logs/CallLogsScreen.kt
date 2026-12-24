@@ -2,7 +2,6 @@
 
 package com.sosauce.cinnamon.features.phone.presentation.logs
 
-import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -59,12 +58,13 @@ import com.sosauce.cinnamon.features.phone.domain.CallPresentation
 import com.sosauce.cinnamon.features.phone.domain.CallTrigger
 import com.sosauce.cinnamon.features.phone.domain.CuteCallLog
 import com.sosauce.cinnamon.setup.SetupDefaultDialerScreen
-import com.sosauce.nekobites.components.LoadingBox
+import com.sosauce.cinnamon.core.ui.components.LoadingBox
 import com.sosauce.nekobites.components.NoXFound
 import com.sosauce.sweetselect.rememberSweetSelectState
 
 @Composable
-fun SharedTransitionScope.CallLogsScreen(
+fun CallLogsScreen(
+    tabScroll: androidx.compose.foundation.lazy.LazyListState,
     state: CallLogsState,
     callLogs: LazyPagingItems<CallLogsListItem>,
     textFieldState: TextFieldState,
@@ -188,7 +188,7 @@ fun SharedTransitionScope.CallLogsScreen(
         }
 
         LoadingBox(
-            isLoading = state.isLoading
+            isLoading = state.isLoading && callLogs.itemCount == 0
         ) {
             PullToRefreshBox(
                 modifier = Modifier.fillMaxSize(),
@@ -207,6 +207,7 @@ fun SharedTransitionScope.CallLogsScreen(
                 }
             ) {
                 LazyColumn(
+                    state = tabScroll,
                     modifier = Modifier.fillMaxSize().padding(paddingValues)
                 ) {
                     if (callLogs.itemCount == 0 && callLogs.loadState.refresh is LoadState.NotLoading && !state.isLoading) {
@@ -235,8 +236,7 @@ fun SharedTransitionScope.CallLogsScreen(
                                             color = MaterialTheme.colorScheme.primary
                                         ),
                                         modifier = Modifier
-                                            .animateItem()
-                                            .padding(horizontal = 16.dp, vertical = 6.dp)
+                                            .padding(start = 30.dp, top = 14.dp, bottom = 8.dp)
                                     )
                                 }
 
@@ -245,7 +245,9 @@ fun SharedTransitionScope.CallLogsScreen(
                                     val isSelected by sweetSelectState.isSelectedAsState(callLog)
 
                                     CallLogItem(
-                                        modifier = Modifier.animateItem(),
+                                        modifier = Modifier.padding(horizontal = 6.dp),
+                                        firstInGroup = index == 0 || callLogs.peek(index - 1) is CallLogsListItem.Header,
+                                        lastInGroup = index + 1 >= callLogs.itemCount || callLogs.peek(index + 1) is CallLogsListItem.Header,
                                         callLog = callLog,
                                         isSelected = isSelected,
                                         isInSelectionMode = sweetSelectState.isInSelectionMode,

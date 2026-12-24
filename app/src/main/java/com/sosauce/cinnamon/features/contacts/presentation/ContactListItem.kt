@@ -2,21 +2,18 @@
 
 package com.sosauce.cinnamon.features.contacts.presentation
 
-import androidx.compose.animation.SharedTransitionScope
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.navigation3.ui.LocalNavAnimatedContentScope
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.remember
+import androidx.compose.ui.text.style.TextOverflow
 import com.sosauce.cinnamon.core.ui.components.DefaultContactIcon
 import com.sosauce.cinnamon.core.ui.components.items.CuteListItem
-import com.sosauce.cinnamon.core.utils.SharedTransitionKeys
 import com.sosauce.cinnamon.features.contacts.domain.CuteContact
 import com.sosauce.nekobites.components.AnimatedSelectedIcon
 
@@ -27,20 +24,20 @@ fun ContactListItem(
     isSelected: Boolean,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
-    showNumber: Boolean = false
+    showNumber: Boolean = false,
+    groupShape: androidx.compose.ui.graphics.Shape? = null
 ) {
 
 
-    val scale by animateFloatAsState(
-        targetValue = if (isSelected) 0.95f else 1f
-    )
-
+    val name = remember(contact.displayName, contact.phoneNumbers.firstOrNull()?.number, com.sosauce.cinnamon.core.utils.HomeCountry.iso) {
+        com.sosauce.cinnamon.core.utils.mixedText(com.sosauce.cinnamon.core.utils.displayNameOrPhone(
+            contact.displayName, contact.phoneNumbers.firstOrNull()?.number.orEmpty()))
+    }
     CuteListItem(
-        modifier = modifier
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            },
+        modifier = modifier,
+        shape = groupShape ?: androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
+        backgroundColor = if (groupShape == null) androidx.compose.ui.graphics.Color.Transparent
+            else MaterialTheme.colorScheme.surfaceContainerHigh,
         onClick = onClick,
         onLongClick = onLongClick,
         leadingContent = {
@@ -49,29 +46,32 @@ fun ContactListItem(
             ) {
                 DefaultContactIcon(
                     firstLetter = contact.displayName.firstOrNull(),
+                    modifier = if (groupShape != null) Modifier.padding(start = 11.dp) else Modifier,
+                    color = if (groupShape == null) MaterialTheme.colorScheme.primary
+                        else com.sosauce.cinnamon.core.ui.components.contactTint(contact.id),
                     contactPfp = contact.thumbnail ?: com.sosauce.cinnamon.core.utils.senderIcon(contact.phoneNumbers.firstOrNull()?.number)
                 )
             }
         }
     ) {
         Text(
-            text = com.sosauce.cinnamon.core.utils.mixedText(com.sosauce.cinnamon.core.utils.displayNameOrPhone(contact.displayName, contact.phoneNumbers.firstOrNull()?.number.orEmpty())),
-            style = MaterialTheme.typography.titleMediumEmphasized,
+            text = name,
+            style = if (groupShape == null) MaterialTheme.typography.titleMediumEmphasized else MaterialTheme.typography.titleMedium,
             maxLines = 1,
-            modifier = Modifier.basicMarquee()
+            overflow = TextOverflow.Ellipsis
         )
         ServiceLabel(contact.displayName, contact.id)
         if (showNumber && contact.phoneNumbers.isNotEmpty()) {
             Text(
-                text = buildString {
+                text = remember(contact.phoneNumbers, com.sosauce.cinnamon.core.utils.HomeCountry.iso) { buildString {
                     append(com.sosauce.cinnamon.core.utils.displayPhone(contact.phoneNumbers.first().number))
                     if (contact.phoneNumbers.size > 1) {
                         append(" and ${contact.phoneNumbers.size - 1} more")
                     }
-                },
+                } },
                 maxLines = 1,
                 style = MaterialTheme.typography.bodyMediumEmphasized,
-                modifier = Modifier.basicMarquee(),
+                overflow = TextOverflow.Ellipsis,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }

@@ -26,11 +26,36 @@ object PermissionUtils {
     const val SMS: DefaultApp = 1
     const val DIALER: DefaultApp = 2
 
+    internal class Roles(val sms: State<Boolean>, val phone: State<Boolean>)
+    internal val LocalRoles = androidx.compose.runtime.staticCompositionLocalOf<Roles?> { null }
+
+    @Composable
+    internal fun rememberRoles(): Roles? {
+        val context = LocalContext.current.applicationContext
+        val owner = LocalLifecycleOwner.current
+        val sms = remember(context) { mutableStateOf(false) }
+        val phone = remember(context) { mutableStateOf(false) }
+        var ready by remember(context) { mutableStateOf(false) }
+        LaunchedEffect(context,owner) {
+            owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                val roles = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    isDefaultSmsApp(context) to isDefaultDialerApp(context)
+                }
+                sms.value = roles.first
+                phone.value = roles.second
+                ready = true
+            }
+        }
+        return if (ready) remember(sms,phone) { Roles(sms,phone) } else null
+    }
+
     /**
      * Will return new value after setting or not the app as default from the system dialog
      */
     @Composable
     fun observeHasDefaultApp(toCheck: DefaultApp): State<Boolean> {
+        val shared = LocalRoles.current
+        if (shared != null) return if (toCheck == SMS) shared.sms else shared.phone
         val context = LocalContext.current
         val has = remember(toCheck) { mutableStateOf(context.isDefault(toCheck)) }
 

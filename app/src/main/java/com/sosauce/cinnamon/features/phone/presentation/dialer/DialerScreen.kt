@@ -2,9 +2,9 @@
 
 package com.sosauce.cinnamon.features.phone.presentation.dialer
 
+import com.sosauce.cinnamon.core.ui.components.rowDivider
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -65,11 +65,12 @@ import com.sosauce.cinnamon.features.contacts.presentation.components.dialogs.Nu
 import com.sosauce.cinnamon.features.contacts.presentation.contactsList
 import com.sosauce.cinnamon.features.incall.presentation.components.DisableSoftKeyboard
 import com.sosauce.cinnamon.features.phone.domain.CallTrigger
-import com.sosauce.nekobites.components.LoadingBox
+import com.sosauce.cinnamon.core.ui.components.LoadingBox
 import com.sosauce.nekobites.components.NoXFound
 
 @Composable
-fun SharedTransitionScope.DialerScreen(
+fun DialerScreen(
+    tabScroll: androidx.compose.foundation.lazy.LazyListState,
     state: DialerState,
     contacts: LazyPagingItems<ContactsListItem>,
     textFieldState: TextFieldState,
@@ -255,12 +256,15 @@ fun SharedTransitionScope.DialerScreen(
             }
         },
         results = {
-            val resultListState = androidx.compose.foundation.lazy.rememberLazyListState()
-            androidx.compose.runtime.LaunchedEffect(textFieldState.text.toString()) {
-                resultListState.scrollToItem(0)
+            val resultListState = tabScroll
+            val digits = textFieldState.text.toString()
+            var lastQuery by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(digits) }
+            androidx.compose.runtime.LaunchedEffect(digits) {
+                if (lastQuery != digits) resultListState.scrollToItem(0)
+                lastQuery = digits
             }
             LoadingBox(
-                isLoading = state.isLoading
+                isLoading = state.isLoading && contacts.itemCount == 0 && state.favorites.isEmpty()
             ) {
                 LazyColumn(
                     state = resultListState,
@@ -347,7 +351,7 @@ fun SharedTransitionScope.DialerScreen(
                         }
                     ) { contact ->
                         ContactListItem(
-                            modifier = Modifier.animateItem(),
+                            modifier = Modifier.rowDivider(),
                             contact = contact,
                             isSelected = false,
                             onClick = { onContactClick(contact) },

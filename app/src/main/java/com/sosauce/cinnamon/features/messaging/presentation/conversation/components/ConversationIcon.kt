@@ -15,6 +15,9 @@ fun ConversationIcon(
 ) {
     DefaultContactIcon(
         firstLetter = conversation.name.firstOrNull(),
+        color = conversation.participants.singleOrNull()?.contactId?.let {
+            com.sosauce.cinnamon.core.ui.components.contactTint(it)
+        } ?: androidx.compose.material3.MaterialTheme.colorScheme.primary,
         size = size,
         contactPfp = (if (highQuality) conversation.hqPhoto else conversation.photo) ?: com.sosauce.cinnamon.core.utils.senderIcon(conversation.participants.singleOrNull()?.rawNumber, conversation.snippet)
     )

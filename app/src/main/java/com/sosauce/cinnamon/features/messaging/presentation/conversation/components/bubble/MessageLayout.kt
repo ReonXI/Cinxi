@@ -1,15 +1,11 @@
 package com.sosauce.cinnamon.features.messaging.presentation.conversation.components.bubble
 
 import android.annotation.SuppressLint
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -27,7 +23,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,20 +70,11 @@ fun MessageLayout(
         else -> 1.dp
     }
     val interactionSource = rememberInteractionSource()
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val bubbleScale by animateFloatAsState(
-        targetValue = if (isPressed || isSelected) 0.95f else 1f,
-        animationSpec = bouncySpec()
-    )
-    val popProgress = remember(message.listKey) {
-        Animatable(if (animateIn) 0f else 1f)
+    val popProgress = if (animateIn) remember(message.listKey) { Animatable(0f) } else null
+    if (popProgress != null) LaunchedEffect(popProgress) {
+        popProgress.animateTo(1f, bouncySpec())
     }
-    LaunchedEffect(animateIn) {
-        if (animateIn) popProgress.animateTo(1f, bouncySpec())
-    }
-    val selectionColor by animateColorAsState(
-        if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else Color.Transparent
-    )
+    val selectionColor = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else Color.Transparent
     val showSender = isGroupChat && message.type == MessageType.RECEIVED
     val isFirstOfRun =
         sandwichPosition == SandwichPosition.SOLO || sandwichPosition == SandwichPosition.TOP
@@ -148,27 +134,37 @@ fun MessageLayout(
             Box(
                 modifier = Modifier
                     .widthIn(max = config.screenWidthDp.dp * 0.8f)
-                    .graphicsLayer {
-                        val scale = bubbleScale * (0.8f + 0.2f * popProgress.value)
-                        scaleX = scale
-                        scaleY = scale
+                    .then(if (popProgress == null) Modifier else Modifier.graphicsLayer {
+                        scaleX = 0.8f + 0.2f * popProgress.value
+                        scaleY = scaleX
                         alpha = popProgress.value
-                    }
+                    })
             ) {
                 bubbleContent()
             }
         }
-        AnimatedVisibility(
-            visible = isTimestampVisible,
-//            enter = expandVertically(),
-//            exit = shrinkVertically(),
-            modifier = Modifier
-                .align(alignment)
-                .padding(start = senderPadding)
-        ) {
+        if (isTimestampVisible) {
+            val reveal = remember { Animatable(0f) }
+            LaunchedEffect(reveal) { reveal.animateTo(1f, tween(140)) }
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val sent = message.senderSentTimestamp?.takeIf { it > 0 && message.type == MessageType.RECEIVED }
+            val sentTime = remember(sent, config) {
+                sent?.let { android.text.format.DateUtils.formatDateTime(context, it,
+                    android.text.format.DateUtils.FORMAT_SHOW_DATE or android.text.format.DateUtils.FORMAT_SHOW_TIME) }
+            }
+            val label = when {
+                message.isScheduled -> stringResource(R.string.message_scheduled_for)
+                message.type == MessageType.RECEIVED -> stringResource(R.string.message_received)
+                message.type == MessageType.SENT -> stringResource(R.string.message_sent)
+                else -> ""
+            }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
+                modifier = Modifier.align(alignment).padding(start = senderPadding)
+                    .graphicsLayer {
+                        alpha = reveal.value
+                        translationY = (reveal.value - 1f) * 5.dp.toPx()
+                    }
                     .padding(5.dp)
                     .background(
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -200,7 +196,8 @@ fun MessageLayout(
                     }
                 }
                 Text(
-                    text = message.time,
+                    text = (if (sentTime != null) stringResource(R.string.message_sent) + " " + sentTime + "\n" else "") +
+                        (label + " " + message.time).trim(),
                     style = MaterialTheme.typography.labelLargeEmphasized
                 )
             }
@@ -233,19 +230,15 @@ fun BubbleShape(
 
     return if (messageType == MessageType.SENT) {
 
-        val topEnd by animateDpAsState(
-            when (sandwichPosition) {
+        val topEnd = when (sandwichPosition) {
                 SandwichPosition.SOLO, SandwichPosition.TOP -> 24.dp
                 else -> 2.dp
             }
-        )
 
-        val bottomEnd by animateDpAsState(
-            when (sandwichPosition) {
+        val bottomEnd = when (sandwichPosition) {
                 SandwichPosition.SOLO, SandwichPosition.BOTTOM -> 24.dp
                 else -> 2.dp
             }
-        )
 
         RoundedCornerShape(
             topStart = 24.dp,
@@ -255,19 +248,15 @@ fun BubbleShape(
         )
     } else {
 
-        val topStart by animateDpAsState(
-            when (sandwichPosition) {
+        val topStart = when (sandwichPosition) {
                 SandwichPosition.SOLO, SandwichPosition.TOP -> 24.dp
                 else -> 2.dp
             }
-        )
 
-        val bottomStart by animateDpAsState(
-            when (sandwichPosition) {
+        val bottomStart = when (sandwichPosition) {
                 SandwichPosition.SOLO, SandwichPosition.BOTTOM -> 24.dp
                 else -> 2.dp
             }
-        )
 
         RoundedCornerShape(
             topStart = topStart,

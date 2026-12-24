@@ -39,7 +39,8 @@ object PrivateBook {
     fun isRestricted(context: Context, number: String, external: Boolean = false): Boolean {
         if (number.isBlank()) return false
         val base = android.telephony.PhoneNumberUtils.extractNetworkPortion(number)
-        val keys = listOf(numberKey(number),numberKey(base.orEmpty())).filter { it.isNotBlank() }.distinct()
+        val unmasked = base.orEmpty().removePrefix("#31#").removePrefix("*31#")
+        val keys = listOf(numberKey(number),numberKey(base.orEmpty()),numberKey(unmasked)).filter { it.isNotBlank() }.distinct()
         if (keys.isEmpty()) return false
         val query = "match_key IN (" + keys.joinToString { "?" } + ")" + if (external) "" else " AND inactive=1"
         return requireNotNull(context.contentResolver.query(restricted,arrayOf("_id"),query,keys.toTypedArray(),null))

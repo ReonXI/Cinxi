@@ -15,7 +15,7 @@ for p in src.rglob('*.kt'):
   if k not in names: print('Review string reference',p.name,k)
  for k in re.findall(r'(?<!android\.)\bR\.drawable\.(\w+)',s):
   if not list((res/'drawable').glob(k+'.*')):print('Review drawable reference',p.name,k)
-for variant,suffix in [('main',''),('debug','.debug')]:
+for variant,suffix in [('main',''),('debug','.debug'),('smooth','.debug')]:
  shortcuts=ET.parse(root/f'app/src/{variant}/res/xml/shortcuts.xml')
  for intent in shortcuts.iter('intent'):
   assert intent.get('{http://schemas.android.com/apk/res/android}targetPackage')=='com.sosauce.cinnamon.privacy'+suffix

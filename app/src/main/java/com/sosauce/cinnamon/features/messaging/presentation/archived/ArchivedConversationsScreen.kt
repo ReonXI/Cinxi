@@ -4,7 +4,6 @@ package com.sosauce.cinnamon.features.messaging.presentation.archived
 
 import androidx.compose.ui.unit.dp
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -32,7 +31,7 @@ import com.sosauce.nekobites.components.NoXFound
 import com.sosauce.sweetselect.rememberSweetSelectState
 
 @Composable
-fun SharedTransitionScope.ArchivedConversationsScreen(
+fun ArchivedConversationsScreen(
     state: ArchivedState,
     textFieldState: TextFieldState,
     onNavigate: (Screen) -> Unit,
@@ -150,7 +149,6 @@ fun SharedTransitionScope.ArchivedConversationsScreen(
                 swipeRight = swipeRight,
                 swipeLeft = swipeLeft,
                 onNavigate = onNavigate,
-                sharedTransitionScope = this@ArchivedConversationsScreen,
                 emptyState = {
                     NoXFound(
                         headlineText = if (showHeld) R.string.q_empty else R.string.no_archived_convos,

@@ -5,9 +5,7 @@ package com.sosauce.cinnamon.features.phone.presentation.logs
 import androidx.compose.foundation.layout.widthIn
 import android.content.ClipData
 import android.widget.Toast
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -36,7 +34,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
@@ -63,7 +60,6 @@ import com.sosauce.cinnamon.features.phone.domain.CallPresentation
 import com.sosauce.cinnamon.features.phone.domain.CallType
 import com.sosauce.cinnamon.features.phone.domain.CuteCallLog
 import com.sosauce.nekobites.animations.AnimatedDrawable
-import com.sosauce.nekobites.animations.AnimatedDrawableFile
 import com.sosauce.nekobites.components.AnimatedSelectedIcon
 import com.sosauce.nekobites.components.SelectOverlayItem
 import kotlinx.coroutines.Dispatchers
@@ -84,7 +80,9 @@ fun CallLogItem(
     onNavigate: (Screen) -> Unit,
     onDeleteCallLog: () -> Unit,
     swipeRight: String,
-    swipeLeft: String
+    swipeLeft: String,
+    firstInGroup: Boolean = true,
+    lastInGroup: Boolean = true
 ) {
 
 
@@ -97,15 +95,13 @@ fun CallLogItem(
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showBlockDialog by remember { mutableStateOf(false) }
     val canUseNumber = callLog.presentation == CallPresentation.ALLOWED
-    val scale by animateFloatAsState(
-        targetValue = if (isSelected) 0.95f else 1f
-    )
-
-
+    val endedByUser = stringResource(R.string.ci11_ended)
+    val networkName = stringResource(R.string.ci11_network)
     val icon = when (callLog.callType) {
         CallType.INCOMING -> R.drawable.arrow_315
         CallType.OUTGOING -> R.drawable.arrow_45
         CallType.MISSED -> R.drawable.call_missed
+        CallType.USER_ENDED -> R.drawable.ci11_hangup
         CallType.REJECTED -> R.drawable.block
     }
 
@@ -113,6 +109,7 @@ fun CallLogItem(
     val iconColor = when (callLog.callType) {
         CallType.INCOMING, CallType.OUTGOING -> if (isDarkTheme) Color(0xFF81C784) else Color(0xFF2E7D32)
         CallType.MISSED -> MaterialTheme.colorScheme.error
+        CallType.USER_ENDED -> MaterialTheme.colorScheme.tertiary
         CallType.REJECTED -> MaterialTheme.colorScheme.onSurfaceVariant
     }
 
@@ -336,11 +333,8 @@ fun CallLogItem(
             isHeld = { showDeleteDialog || showBlockDialog }
         ) {
             CuteListItem(
-                modifier = Modifier
-                    .graphicsLayer {
-                        scaleX = scale
-                        scaleY = scale
-                    },
+                shape = com.sosauce.nekobites.utils.groupedShape(isFirst = firstInGroup, isLast = lastInGroup),
+                backgroundColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 onClick = onClick,
                 onLongClick = { if (isInSelectionMode) onLongClick() else showOverlay() },
                 leadingContent = {
@@ -349,6 +343,9 @@ fun CallLogItem(
                     ) {
                         DefaultContactIcon(
                             firstLetter = callLog.displayName.firstOrNull(),
+                            modifier = Modifier.padding(start = 11.dp),
+                            color = callLog.contactId?.let { com.sosauce.cinnamon.core.ui.components.contactTint(it) }
+                                ?: MaterialTheme.colorScheme.primary,
                             contactPfp = callLog.photo ?: com.sosauce.cinnamon.core.utils.senderIcon(if (canUseNumber) callLog.number else null)
                         )
                     }
@@ -368,13 +365,10 @@ fun CallLogItem(
                                 contentDescription = moreOptionsDescription
                             }
                         ) {
-                            AnimatedDrawable(
-                                drawable = AnimatedDrawableFile.MORE_VERT,
-                                atEnd = showMoreOptions
-                            )
+                            Icon(painterResource(R.drawable.more_vert), null)
                         }
 
-                        MoreOptionsMenu(
+                        if (showMoreOptions) MoreOptionsMenu(
                             expanded = showMoreOptions,
                             onDismissRequest = { showMoreOptions = false },
                             options = actions
@@ -386,7 +380,7 @@ fun CallLogItem(
                     text = com.sosauce.cinnamon.core.utils.mixedText(com.sosauce.cinnamon.core.utils.senderTitle(if (canUseNumber) callLog.number else null, callLog.displayName)) + if (numberOfAppearance > 1) " \u2066($numberOfAppearance)\u2069" else "",
                     style = MaterialTheme.typography.titleMediumEmphasized,
                     maxLines = 1,
-                    modifier = Modifier.basicMarquee()
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                 )
                 com.sosauce.cinnamon.features.contacts.presentation.ServiceLabel(callLog.displayName, callLog.contactId)
                 Row(
@@ -395,7 +389,7 @@ fun CallLogItem(
                     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant) {
                         Icon(
                             painter = painterResource(icon),
-                            contentDescription = null,
+                            contentDescription = if (callLog.callType == CallType.USER_ENDED) stringResource(R.string.ci11_ended) else null,
                             tint = iconColor,
                             modifier = Modifier.size(20.dp)
                         )
@@ -403,14 +397,15 @@ fun CallLogItem(
                         Text(
                             text = buildString {
                                 append(callLog.time)
+                                if (callLog.callType == CallType.USER_ENDED) append(" · " + endedByUser)
+                                if (callLog.hasCarrierName) append(" · " + networkName)
                                 if (callLog.duration != null && (callLog.callType == CallType.INCOMING || callLog.callType == CallType.OUTGOING)) {
                                     append(" · ")
                                     append(callLog.duration)
                                 }
                             },
-                            modifier = Modifier
-                                .weight(1f)
-                                .basicMarquee(),
+                            modifier = Modifier.weight(1f),
+                            maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.bodyMediumEmphasized
                         )
                     }
@@ -422,7 +417,8 @@ fun CallLogItem(
                         Text(
                             text = location,
                             maxLines = 1,
-                            modifier = Modifier.widthIn(max = 112.dp).basicMarquee(),
+                            modifier = Modifier.widthIn(max = 86.dp),
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.bodySmallEmphasized.copy(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -446,7 +442,7 @@ fun CallLogItem(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             ),
                             maxLines = 1,
-                            modifier = Modifier.basicMarquee()
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -477,11 +473,11 @@ fun CallLogItem(
                             modifier = Modifier.size(17.dp)
                         )
                         Text(
-                            text = sim.name,
+                            text = sim.name, maxLines = 1,
                             style = MaterialTheme.typography.labelMediumEmphasized.copy(
                                 color = contentColor
                             ),
-                            modifier = Modifier.basicMarquee()
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                         )
                     }
                 }

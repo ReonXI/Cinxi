@@ -74,7 +74,7 @@ class CallLogsViewModel(
         .flatMapLatest { callLogsRepository.observeCallLogChanges() }
 
     private val searchQuery = snapshotFlow { textFieldState.text.toString().trim() }
-        .debounce(250.milliseconds)
+        .debounce { if (it.isBlank()) 0L else 180L }
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
 

@@ -43,6 +43,25 @@ class CallLogsRepository(
     private val callLogDetailsDao: CallLogDetailsDao
 ) {
 
+    // Store only the start instant and direction of explicit user actions.
+    private val manual by lazy { context.getSharedPreferences("manual_call_ends", Context.MODE_PRIVATE) }
+
+    fun markUserEnd(start: Long, incoming: Boolean) {
+        val edit = manual.edit()
+        manual.all.keys.sortedDescending().drop(499).forEach { edit.remove(it) }
+        edit.putBoolean(start.toString(), incoming).apply()
+    }
+
+    private fun explicitEnd(date: Long, type: Int, duration: Long): Boolean {
+        if (duration != 0L) return false
+        val incoming = when (type) {
+            CallLog.Calls.MISSED_TYPE, CallLog.Calls.REJECTED_TYPE -> true
+            CallLog.Calls.OUTGOING_TYPE -> false
+            else -> return false
+        }
+        return manual.getBoolean(date.toString(), !incoming) == incoming
+    }
+
     suspend fun saveNote(key: Long, note: String?) = callLogDetailsDao.setNote(key, note)
 
     // Older scratchpad notes use the call start timestamp, which can differ from the provider date.
@@ -204,7 +223,7 @@ class CallLogsRepository(
             duration = duration,
             location = location,
             presentation = presentation,
-            type = callType,
+            type = if (explicitEnd(date,callType,duration)) USER_ENDED else callType,
             photo = resolvedPhoto,
             sim = sim
         )
@@ -241,7 +260,7 @@ class CallLogsRepository(
         )
 
         val lookupCache = mutableMapOf<String, Triple<String?, String?, Long?>>()
-        val sims = if (simsRepository.hasMultipleSims()) simsRepository.simLookup() else emptyMap()
+        val sims = simsRepository.simLookup().takeIf { it.size > 1 }.orEmpty()
         val accountSubIds = if (sims.isNotEmpty()) simsRepository.accountIdToSubId() else emptyMap()
 
         context.contentResolver.query(
@@ -408,6 +427,7 @@ class CallLogsRepository(
     suspend fun setCarrierName(number: String, callStartMillis: Long, name: String) = withContext(Dispatchers.IO) {
         val values = ContentValues().apply { put(CallLog.Calls.CACHED_NAME, name) }
         val selection = "${CallLog.Calls.NUMBER} = ? AND ${CallLog.Calls.DATE} BETWEEN ? AND ? " +
+                "AND ${CallLog.Calls.TYPE} != ${CallLog.Calls.OUTGOING_TYPE} " +
                 "AND (${CallLog.Calls.CACHED_NAME} IS NULL OR ${CallLog.Calls.CACHED_NAME} = '')"
         val args = arrayOf(
             number,
@@ -415,13 +435,17 @@ class CallLogsRepository(
             (callStartMillis + DETAILS_MATCH_TOLERANCE_MS).toString()
         )
         try {
-            context.contentResolver.update(CallLog.Calls.CONTENT_URI, values, selection, args)
+            repeat(3) {
+                if (context.contentResolver.update(CallLog.Calls.CONTENT_URI, values, selection, args) > 0) return@withContext
+                if (it < 2) delay(500L)
+            }
         } catch (_: SecurityException) {
             return@withContext
         }
     }
 
     companion object {
+        internal const val USER_ENDED = -101
         private const val DETAILS_MATCH_TOLERANCE_MS = 2000L
         private val CALL_LOG_PROJECTION = arrayOf(
             CallLog.Calls._ID,

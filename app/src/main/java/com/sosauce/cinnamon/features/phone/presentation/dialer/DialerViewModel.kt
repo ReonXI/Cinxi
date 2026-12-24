@@ -57,7 +57,7 @@ class DialerViewModel(
     val simPicker = _simPicker.asStateFlow()
 
     private val searchQuery = snapshotFlow { textFieldState.text.toString() }
-        .debounce(250.milliseconds)
+        .debounce { if (it.isBlank()) 0L else 180L }
         .distinctUntilChanged()
 
     /**

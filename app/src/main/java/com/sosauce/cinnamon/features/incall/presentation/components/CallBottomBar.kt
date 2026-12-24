@@ -228,6 +228,12 @@ fun CallBottomBar(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.padding(10.dp)
             ) {
+                if (android.os.Build.VERSION.SDK_INT >= 29 &&
+                    callUiState.callState == CallUiState.ONGOING && !isHolding && !isMuted &&
+                    callUiState.otherCall == null && callUiState.conferenceParticipants.isEmpty()
+                ) {
+                    androidx.compose.runtime.key(callUiState.callStartMillis) { CallRecorderButton() }
+                }
                 AnimatedVisibility(
                     visible = !isEnded && (callUiState.canAddCall || callUiState.canSwapCalls || callUiState.canMergeConference)
                 ) {

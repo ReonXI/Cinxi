@@ -2,9 +2,7 @@
 
 package com.sosauce.cinnamon.features.messaging.presentation.conversation.components
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.basicMarquee
+import com.sosauce.cinnamon.core.ui.components.rowDivider
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
@@ -22,7 +20,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -52,12 +49,6 @@ fun Conversation(
 ) {
     val context = LocalContext.current
     var showUnblockDialog by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(
-        targetValue = if (isSelected) 0.95f else 1f
-    )
-
-
-
     if (showUnblockDialog) {
 
         // Can only block individual chats, not group chats
@@ -77,11 +68,7 @@ fun Conversation(
     CuteListItem(
         onClick = onClick,
         onLongClick = onLongClick,
-        modifier = modifier
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            },
+        modifier = modifier.rowDivider(),
         leadingContent = {
             AnimatedSelectedIcon(
                 isSelected = isSelected
@@ -145,7 +132,7 @@ fun Conversation(
             text = com.sosauce.cinnamon.core.utils.mixedText(com.sosauce.cinnamon.core.utils.senderTitle(conversation.participants.singleOrNull()?.rawNumber, conversation.name, conversation.snippet)),
             style = MaterialTheme.typography.titleMediumEmphasized,
             maxLines = 1,
-            modifier = Modifier.basicMarquee()
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
         )
 
         conversation.participants.singleOrNull()?.let {
@@ -192,9 +179,8 @@ fun Conversation(
         }
 
 
-        AnimatedContent(text) {
-            Text(
-                text = it,
+        Text(
+                text = text,
                 maxLines = if (conversation.read) 1 else 2,
                 overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.bodyMediumEmphasized.copy(
@@ -202,7 +188,6 @@ fun Conversation(
                     color = if (conversation.read) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onBackground,
                 )
             )
-        }
     }
 
 }

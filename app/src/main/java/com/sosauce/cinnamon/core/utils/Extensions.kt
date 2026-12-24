@@ -49,6 +49,7 @@ import com.sosauce.cinnamon.R
 import com.sosauce.cinnamon.app.navigation.Screen
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.withContext
@@ -76,6 +77,15 @@ inline fun <T> List<T>.thenIf(
     crossinline block: List<T>.() -> List<T>
 ): List<T> = if (condition) block() else this
 
+// DateTimeFormatter is immutable. Avoid requesting the same Android pattern for each row.
+private val rowFormats = android.util.LruCache<Pair<Locale, String>, DateTimeFormatter>(9)
+private fun localizedFormatter(locale: Locale, skeleton: String): DateTimeFormatter {
+    val key = locale to skeleton
+    return rowFormats.get(key) ?: DateTimeFormatter.ofPattern(
+        DateFormat.getBestDateTimePattern(locale, skeleton), locale
+    ).also { rowFormats.put(key, it) }
+}
+
 fun Long.toDate(): String {
 
 
@@ -86,8 +96,7 @@ fun Long.toDate(): String {
     val dateTime = Instant.ofEpochMilli(this).atZone(zoneId).toLocalDate()
     val year = dateTime.year
     val skeleton = if (year == currentYear.value) "MMMd" else "MMMdy"
-    val pattern = DateFormat.getBestDateTimePattern(locale, skeleton)
-    val formatter = DateTimeFormatter.ofPattern(pattern, locale)
+    val formatter = localizedFormatter(locale, skeleton)
 
     return when {
         // localized "Today" / "Yesterday" from the platform
@@ -122,8 +131,7 @@ fun Long.toTime(): String {
     val locale = Locale.getDefault()
     val dateTime = Instant.ofEpochMilli(this).atZone(zoneId).toLocalTime()
     val skeleton = "jm"
-    val pattern = DateFormat.getBestDateTimePattern(locale, skeleton)
-    val formatter = DateTimeFormatter.ofPattern(pattern, locale)
+    val formatter = localizedFormatter(locale, skeleton)
 
     return dateTime.format(formatter)
 }
@@ -305,9 +313,9 @@ fun ContentResolver.observe(uri: Uri) = callbackFlow {
 
     if (canObserve) trySend(false)
     awaitClose {
-        unregisterContentObserver(observer)
+        if (canObserve) unregisterContentObserver(observer)
     }
-}
+}.flowOn(Dispatchers.IO)
 
 
 fun Long.usePart(
@@ -327,10 +335,9 @@ fun Long.usePart(
     }
 }
 
-fun String.isEmoji(): Boolean {
-    val regex = EMOJI_REGEX.toRegex()
-    return this.matches(regex)
-}
+private val emojiPattern by lazy { EMOJI_REGEX.toRegex() }
+
+fun String.isEmoji(): Boolean = emojiPattern.matches(this)
 
 
 

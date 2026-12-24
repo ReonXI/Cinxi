@@ -90,6 +90,7 @@ fun SettingsScreen(
             entryProvider = entryProvider {
                 entry<SettingsScreens.Settings> {
                     SettingsHome(
+                        onReport = onReport,
                         backStack = backStack,
                         contentPadding = paddingValues
                     )
@@ -147,6 +148,7 @@ private fun ScrollPage(
 
 @Composable
 private fun SettingsHome(
+    onReport: () -> Unit,
     backStack: NavBackStack<NavKey>,
     contentPadding: PaddingValues
 ) {
@@ -163,6 +165,9 @@ private fun SettingsHome(
     }
     val permissions = matches(R.string.default_apps, R.string.permissions_desc, R.string.default_apps, R.string.default_dialer_app, R.string.default_sms_app, R.string.notifications)
     val entries = listOfNotNull(
+        SettingsEntry(icon = R.drawable.ic_screened, name = stringResource(R.string.ci10_history),
+            description = stringResource(R.string.ci10_history_hint), onClick = onReport)
+            .takeIf { terms.isNotEmpty() && matches(R.string.ci10_history, R.string.ci10_search, R.string.ci10_alerts) },
         SettingsEntry(
             icon = R.drawable.security,
             name = stringResource(R.string.privacy_security),
@@ -180,7 +185,7 @@ private fun SettingsHome(
             name = stringResource(R.string.look_and_feel),
             description = stringResource(R.string.look_and_feel_desc),
             onClick = { backStack.add(SettingsScreens.LookAndFeel) }
-        ).takeIf { matches(R.string.look_and_feel, R.string.look_and_feel_desc, R.string.appearance, R.string.theme, R.string.global_chat_theme, R.string.calls, R.string.incoming_call_fullscreen, R.string.swipe_to_respond) },
+        ).takeIf { matches(R.string.ci12_size, R.string.ci12_controls, R.string.look_and_feel, R.string.look_and_feel_desc, R.string.appearance, R.string.theme, R.string.global_chat_theme, R.string.calls, R.string.incoming_call_fullscreen, R.string.swipe_to_respond) },
         SettingsEntry(
             icon = R.drawable.navigation,
             name = stringResource(R.string.navigation),

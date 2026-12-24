@@ -8,13 +8,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.contentColorFor
-import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,7 +36,7 @@ fun DefaultContactIcon(
     size: Dp = 40.dp,
     color: Color = MaterialTheme.colorScheme.primary,
     contactPfp: Uri? = null,
-    shape: Shape = MaterialShapes.Circle.toShape(),
+    shape: Shape = androidx.compose.foundation.shape.CircleShape,
     @DrawableRes icon: Int = R.drawable.person_filled
 ) {
 
@@ -51,11 +50,12 @@ fun DefaultContactIcon(
             ),
         contentAlignment = Alignment.Center
     ) {
-        if (firstLetter?.isLetter() == true) {
+        val directoryIcon = contactPfp?.scheme == "file" && contactPfp.path?.contains("/sender-icons/") == true
+        if (firstLetter?.isLetterOrDigit() == true) {
             Text(
                 text = firstLetter.uppercase(),
                 style = MaterialTheme.typography.titleLargeEmphasized.copy(
-                    color = contentColorFor(color),
+                    color = if (color in avatarColors) Color.White else contentColorFor(color),
                     fontSize = (size / 2).value.sp
                 )
             )
@@ -63,19 +63,24 @@ fun DefaultContactIcon(
             Icon(
                 painter = painterResource(icon),
                 contentDescription = null,
-                tint = contentColorFor(color),
+                tint = if (color in avatarColors) Color.White else contentColorFor(color),
                 modifier = Modifier.size(size / 2)
             )
         }
-        AsyncImage(
+        if (contactPfp != null) AsyncImage(
             model = contactPfp,
             contentDescription = null,
-            modifier = Modifier
-                .fillMaxSize()
-                .clip(shape),
-            contentScale = ContentScale.Crop
+            modifier = if (directoryIcon) Modifier.fillMaxSize().background(Color.White).padding(size * 0.19f)
+                else Modifier.fillMaxSize(),
+            contentScale = if (directoryIcon) ContentScale.Fit else ContentScale.Crop
         )
     }
 
 
 }
+
+private val avatarColors = listOf(
+    Color(0xFF125D48), Color(0xFF8B4A0D), Color(0xFF91363F), Color(0xFF006471),
+    Color(0xFF514589), Color(0xFF395C93), Color(0xFF724776), Color(0xFF416339)
+)
+internal fun contactTint(id: Long): Color = avatarColors[(id.hashCode() and Int.MAX_VALUE) % avatarColors.size]

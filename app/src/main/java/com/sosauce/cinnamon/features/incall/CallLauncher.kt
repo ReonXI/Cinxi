@@ -48,7 +48,8 @@ class CallLauncher(
     ): LaunchCallResult {
         if (confirmation != null && !confirmation.begin()) return LaunchCallResult.Failed
         return try {
-            if (telecomManager.isInCall || number.isBlank()) return LaunchCallResult.Failed
+            if (com.sosauce.cinnamon.features.messaging.data.model.opaqueSender(number)) return LaunchCallResult.Failed
+            if (number.isBlank()) return LaunchCallResult.Failed
             if (!allowInCall && telecomManager.isInCall) return LaunchCallResult.Failed
 
             val emergency = runCatching {
@@ -111,6 +112,11 @@ class CallLauncher(
                         phoneAccountHandle !in telecomManager.callCapablePhoneAccounts.orEmpty()
                     ) return LaunchCallResult.Failed
                 }
+                val destination = numberUri.schemeSpecificPart.orEmpty()
+                if (!emergency && (destination != number || confirmation != null) &&
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        PrivateBook.isRestricted(context,destination)
+                    }) return LaunchCallResult.Failed
                 telecomManager.placeCall(numberUri, bundle)
                 LaunchCallResult.Started
             }

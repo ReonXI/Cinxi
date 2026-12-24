@@ -35,6 +35,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -58,7 +59,7 @@ class ContactsViewModel(
     val textFieldState = TextFieldState()
 
     private val searchQuery = snapshotFlow { textFieldState.text.toString().trim() }
-        .debounce(250.milliseconds)
+        .debounce { if (it.isBlank()) 0L else 180L }
         .distinctUntilChanged()
 
     private val accountFilter = MutableStateFlow<String?>(null)
@@ -90,7 +91,7 @@ class ContactsViewModel(
         groups.groupBy { it.title }.mapValues { (_, sameTitle) ->
             sameTitle.flatMapTo(mutableSetOf()) { memberships[it.id].orEmpty() }
         }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
     /**
      * Ids of the contacts matching the search query, null when not searching
@@ -118,7 +119,7 @@ class ContactsViewModel(
         listOfNotNull(results, accountIds, label?.let { labels[it] })
             .joinToString(" AND ") { it.toContactIdSelection() }
             .ifEmpty { null }
-    }.distinctUntilChanged()
+    }.distinctUntilChanged().flowOn(kotlinx.coroutines.Dispatchers.Default)
 
     private val pager = ContactsPager(
         contactsRepository = contactsRepository,
@@ -156,7 +157,7 @@ class ContactsViewModel(
             labelsToCount = labels.mapValues { it.value.size },
             labelFilter = label?.takeIf { it in labels }
         )
-    }.stateIn(
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5000),
         ContactsState(isLoading = true)

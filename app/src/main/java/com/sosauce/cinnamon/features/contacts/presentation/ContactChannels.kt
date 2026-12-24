@@ -64,7 +64,7 @@ internal fun ContactChannels(id: Long,info: Channels,edit: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     if (info.retained.isNotEmpty()) {
         Surface(shape = MaterialTheme.shapes.large,color = MaterialTheme.colorScheme.surfaceContainer,
-            modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 3.dp)) {
             Column(Modifier.padding(16.dp),verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(stringResource(if (info.memory) R.string.ci10_numbers else R.string.ci8_former),
                     style = MaterialTheme.typography.labelLarge,color = MaterialTheme.colorScheme.primary)
@@ -72,14 +72,31 @@ internal fun ContactChannels(id: Long,info: Channels,edit: () -> Unit) {
             }
         }
     }
+    fun openChat(n: String) {
+        if (busy || info.memory) return
+        busy = true
+        scope.launch {
+            try {
+                val number = withContext(Dispatchers.IO) {
+                    check(!PrivateBook.isRestricted(context,n,true))
+                    PrivateBook.numberKey(n)
+                }
+                check(number.matches(Regex("[+][0-9]{7,15}")))
+                context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://wa.me/" + number.drop(1)))
+                    .setPackage("com.whatsapp"))
+                choice = 0
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (_: Exception) { Toast.makeText(context,R.string.ci8_no_wa,Toast.LENGTH_SHORT).show() }
+            finally { busy = false }
+        }
+    }
     if (!info.memory) {
-        if (info.chat.isNotEmpty()) ContactOption(R.drawable.message_rounded,R.string.ci8_wa) { choice = 1 }
+        if (info.chat.isNotEmpty()) ContactOption(R.drawable.message_rounded,R.string.ci8_wa) { openChat(info.chat.first()) }
         ContactOption(R.drawable.security,R.string.ci10_privacy) { choice = 2 }
     }
     if (info.memory) ContactOption(R.drawable.lock_filled,R.string.ci10_restore) { choice = 3 }
     if (choice == 0) return
     val title = when(choice) {
-        1 -> R.string.ci8_wa
         2 -> R.string.ci10_privacy
         else -> if (info.memory) R.string.ci10_restore else R.string.ci10_remember
     }
@@ -88,7 +105,6 @@ internal fun ContactChannels(id: Long,info: Channels,edit: () -> Unit) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(stringResource(when(choice) {
-                    1 -> R.string.ci10_wa_hint
                     2 -> R.string.ci10_privacy_hint
                     else -> if (info.memory) R.string.ci10_restore_body else R.string.ci10_remember_body
                 }))
@@ -96,25 +112,7 @@ internal fun ContactChannels(id: Long,info: Channels,edit: () -> Unit) {
                     Spacer(Modifier.height(12.dp))
                     ContactOption(R.drawable.lock_filled,R.string.ci10_remember) { choice = 3 }
                 }
-                if (choice == 1) info.chat.forEach { n ->
-                    TextButton(enabled = !busy,onClick = {
-                        busy = true
-                        scope.launch {
-                            try {
-                                val number = withContext(Dispatchers.IO) {
-                                    check(!PrivateBook.isRestricted(context,n,true))
-                                    PrivateBook.numberKey(n)
-                                }
-                                check(number.matches(Regex("[+][0-9]{7,15}")))
-                                context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://wa.me/" + number.drop(1)))
-                                    .setPackage("com.whatsapp"))
-                                choice = 0
-                            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-                            catch (_: Exception) { Toast.makeText(context,R.string.ci8_no_wa,Toast.LENGTH_SHORT).show() }
-                            finally { busy = false }
-                        }
-                    }) { Text(displayPhone(n)) }
-                }
+
             }
         },confirmButton = {
             if (choice == 2) TextButton(onClick = { choice = 0; edit() }) { Text(stringResource(R.string.edit_contact)) }

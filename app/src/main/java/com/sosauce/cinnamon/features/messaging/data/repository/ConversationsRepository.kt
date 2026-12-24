@@ -2,7 +2,16 @@
 
 package com.sosauce.cinnamon.features.messaging.data.repository
 
+import com.sosauce.cinnamon.features.messaging.data.model.partFilename
+import com.sosauce.cinnamon.features.messaging.data.model.attachmentName
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.shareIn
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.CoroutineScope
+import com.sosauce.cinnamon.core.datastore.UserPreferences
 import com.sosauce.cinnamon.core.book.PrivateBook
 import android.content.ContentUris
 import android.content.Context
@@ -35,12 +44,26 @@ import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.withContext
 
 
-class ConversationsRepository(private val context: Context) {
+class ConversationsRepository(
+    private val context: Context,
+    scope: CoroutineScope,
+    preferences: UserPreferences
+) {
+    // Inbox and detail screens use one index. Discard replay as soon as both leave.
+    val linkedIndex = combine(preferences.archivedConversations, observeConversationChanges()) { hidden, _ -> hidden }
+        .conflate()
+        .mapLatest { hidden ->
+            try { linkedRows(hidden) }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (_: RuntimeException) { emptyMap() }
+        }.distinctUntilChanged().flowOn(Dispatchers.IO)
+        .shareIn(scope, SharingStarted.WhileSubscribed(0,0), replay = 1)
+
 
 
     // Build a compact index rather than resolving all attachments and snippets. A shared
     // number, group thread, blocked address or hidden thread never bridges two histories.
-    suspend fun linkedRows(hidden: Set<String>): Map<Long,List<Long>> = withContext(Dispatchers.IO) {
+    private suspend fun linkedRows(hidden: Set<String>): Map<Long,List<Long>> = withContext(Dispatchers.IO) {
         if (!PermissionUtils.isDefaultSmsApp(context)) return@withContext emptyMap()
         val owners = hashMapOf<String,Long>()
         context.contentResolver.query(PrivateBook.phones,arrayOf("match_key","contact_id"),null,null,null)?.use { c ->
@@ -50,6 +73,7 @@ class ConversationsRepository(private val context: Context) {
                 if (k.isNotBlank()) owners[k] = if ((owners[k] ?: id) == id) id else -1L
             }
         }
+        if (owners.isEmpty()) return@withContext emptyMap()
         val byRecipient = hashMapOf<String,Pair<Long,String>>()
         context.contentResolver.query(Uri.withAppendedPath(MmsSms.CONTENT_URI,"canonical-addresses"),
             arrayOf("_id","address"),null,null,null)?.use { c ->
@@ -158,8 +182,8 @@ class ConversationsRepository(private val context: Context) {
         kotlinx.coroutines.flow.merge(
             context.contentResolver.observe(Telephony.Threads.CONTENT_URI),
             context.contentResolver.observe(PrivateBook.contacts).drop(1),
-            context.contentResolver.observe(BlockedNumberContract.BlockedNumbers.CONTENT_URI)
-        )
+            context.contentResolver.observe(BlockedNumberContract.BlockedNumbers.CONTENT_URI).drop(1)
+        ).conflate()
 
 
     /**
@@ -474,7 +498,7 @@ class ConversationsRepository(private val context: Context) {
 
         return Participant(
             rawNumber = number,
-            displayName = number.beautifyNumber(),
+            displayName = if (number.any(Char::isLetter)) number else number.beautifyNumber(),
             photoUriString = null,
             isBlocked = isBlocked
         )
@@ -538,6 +562,7 @@ class ConversationsRepository(private val context: Context) {
 
         val projection = arrayOf(
             Mms.Part.CONTENT_TYPE,
+            Mms.Part.FILENAME, Mms.Part.NAME, Mms.Part.CONTENT_LOCATION,
             Mms.Part.TEXT,
         )
         context.contentResolver.query(
@@ -550,14 +575,15 @@ class ConversationsRepository(private val context: Context) {
             var fallback = ""
             while (cursor.moveToNext()) {
                 val mimeType = cursor.getString(cursor.getColumnIndexOrThrow(Mms.Part.CONTENT_TYPE))
+                    ?.substringBefore(";")?.trim()?.lowercase() ?: "application/octet-stream"
+                if (mimeType == "application/smil") continue
                 fallback = when {
                     mimeType == "text/plain" -> {
-                        return cursor.getString(cursor.getColumnIndexOrThrow(Mms.Part.TEXT)) ?: ""
+                        cursor.getString(cursor.getColumnIndexOrThrow(Mms.Part.TEXT))?.takeIf { it.isNotBlank() }?.let { return it }
+                        attachmentName(cursor.partFilename(), mimeType, context.getString(R.string.attachment))
                     }
 
-                    mimeType.startsWith("image/") -> context.getString(R.string.image)
-                    mimeType.startsWith("video/") -> context.getString(R.string.video)
-                    else -> context.getString(R.string.attachment)
+                    else -> attachmentName(cursor.partFilename(), mimeType, context.getString(R.string.attachment))
                 }
             }
             return fallback

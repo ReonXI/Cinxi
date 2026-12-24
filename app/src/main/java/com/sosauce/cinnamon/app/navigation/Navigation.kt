@@ -10,7 +10,10 @@ import android.content.res.Resources
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ContentTransform
-import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
@@ -107,11 +110,13 @@ private fun tabMetadata(screen: Screen) = metadata {
 }
 
 private fun AnimatedContentTransitionScope<Scene<NavKey>>.tabTransition(): ContentTransform? {
-    if (initialState.metadata[TabIndex] == null) return null
-    if (targetState.metadata[TabIndex] == null) return null
-    return androidx.compose.animation.ContentTransform(
-        androidx.compose.animation.EnterTransition.None,
-        androidx.compose.animation.ExitTransition.None
+    val from = initialState.metadata[TabIndex] ?: return null
+    val to = targetState.metadata[TabIndex] ?: return null
+    val direction = to.compareTo(from)
+    return ContentTransform(
+        targetContentEnter = fadeIn(tween(145)) +
+            slideInHorizontally(tween(165)) { width -> direction * width / 24 },
+        initialContentExit = fadeOut(tween(110))
     )
 }
 
@@ -122,7 +127,15 @@ fun Nav(
 
     val context = LocalContext.current
     val resources = LocalResources.current
+    val roles = com.sosauce.cinnamon.core.utils.PermissionUtils.rememberRoles()
     val initialTab = rememberStartupTab() ?: return
+    if (roles == null) return
+    // The four normal tabs belong to this host. Detail destinations and
+    // prefilled dial intents keep their separate entry-scoped view models.
+    val tabOwner = checkNotNull(androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner.current)
+    val contactScroll = androidx.compose.foundation.lazy.rememberLazyListState()
+    val callScroll = androidx.compose.foundation.lazy.rememberLazyListState()
+    val dialScroll = androidx.compose.foundation.lazy.rememberLazyListState()
     val backStack = rememberNavBackStack(initialTab.tabToScreen())
 
     // Launched when a call/message is refused because Cinnamon isn't the default app for it
@@ -146,482 +159,488 @@ fun Nav(
         }.toMap()
     }
     CompositionLocalProvider(
+        com.sosauce.cinnamon.core.utils.PermissionUtils.LocalRoles provides roles,
         com.sosauce.cinnamon.core.utils.LocalIcons provides rememberPreference(PreferencesKeys.BRAND_ICONS, false).value,
         com.sosauce.cinnamon.core.utils.LocalTags provides indexed,
         LocalScreen provides (backStack.last() as Screen)
     ) {
-        SharedTransitionLayout {
-            NavDisplay(
-                backStack = backStack,
-                modifier = Modifier.background(MaterialTheme.colorScheme.background),
-                entryDecorators = listOf(
-                    rememberSaveableStateHolderNavEntryDecorator(),
-                    rememberViewModelStoreNavEntryDecorator()
-                ),
-                transitionSpec = { tabTransition() ?: navForwardTransition() },
-                predictivePopTransitionSpec = { navBackTransition() },
-                popTransitionSpec = { tabTransition() ?: navBackTransition() },
-                entryProvider = entryProvider {
+        NavDisplay(
+            backStack = backStack,
+            modifier = Modifier.background(MaterialTheme.colorScheme.background),
+            entryDecorators = listOf(
+                rememberSaveableStateHolderNavEntryDecorator(),
+                rememberViewModelStoreNavEntryDecorator()
+            ),
+            transitionSpec = { tabTransition() ?: navForwardTransition() },
+            predictivePopTransitionSpec = { navBackTransition() },
+            popTransitionSpec = { tabTransition() ?: navBackTransition() },
+            entryProvider = entryProvider {
 
-                    entry<Screen.Contacts>(metadata = ::tabMetadata) {
-                        val viewModel = koinViewModel<ContactsViewModel>()
-                        val state by viewModel.state.collectAsStateWithLifecycle()
-                        val contacts = viewModel.contacts.collectAsLazyPagingItems()
-                        var rawContactsToPick by remember { mutableStateOf<List<CuteRawContact>?>(null) }
+                entry<Screen.Contacts>(metadata = ::tabMetadata) {
+                    val viewModel = koinViewModel<ContactsViewModel>(viewModelStoreOwner = tabOwner)
+                    val state by viewModel.state.collectAsStateWithLifecycle()
+                    val contacts = viewModel.contacts.collectAsLazyPagingItems()
+                    var rawContactsToPick by remember { mutableStateOf<List<CuteRawContact>?>(null) }
 
-                        ObserveAsEvents(viewModel.events) { event ->
-                            when (event) {
-                                is ContactsEvent.DeleteError -> {
-                                    Toast.makeText(
-                                        context,
-                                        resources.getString(R.string.delete_contacts_error),
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                }
+                    ObserveAsEvents(viewModel.events) { event ->
+                        when (event) {
+                            is ContactsEvent.DeleteError -> {
+                                Toast.makeText(
+                                    context,
+                                    resources.getString(R.string.delete_contacts_error),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
 
-                                is ContactsEvent.RequestDefaultDialer -> requestDefaultDialer()
-                                is ContactsEvent.EditContact -> {
-                                    val onlyRawContact = event.rawContacts.singleOrNull()
-                                    if (onlyRawContact != null) {
-                                        backStack.navigate(Screen.ContactEditor(rawContactId = onlyRawContact.id))
-                                    } else {
-                                        rawContactsToPick = event.rawContacts
-                                    }
+                            is ContactsEvent.RequestDefaultDialer -> requestDefaultDialer()
+                            is ContactsEvent.EditContact -> {
+                                val onlyRawContact = event.rawContacts.singleOrNull()
+                                if (onlyRawContact != null) {
+                                    backStack.navigate(Screen.ContactEditor(rawContactId = onlyRawContact.id))
+                                } else {
+                                    rawContactsToPick = event.rawContacts
                                 }
                             }
                         }
-
-                        rawContactsToPick?.let { rawContacts ->
-                            AccountPickerDialog(
-                                rawContacts = rawContacts,
-                                onDismissRequest = { rawContactsToPick = null },
-                                onPickRawContact = { rawContactId ->
-                                    rawContactsToPick = null
-                                    backStack.navigate(Screen.ContactEditor(rawContactId = rawContactId))
-                                }
-                            )
-                        }
-
-                        CallConfirmationDialog(viewModel.callConfirmation)
-                        val simPicker by viewModel.simPicker.collectAsStateWithLifecycle()
-                        simPicker?.let { picker ->
-                            SimPickerDialog(
-                                state = picker,
-                                onPickSim = { viewModel.handleContactsAction(ContactsAction.PickSim(it)) },
-                                onDismissRequest = { viewModel.handleContactsAction(ContactsAction.DismissSimPicker) }
-                            )
-                        }
-
-                        ContactsScreen(
-                            state = state,
-                            contacts = contacts,
-                            textFieldState = viewModel.textFieldState,
-                            onNavigate = backStack::navigate,
-                            onHandleContactsAction = viewModel::handleContactsAction
-                        )
                     }
 
-                    entry<Screen.ContactDetails> { key ->
-
-                        val viewModel = koinViewModel<ContactDetailsViewModel>(
-                            parameters = { parametersOf(key.contactId) }
-                        )
-                        val state by viewModel.state.collectAsStateWithLifecycle()
-
-
-                        ObserveAsEvents(viewModel.events) { event ->
-                            when (event) {
-                                is ContactDetailsEvent.NoteSaved -> Toast.makeText(context,
-                                    if (event.ok) R.string.saved_to_contact_notes else R.string.couldnt_save_to_contact_notes,
-                                    Toast.LENGTH_SHORT).show()
-                                is ContactDetailsEvent.Error -> {
-                                    Toast.makeText(
-                                        context,
-                                        resources.getString(R.string.delete_contact_error),
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                }
-
-                                is ContactDetailsEvent.Success -> backStack.navigateBack()
-                                is ContactDetailsEvent.RequestDefaultDialer -> requestDefaultDialer()
-                                is ContactDetailsEvent.RingtoneError -> {
-                                    Toast.makeText(
-                                        context,
-                                        resources.getString(R.string.set_ringtone_error),
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                }
-
-                                is ContactDetailsEvent.SendToVoicemailError -> {
-                                    Toast.makeText(
-                                        context,
-                                        resources.getString(R.string.send_to_voicemail_error),
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                }
-                            }
-                        }
-
-                        CallConfirmationDialog(viewModel.callConfirmation)
-                        val simPicker by viewModel.simPicker.collectAsStateWithLifecycle()
-                        simPicker?.let { picker ->
-                            SimPickerDialog(
-                                state = picker,
-                                onPickSim = { viewModel.handleContactDetailsAction(ContactDetailsAction.PickSim(it)) },
-                                onDismissRequest = { viewModel.handleContactDetailsAction(ContactDetailsAction.DismissSimPicker) }
-                            )
-                        }
-
-                        ContactDetailsScreen(
-                            state = state,
-                            onNavigateBack = backStack::navigateBack,
-                            onNavigate = backStack::navigate,
-                            onHandleContactDetailsAction = viewModel::handleContactDetailsAction
-                        )
-                    }
-                    entry<Screen.Calls>(metadata = ::tabMetadata) {
-                        val viewModel = koinViewModel<CallLogsViewModel>()
-                        val state by viewModel.state.collectAsStateWithLifecycle()
-                        val callLogs = viewModel.callLogs.collectAsLazyPagingItems()
-
-                        ObserveAsEvents(viewModel.events) { event ->
-                            when (event) {
-                                CallLogsEvent.NoteFailed -> Toast.makeText(context, R.string.cinxi_save_error, Toast.LENGTH_SHORT).show()
-                                is CallLogsEvent.RequestDefaultDialer -> requestDefaultDialer()
-                            }
-                        }
-
-                        CallConfirmationDialog(viewModel.callConfirmation)
-                        val simPicker by viewModel.simPicker.collectAsStateWithLifecycle()
-                        simPicker?.let { picker ->
-                            SimPickerDialog(
-                                state = picker,
-                                onPickSim = { viewModel.handleCallLogsAction(CallLogsAction.PickSim(it)) },
-                                onDismissRequest = { viewModel.handleCallLogsAction(CallLogsAction.DismissSimPicker) }
-                            )
-                        }
-
-                        CallLogsScreen(
-                            state = state,
-                            callLogs = callLogs,
-                            textFieldState = viewModel.textFieldState,
-                            onNavigate = backStack::navigate,
-                            onHandleCallLogsActions = viewModel::handleCallLogsAction
-                        )
-                    }
-
-                    entry<Screen.Voicemail> {
-                        val viewModel = koinViewModel<VoicemailViewModel>()
-                        val state by viewModel.state.collectAsStateWithLifecycle()
-
-                        VoicemailScreen(
-                            state = state,
-                            textFieldState = viewModel.textFieldState,
-                            onNavigateUp = backStack::navigateBack,
-                            onNavigate = backStack::navigate,
-                            onDeleteVoicemails = viewModel::deleteVoicemails
-                        )
-                    }
-
-                    entry<Screen.Conversations>(metadata = ::tabMetadata) {
-
-                        val viewModel = koinViewModel<ConversationsViewModel>()
-                        val state by viewModel.state.collectAsStateWithLifecycle()
-                        val conversations = viewModel.conversations.collectAsLazyPagingItems()
-
-                        ObserveAsEvents(viewModel.events) { event ->
-                            when (event) {
-                                is ConversationsEvent.RequestDefaultDialer -> requestDefaultDialer()
-                            }
-                        }
-
-                        CallConfirmationDialog(viewModel.callConfirmation)
-                        val simPicker by viewModel.simPicker.collectAsStateWithLifecycle()
-                        simPicker?.let { picker ->
-                            SimPickerDialog(
-                                state = picker,
-                                onPickSim = { viewModel.handleThreadsAction(ConversationsAction.PickSim(it)) },
-                                onDismissRequest = { viewModel.handleThreadsAction(ConversationsAction.DismissSimPicker) }
-                            )
-                        }
-
-                        ConversationsScreen(
-                            state = state,
-                            conversations = conversations,
-                            textFieldState = viewModel.textFieldState,
-                            onNavigate = backStack::navigate,
-                            onDefaultSmsAppChanged = viewModel::onDefaultSmsAppChanged,
-                            onHandleConversationsAction = viewModel::handleThreadsAction
-                        )
-                    }
-
-                    entry<Screen.ConversationDetails> { key ->
-                        val viewModel = koinViewModel<ConversationDetailsViewModel>(
-                            parameters = { parametersOf(key.threadId) }
-                        )
-                        val state by viewModel.state.collectAsStateWithLifecycle()
-                        val messages = viewModel.messages.collectAsLazyPagingItems()
-
-                        LaunchedEffect(key.searchQuery) {
-                            if (key.searchQuery.isNotBlank()) {
-                                viewModel.handleConversationActions(
-                                    ConversationActions.OpenSearchWithQuery(key.searchQuery)
-                                )
-                            }
-                        }
-                        val lifecycleOwner = LocalLifecycleOwner.current
-                        val lifecycleState by lifecycleOwner.lifecycle.currentStateFlow.collectAsStateWithLifecycle()
-
-                        ObserveAsEvents(viewModel.events) { event ->
-                            when (event) {
-                                is ConversationDetailsEvents.RequestDefaultSmsApp -> requestDefaultSmsApp()
-                                is ConversationDetailsEvents.RequestDefaultDialer -> requestDefaultDialer()
-                                else -> showConversationEventToast(context, resources, event)
-                            }
-                        }
-
-                        // when new messages, block notifs for thread and remark it as read
-                        val newestMessage = if (messages.itemCount > 0) messages.peek(0) else null
-                        LaunchedEffect(newestMessage, lifecycleState) {
-                            if (lifecycleState == Lifecycle.State.RESUMED) {
-                                viewModel.handleConversationActions(ConversationActions.MarkAsRead)
-                                viewModel.handleConversationActions(ConversationActions.ClearThreadNotifications)
-                            }
-                        }
-
-                        RetainedEffect(state.settings.color) {
-                            ChatColor.color = state.settings.color
-                            onRetire { ChatColor.color = null }
-                        }
-                        CallConfirmationDialog(viewModel.callConfirmation)
-                        val simPicker by viewModel.simPicker.collectAsStateWithLifecycle()
-                        simPicker?.let { picker ->
-                            SimPickerDialog(
-                                state = picker,
-                                onPickSim = { viewModel.handleConversationActions(ConversationActions.PickSim(it)) },
-                                onDismissRequest = { viewModel.handleConversationActions(ConversationActions.DismissSimPicker) }
-                            )
-                        }
-
-                        ConversationDetailsScreen(
-                            state = state,
-                            messages = messages,
-                            searchTextFieldState = viewModel.searchTextFieldState,
-                            prefilledMessage = key.prefilledMessage,
-                            onNavigateUp = backStack::navigateBack,
-                            onNavigate = backStack::navigate,
-                            onDeleteConversation = viewModel::deleteConversation,
-                            onHandleConversationSettingsActions = viewModel::handleConversationSettingsActions,
-                            onHandleConversationActions = viewModel::handleConversationActions
-                        )
-
-                    }
-
-                    entry<Screen.ConversationTheming> { key ->
-                        val viewModel = koinViewModel<ThemingViewModel>(
-                            parameters = { parametersOf(key.threadId) }
-                        )
-                        val state by viewModel.state.collectAsStateWithLifecycle()
-
-                        ConversationTheming(
-                            state = state,
-                            onHandleConversationSettingsActions = viewModel::handleConversationSettingsActions,
-                            onNavigateBack = backStack::navigateBack
-                        )
-                    }
-
-                    entry<Screen.Dialer>(metadata = ::tabMetadata) { key ->
-                        val viewModel = koinViewModel<DialerViewModel>(
-                            parameters = { parametersOf(key.prefilledNumber) }
-                        )
-                        val state by viewModel.state.collectAsStateWithLifecycle()
-                        val contacts = viewModel.contacts.collectAsLazyPagingItems()
-
-                        ObserveAsEvents(viewModel.events) { event ->
-                            when (event) {
-                                is DialerEvent.RequestDefaultDialer -> requestDefaultDialer()
-                            }
-                        }
-
-                        CallConfirmationDialog(viewModel.callConfirmation)
-                        val simPicker by viewModel.simPicker.collectAsStateWithLifecycle()
-                        simPicker?.let { picker ->
-                            SimPickerDialog(
-                                state = picker,
-                                onPickSim = { viewModel.handleDialerAction(DialerAction.PickSim(it)) },
-                                onDismissRequest = { viewModel.handleDialerAction(DialerAction.DismissSimPicker) }
-                            )
-                        }
-
-                        DialerScreen(
-                            state = state,
-                            contacts = contacts,
-                            textFieldState = viewModel.textFieldState,
-                            onNavigate = backStack::navigate,
-                            onNavigateUp = backStack::navigateBack,
-                            onHandleDialerAction = viewModel::handleDialerAction
-                        )
-                    }
-
-                    entry<Screen.StartConversation> {
-
-                        val viewModel = koinViewModel<StartConversationViewModel>()
-                        val state by viewModel.state.collectAsStateWithLifecycle()
-                        val contacts = viewModel.contacts.collectAsLazyPagingItems()
-
-                        StartConversation(
-                            state = state,
-                            contacts = contacts,
-                            textFieldState = viewModel.textFieldState,
-                            onNavigateUp = backStack::navigateBack,
-                            onNavigate = backStack::navigate,
-                            onToggleGroupChatMode = viewModel::toggleGroupChatMode,
-                            onAddNumberToGroup = viewModel::addNumberToGroup
-                        )
-                    }
-
-                    entry<Screen.AboutConversation> { key ->
-                        val viewModel = koinViewModel<ConversationDetailsViewModel>(
-                            parameters = { parametersOf(key.threadId) }
-                        )
-                        val state by viewModel.state.collectAsStateWithLifecycle()
-                        val media by viewModel.media.collectAsStateWithLifecycle()
-
-                        ObserveAsEvents(viewModel.events) { event ->
-                            when (event) {
-                                is ConversationDetailsEvents.RequestDefaultSmsApp -> requestDefaultSmsApp()
-                                is ConversationDetailsEvents.RequestDefaultDialer -> requestDefaultDialer()
-                                else -> showConversationEventToast(context, resources, event)
-                            }
-                        }
-
-                        CallConfirmationDialog(viewModel.callConfirmation)
-                        val simPicker by viewModel.simPicker.collectAsStateWithLifecycle()
-                        simPicker?.let { picker ->
-                            SimPickerDialog(
-                                state = picker,
-                                onPickSim = { viewModel.handleConversationActions(ConversationActions.PickSim(it)) },
-                                onDismissRequest = { viewModel.handleConversationActions(ConversationActions.DismissSimPicker) }
-                            )
-                        }
-
-                        AboutConversationScreen(
-                            state = state,
-                            medias = media,
-                            onNavigateBack = backStack::navigateBack,
-                            onNavigate = backStack::navigate,
-                            onDeleteConversation = {
-                                viewModel.deleteConversation()
-                                backStack.navigate(Screen.Conversations)
-                                backStack.removeAll {
-                                    it is Screen.AboutConversation || it is Screen.ConversationDetails
-                                }
-                            },
-                            onHandleConversationActions = viewModel::handleConversationActions
-                        )
-                    }
-
-                    entry<Screen.Forwarding> { key ->
-                        val viewModel = koinViewModel<ForwardingViewModel>(
-                            parameters = { parametersOf(key.messageToForward) }
-                        )
-                        val state by viewModel.state.collectAsStateWithLifecycle()
-
-                        ForwardingScreen(
-                            state = state,
-                            textFieldState = viewModel.textFieldState,
-                            onNavigateBack = backStack::navigateBack,
-                            onNavigate = { screen ->
-                                backStack.navigate(screen)
-                                backStack.removeAll { it is Screen.Forwarding }
+                    rawContactsToPick?.let { rawContacts ->
+                        AccountPickerDialog(
+                            rawContacts = rawContacts,
+                            onDismissRequest = { rawContactsToPick = null },
+                            onPickRawContact = { rawContactId ->
+                                rawContactsToPick = null
+                                backStack.navigate(Screen.ContactEditor(rawContactId = rawContactId))
                             }
                         )
                     }
 
-                    entry<Screen.ArchivedThreads> {
-
-                        val viewModel = koinViewModel<ArchivedConversationsViewModel>()
-                        val state by viewModel.state.collectAsStateWithLifecycle()
-
-                        ObserveAsEvents(viewModel.events) { event ->
-                            when (event) {
-                                is ConversationsEvent.RequestDefaultDialer -> requestDefaultDialer()
-                            }
-                        }
-
-                        CallConfirmationDialog(viewModel.callConfirmation)
-                        val simPicker by viewModel.simPicker.collectAsStateWithLifecycle()
-                        simPicker?.let { picker ->
-                            SimPickerDialog(
-                                state = picker,
-                                onPickSim = { viewModel.handleThreadsAction(ConversationsAction.PickSim(it)) },
-                                onDismissRequest = { viewModel.handleThreadsAction(ConversationsAction.DismissSimPicker) }
-                            )
-                        }
-
-                        ArchivedConversationsScreen(
-                            state = state,
-                            textFieldState = viewModel.textFieldState,
-                            onNavigateUp = backStack::navigateBack,
-                            onNavigate = backStack::navigate,
-                            onHandleThreadsAction = viewModel::handleThreadsAction
+                    CallConfirmationDialog(viewModel.callConfirmation)
+                    val simPicker by viewModel.simPicker.collectAsStateWithLifecycle()
+                    simPicker?.let { picker ->
+                        SimPickerDialog(
+                            state = picker,
+                            onPickSim = { viewModel.handleContactsAction(ContactsAction.PickSim(it)) },
+                            onDismissRequest = { viewModel.handleContactsAction(ContactsAction.DismissSimPicker) }
                         )
                     }
 
-                    entry<Screen.BlockReport> {
-                        com.sosauce.cinnamon.settings.BlockReport { backStack.navigateBack() }
-                    }
-                    entry<Screen.Settings> {
-                        SettingsScreen(
-                            onReport = { backStack.navigate(Screen.BlockReport) },
-                            onNavigateUp = backStack::navigateBack,
-                            onNavigateToGlobalChatTheme = {
-                                backStack.navigate(Screen.ConversationTheming(GLOBAL_THREAD_ID))
-                            }
-                        )
-                    }
-
-                    entry<Screen.ContactEditor> { key ->
-
-                        val viewModel = koinViewModel<EditContactViewModel>(
-                            parameters = {
-                                val id = key.rawContactId ?: Long.MAX_VALUE
-                                parametersOf(id, key.prefilledNumber)
-                            }
-                        )
-                        val state by viewModel.state.collectAsStateWithLifecycle()
-
-                        ObserveAsEvents(viewModel.events) { event ->
-                            when (event) {
-                                is EditContactEvent.Error -> {
-                                    Toast.makeText(
-                                        context,
-                                        resources.getString(R.string.generic_error),
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                }
-
-                                is EditContactEvent.Success -> backStack.navigateBack()
-                                is EditContactEvent.GroupError -> {
-                                    Toast.makeText(
-                                        context,
-                                        resources.getString(R.string.label_error),
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                }
-                            }
-                        }
-
-                        EditContactScreen(
-                            state = state,
-                            onNavigateUp = backStack::navigateBack,
-                            onHandleContactSettingsAction = viewModel::handleContactSettingsAction,
-                            onHandeEditContactAction = viewModel::handleEditContactAction
-                        )
-                    }
+                    ContactsScreen(
+                        tabScroll = contactScroll,
+                        state = state,
+                        contacts = contacts,
+                        textFieldState = viewModel.textFieldState,
+                        onNavigate = backStack::navigate,
+                        onHandleContactsAction = viewModel::handleContactsAction
+                    )
                 }
-            )
-        }
+
+                entry<Screen.ContactDetails> { key ->
+
+                    val viewModel = koinViewModel<ContactDetailsViewModel>(
+                        parameters = { parametersOf(key.contactId) }
+                    )
+                    val state by viewModel.state.collectAsStateWithLifecycle()
+
+
+                    ObserveAsEvents(viewModel.events) { event ->
+                        when (event) {
+                            is ContactDetailsEvent.NoteSaved -> Toast.makeText(context,
+                                if (event.ok) R.string.saved_to_contact_notes else R.string.couldnt_save_to_contact_notes,
+                                Toast.LENGTH_SHORT).show()
+                            is ContactDetailsEvent.Error -> {
+                                Toast.makeText(
+                                    context,
+                                    resources.getString(R.string.delete_contact_error),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+
+                            is ContactDetailsEvent.Success -> backStack.navigateBack()
+                            is ContactDetailsEvent.RequestDefaultDialer -> requestDefaultDialer()
+                            is ContactDetailsEvent.RingtoneError -> {
+                                Toast.makeText(
+                                    context,
+                                    resources.getString(R.string.set_ringtone_error),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+
+                            is ContactDetailsEvent.SendToVoicemailError -> {
+                                Toast.makeText(
+                                    context,
+                                    resources.getString(R.string.send_to_voicemail_error),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
+                    }
+
+                    CallConfirmationDialog(viewModel.callConfirmation)
+                    val simPicker by viewModel.simPicker.collectAsStateWithLifecycle()
+                    simPicker?.let { picker ->
+                        SimPickerDialog(
+                            state = picker,
+                            onPickSim = { viewModel.handleContactDetailsAction(ContactDetailsAction.PickSim(it)) },
+                            onDismissRequest = { viewModel.handleContactDetailsAction(ContactDetailsAction.DismissSimPicker) }
+                        )
+                    }
+
+                    ContactDetailsScreen(
+                        state = state,
+                        onNavigateBack = backStack::navigateBack,
+                        onNavigate = backStack::navigate,
+                        onHandleContactDetailsAction = viewModel::handleContactDetailsAction
+                    )
+                }
+                entry<Screen.Calls>(metadata = ::tabMetadata) {
+                    val viewModel = koinViewModel<CallLogsViewModel>(viewModelStoreOwner = tabOwner)
+                    val state by viewModel.state.collectAsStateWithLifecycle()
+                    val callLogs = viewModel.callLogs.collectAsLazyPagingItems()
+
+                    ObserveAsEvents(viewModel.events) { event ->
+                        when (event) {
+                            CallLogsEvent.NoteFailed -> Toast.makeText(context, R.string.cinxi_save_error, Toast.LENGTH_SHORT).show()
+                            is CallLogsEvent.RequestDefaultDialer -> requestDefaultDialer()
+                        }
+                    }
+
+                    CallConfirmationDialog(viewModel.callConfirmation)
+                    val simPicker by viewModel.simPicker.collectAsStateWithLifecycle()
+                    simPicker?.let { picker ->
+                        SimPickerDialog(
+                            state = picker,
+                            onPickSim = { viewModel.handleCallLogsAction(CallLogsAction.PickSim(it)) },
+                            onDismissRequest = { viewModel.handleCallLogsAction(CallLogsAction.DismissSimPicker) }
+                        )
+                    }
+
+                    CallLogsScreen(
+                        tabScroll = callScroll,
+                        state = state,
+                        callLogs = callLogs,
+                        textFieldState = viewModel.textFieldState,
+                        onNavigate = backStack::navigate,
+                        onHandleCallLogsActions = viewModel::handleCallLogsAction
+                    )
+                }
+
+                entry<Screen.Voicemail> {
+                    val viewModel = koinViewModel<VoicemailViewModel>()
+                    val state by viewModel.state.collectAsStateWithLifecycle()
+
+                    VoicemailScreen(
+                        state = state,
+                        textFieldState = viewModel.textFieldState,
+                        onNavigateUp = backStack::navigateBack,
+                        onNavigate = backStack::navigate,
+                        onDeleteVoicemails = viewModel::deleteVoicemails
+                    )
+                }
+
+                entry<Screen.Conversations>(metadata = ::tabMetadata) {
+
+                    val viewModel = koinViewModel<ConversationsViewModel>(viewModelStoreOwner = tabOwner)
+                    val state by viewModel.state.collectAsStateWithLifecycle()
+                    val conversations = viewModel.conversations.collectAsLazyPagingItems()
+
+                    ObserveAsEvents(viewModel.events) { event ->
+                        when (event) {
+                            is ConversationsEvent.RequestDefaultDialer -> requestDefaultDialer()
+                        }
+                    }
+
+                    CallConfirmationDialog(viewModel.callConfirmation)
+                    val simPicker by viewModel.simPicker.collectAsStateWithLifecycle()
+                    simPicker?.let { picker ->
+                        SimPickerDialog(
+                            state = picker,
+                            onPickSim = { viewModel.handleThreadsAction(ConversationsAction.PickSim(it)) },
+                            onDismissRequest = { viewModel.handleThreadsAction(ConversationsAction.DismissSimPicker) }
+                        )
+                    }
+
+                    ConversationsScreen(
+                        inbox = viewModel,
+                        state = state,
+                        conversations = conversations,
+                        textFieldState = viewModel.textFieldState,
+                        onNavigate = backStack::navigate,
+                        onDefaultSmsAppChanged = viewModel::onDefaultSmsAppChanged,
+                        onHandleConversationsAction = viewModel::handleThreadsAction
+                    )
+                }
+
+                entry<Screen.ConversationDetails> { key ->
+                    val viewModel = koinViewModel<ConversationDetailsViewModel>(
+                        parameters = { parametersOf(key.threadId) }
+                    )
+                    val state by viewModel.state.collectAsStateWithLifecycle()
+                    val messages = viewModel.messages.collectAsLazyPagingItems()
+
+                    LaunchedEffect(key.searchQuery) {
+                        if (key.searchQuery.isNotBlank()) {
+                            viewModel.handleConversationActions(
+                                ConversationActions.OpenSearchWithQuery(key.searchQuery)
+                            )
+                        }
+                    }
+                    val lifecycleOwner = LocalLifecycleOwner.current
+                    val lifecycleState by lifecycleOwner.lifecycle.currentStateFlow.collectAsStateWithLifecycle()
+
+                    ObserveAsEvents(viewModel.events) { event ->
+                        when (event) {
+                            is ConversationDetailsEvents.RequestDefaultSmsApp -> requestDefaultSmsApp()
+                            is ConversationDetailsEvents.RequestDefaultDialer -> requestDefaultDialer()
+                            else -> showConversationEventToast(context, resources, event)
+                        }
+                    }
+
+                    // when new messages, block notifs for thread and remark it as read
+                    val newestMessage = if (messages.itemCount > 0) messages.peek(0) else null
+                    LaunchedEffect(newestMessage, lifecycleState) {
+                        if (lifecycleState == Lifecycle.State.RESUMED) {
+                            viewModel.handleConversationActions(ConversationActions.MarkAsRead)
+                            viewModel.handleConversationActions(ConversationActions.ClearThreadNotifications)
+                        }
+                    }
+
+                    RetainedEffect(state.settings.color) {
+                        ChatColor.color = state.settings.color
+                        onRetire { ChatColor.color = null }
+                    }
+                    CallConfirmationDialog(viewModel.callConfirmation)
+                    val simPicker by viewModel.simPicker.collectAsStateWithLifecycle()
+                    simPicker?.let { picker ->
+                        SimPickerDialog(
+                            state = picker,
+                            onPickSim = { viewModel.handleConversationActions(ConversationActions.PickSim(it)) },
+                            onDismissRequest = { viewModel.handleConversationActions(ConversationActions.DismissSimPicker) }
+                        )
+                    }
+
+                    ConversationDetailsScreen(
+                        state = state,
+                        messages = messages,
+                        searchTextFieldState = viewModel.searchTextFieldState,
+                        prefilledMessage = key.prefilledMessage,
+                        onNavigateUp = backStack::navigateBack,
+                        onNavigate = backStack::navigate,
+                        onDeleteConversation = viewModel::deleteConversation,
+                        onHandleConversationSettingsActions = viewModel::handleConversationSettingsActions,
+                        onHandleConversationActions = viewModel::handleConversationActions
+                    )
+
+                }
+
+                entry<Screen.ConversationTheming> { key ->
+                    val viewModel = koinViewModel<ThemingViewModel>(
+                        parameters = { parametersOf(key.threadId) }
+                    )
+                    val state by viewModel.state.collectAsStateWithLifecycle()
+
+                    ConversationTheming(
+                        state = state,
+                        onHandleConversationSettingsActions = viewModel::handleConversationSettingsActions,
+                        onNavigateBack = backStack::navigateBack
+                    )
+                }
+
+                entry<Screen.Dialer>(metadata = ::tabMetadata) { key ->
+                    val viewModel = if (key.prefilledNumber.isEmpty()) {
+                        koinViewModel<DialerViewModel>(viewModelStoreOwner = tabOwner,
+                            parameters = { parametersOf("") })
+                    } else koinViewModel<DialerViewModel>(
+                        parameters = { parametersOf(key.prefilledNumber) }
+                    )
+                    val state by viewModel.state.collectAsStateWithLifecycle()
+                    val contacts = viewModel.contacts.collectAsLazyPagingItems()
+
+                    ObserveAsEvents(viewModel.events) { event ->
+                        when (event) {
+                            is DialerEvent.RequestDefaultDialer -> requestDefaultDialer()
+                        }
+                    }
+
+                    CallConfirmationDialog(viewModel.callConfirmation)
+                    val simPicker by viewModel.simPicker.collectAsStateWithLifecycle()
+                    simPicker?.let { picker ->
+                        SimPickerDialog(
+                            state = picker,
+                            onPickSim = { viewModel.handleDialerAction(DialerAction.PickSim(it)) },
+                            onDismissRequest = { viewModel.handleDialerAction(DialerAction.DismissSimPicker) }
+                        )
+                    }
+
+                    DialerScreen(
+                        tabScroll = if (key.prefilledNumber.isEmpty()) dialScroll else androidx.compose.foundation.lazy.rememberLazyListState(),
+                        state = state,
+                        contacts = contacts,
+                        textFieldState = viewModel.textFieldState,
+                        onNavigate = backStack::navigate,
+                        onNavigateUp = backStack::navigateBack,
+                        onHandleDialerAction = viewModel::handleDialerAction
+                    )
+                }
+
+                entry<Screen.StartConversation> {
+
+                    val viewModel = koinViewModel<StartConversationViewModel>()
+                    val state by viewModel.state.collectAsStateWithLifecycle()
+                    val contacts = viewModel.contacts.collectAsLazyPagingItems()
+
+                    StartConversation(
+                        state = state,
+                        contacts = contacts,
+                        textFieldState = viewModel.textFieldState,
+                        onNavigateUp = backStack::navigateBack,
+                        onNavigate = backStack::navigate,
+                        onToggleGroupChatMode = viewModel::toggleGroupChatMode,
+                        onAddNumberToGroup = viewModel::addNumberToGroup
+                    )
+                }
+
+                entry<Screen.AboutConversation> { key ->
+                    val viewModel = koinViewModel<ConversationDetailsViewModel>(
+                        parameters = { parametersOf(key.threadId) }
+                    )
+                    val state by viewModel.state.collectAsStateWithLifecycle()
+                    val media by viewModel.media.collectAsStateWithLifecycle()
+
+                    ObserveAsEvents(viewModel.events) { event ->
+                        when (event) {
+                            is ConversationDetailsEvents.RequestDefaultSmsApp -> requestDefaultSmsApp()
+                            is ConversationDetailsEvents.RequestDefaultDialer -> requestDefaultDialer()
+                            else -> showConversationEventToast(context, resources, event)
+                        }
+                    }
+
+                    CallConfirmationDialog(viewModel.callConfirmation)
+                    val simPicker by viewModel.simPicker.collectAsStateWithLifecycle()
+                    simPicker?.let { picker ->
+                        SimPickerDialog(
+                            state = picker,
+                            onPickSim = { viewModel.handleConversationActions(ConversationActions.PickSim(it)) },
+                            onDismissRequest = { viewModel.handleConversationActions(ConversationActions.DismissSimPicker) }
+                        )
+                    }
+
+                    AboutConversationScreen(
+                        state = state,
+                        medias = media,
+                        onNavigateBack = backStack::navigateBack,
+                        onNavigate = backStack::navigate,
+                        onDeleteConversation = {
+                            viewModel.deleteConversation()
+                            backStack.navigate(Screen.Conversations)
+                            backStack.removeAll {
+                                it is Screen.AboutConversation || it is Screen.ConversationDetails
+                            }
+                        },
+                        onHandleConversationActions = viewModel::handleConversationActions
+                    )
+                }
+
+                entry<Screen.Forwarding> { key ->
+                    val viewModel = koinViewModel<ForwardingViewModel>(
+                        parameters = { parametersOf(key.messageToForward) }
+                    )
+                    val state by viewModel.state.collectAsStateWithLifecycle()
+
+                    ForwardingScreen(
+                        state = state,
+                        textFieldState = viewModel.textFieldState,
+                        onNavigateBack = backStack::navigateBack,
+                        onNavigate = { screen ->
+                            backStack.navigate(screen)
+                            backStack.removeAll { it is Screen.Forwarding }
+                        }
+                    )
+                }
+
+                entry<Screen.ArchivedThreads> {
+
+                    val viewModel = koinViewModel<ArchivedConversationsViewModel>()
+                    val state by viewModel.state.collectAsStateWithLifecycle()
+
+                    ObserveAsEvents(viewModel.events) { event ->
+                        when (event) {
+                            is ConversationsEvent.RequestDefaultDialer -> requestDefaultDialer()
+                        }
+                    }
+
+                    CallConfirmationDialog(viewModel.callConfirmation)
+                    val simPicker by viewModel.simPicker.collectAsStateWithLifecycle()
+                    simPicker?.let { picker ->
+                        SimPickerDialog(
+                            state = picker,
+                            onPickSim = { viewModel.handleThreadsAction(ConversationsAction.PickSim(it)) },
+                            onDismissRequest = { viewModel.handleThreadsAction(ConversationsAction.DismissSimPicker) }
+                        )
+                    }
+
+                    ArchivedConversationsScreen(
+                        state = state,
+                        textFieldState = viewModel.textFieldState,
+                        onNavigateUp = backStack::navigateBack,
+                        onNavigate = backStack::navigate,
+                        onHandleThreadsAction = viewModel::handleThreadsAction
+                    )
+                }
+
+                entry<Screen.BlockReport> {
+                    com.sosauce.cinnamon.settings.BlockReport { backStack.navigateBack() }
+                }
+                entry<Screen.Settings> {
+                    SettingsScreen(
+                        onReport = { backStack.navigate(Screen.BlockReport) },
+                        onNavigateUp = backStack::navigateBack,
+                        onNavigateToGlobalChatTheme = {
+                            backStack.navigate(Screen.ConversationTheming(GLOBAL_THREAD_ID))
+                        }
+                    )
+                }
+
+                entry<Screen.ContactEditor> { key ->
+
+                    val viewModel = koinViewModel<EditContactViewModel>(
+                        parameters = {
+                            val id = key.rawContactId ?: Long.MAX_VALUE
+                            parametersOf(id, key.prefilledNumber)
+                        }
+                    )
+                    val state by viewModel.state.collectAsStateWithLifecycle()
+
+                    ObserveAsEvents(viewModel.events) { event ->
+                        when (event) {
+                            is EditContactEvent.Error -> {
+                                Toast.makeText(
+                                    context,
+                                    resources.getString(R.string.generic_error),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+
+                            is EditContactEvent.Success -> backStack.navigateBack()
+                            is EditContactEvent.GroupError -> {
+                                Toast.makeText(
+                                    context,
+                                    resources.getString(R.string.label_error),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
+                    }
+
+                    EditContactScreen(
+                        state = state,
+                        onNavigateUp = backStack::navigateBack,
+                        onHandleContactSettingsAction = viewModel::handleContactSettingsAction,
+                        onHandeEditContactAction = viewModel::handleEditContactAction
+                    )
+                }
+            }
+        )
     }
 
 }

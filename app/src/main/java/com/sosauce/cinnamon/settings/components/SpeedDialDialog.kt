@@ -2,7 +2,6 @@
 
 package com.sosauce.cinnamon.settings.components
 
-import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -177,43 +176,41 @@ private fun SpeedDialContactPicker(
             Scaffold(
                 bottomBar = { CuteNavigationButton(onNavigateUp = onDismissRequest) }
             ) { paddingValues ->
-                SharedTransitionLayout {
-                    LoadingBox(
-                        isLoading = state.isLoading
+                LoadingBox(
+                    isLoading = state.isLoading
+                ) {
+                    LazyColumn(
+                        contentPadding = paddingValues,
+                        modifier = Modifier.padding(horizontal = 10.dp)
                     ) {
-                        LazyColumn(
-                            contentPadding = paddingValues,
-                            modifier = Modifier.padding(horizontal = 10.dp)
-                        ) {
-                            contactsList(
-                                favorites = state.favorites,
-                                contacts = contacts,
-                                emptyState = {
-                                    NoXFound(
-                                        headlineText = R.string.no_contacts_found,
-                                        bodyText = R.string.no_contacts_found_desc,
-                                        icon = R.drawable.contacts
-                                    )
-                                },
-                                favoriteContactItem = { contact ->
-                                    FavoriteContact(
-                                        modifier = Modifier.animateItem(),
-                                        contact = contact,
-                                        isSelected = false,
-                                        onClick = { onContactClick(contact) },
-                                        onLongClick = {},
-                                        showNumber = true
-                                    )
-                                }
-                            ) { contact ->
-                                ContactListItem(
+                        contactsList(
+                            favorites = state.favorites,
+                            contacts = contacts,
+                            emptyState = {
+                                NoXFound(
+                                    headlineText = R.string.no_contacts_found,
+                                    bodyText = R.string.no_contacts_found_desc,
+                                    icon = R.drawable.contacts
+                                )
+                            },
+                            favoriteContactItem = { contact ->
+                                FavoriteContact(
                                     modifier = Modifier.animateItem(),
                                     contact = contact,
                                     isSelected = false,
                                     onClick = { onContactClick(contact) },
+                                    onLongClick = {},
                                     showNumber = true
                                 )
                             }
+                        ) { contact ->
+                            ContactListItem(
+                                modifier = Modifier.animateItem(),
+                                contact = contact,
+                                isSelected = false,
+                                onClick = { onContactClick(contact) },
+                                showNumber = true
+                            )
                         }
                     }
                 }

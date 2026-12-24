@@ -17,7 +17,8 @@ fun Call.Details.contactNameApi30(): String? {
 val Call.Details.carrierName: String?
     get() = callerDisplayName?.takeIf {
         callerDisplayNamePresentation == TelecomManager.PRESENTATION_ALLOWED && it.isNotBlank()
-    }
+    }?.filterNot { it.isISOControl() || it.category == CharCategory.FORMAT }
+        ?.trim()?.take(90)?.takeIf { it.isNotBlank() }
 
 val Call.Details.contactPhotoApi34
     get() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) contactPhotoUri else null

@@ -22,7 +22,8 @@ data class CallInfo(
     val direction: CallDirection,
     val phoneAccountHandle: PhoneAccountHandle?,
     val parentCallId: String?,
-    val childCallIds: List<String>
+    val childCallIds: List<String>,
+    val verifiedNumber: Boolean = false
 )
 
 enum class CallState {

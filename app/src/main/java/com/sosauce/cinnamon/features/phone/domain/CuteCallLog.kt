@@ -42,5 +42,6 @@ enum class CallType {
     INCOMING,
     OUTGOING,
     MISSED,
-    REJECTED
+    REJECTED,
+    USER_ENDED
 }

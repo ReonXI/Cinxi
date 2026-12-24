@@ -3,7 +3,6 @@
 package com.sosauce.cinnamon.features.contacts.presentation
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Arrangement
@@ -58,10 +57,10 @@ import com.sosauce.cinnamon.core.utils.PermissionUtils
 import com.sosauce.cinnamon.core.utils.selfAlignHorizontally
 import com.sosauce.cinnamon.features.contacts.domain.CuteContact
 import com.sosauce.cinnamon.features.contacts.presentation.components.ContactSwipeBox
-import com.sosauce.cinnamon.features.contacts.presentation.components.FavoriteContact
+import androidx.compose.foundation.lazy.itemsIndexed
 import com.sosauce.cinnamon.setup.SetupDefaultDialerScreen
 import com.sosauce.nekobites.animations.AnimatedFab
-import com.sosauce.nekobites.components.LoadingBox
+import com.sosauce.cinnamon.core.ui.components.LoadingBox
 import com.sosauce.nekobites.components.NoXFound
 import com.sosauce.nekobites.components.SelectOverlayAction
 import com.sosauce.nekobites.components.SelectOverlayItem
@@ -69,7 +68,8 @@ import com.sosauce.sweetselect.rememberSweetSelectState
 import kotlin.uuid.ExperimentalUuidApi
 
 @Composable
-fun SharedTransitionScope.ContactsScreen(
+fun ContactsScreen(
+    tabScroll: androidx.compose.foundation.lazy.LazyListState,
     state: ContactsState,
     contacts: LazyPagingItems<ContactsListItem>,
     textFieldState: TextFieldState,
@@ -226,7 +226,7 @@ fun SharedTransitionScope.ContactsScreen(
         }
 
         LoadingBox(
-            isLoading = state.isLoading
+            isLoading = state.isLoading && contacts.itemCount == 0 && state.favorites.isEmpty()
         ) {
             PullToRefreshBox(
                 modifier = Modifier.fillMaxSize(),
@@ -245,6 +245,7 @@ fun SharedTransitionScope.ContactsScreen(
                 }
             ) {
                 LazyColumn(
+                    state = tabScroll,
                     modifier = Modifier.fillMaxSize().padding(paddingValues)
                 ) {
                     // selects the contact while in selection mode, opens it otherwise
@@ -256,7 +257,7 @@ fun SharedTransitionScope.ContactsScreen(
                         }
                     }
 
-                    contactsList(
+                    groupedBook(
                         favorites = state.favorites,
                         contacts = contacts,
                         emptyState = {
@@ -266,37 +267,11 @@ fun SharedTransitionScope.ContactsScreen(
                                 icon = R.drawable.contacts
                             )
                         },
-                        favoriteContactItem = { contact ->
-
-                            val isSelected by sweetSelectState.isSelectedAsState(contact)
-
-                            SelectOverlayItem(
-                                modifier = Modifier.animateItem(),
-                                enabled = !sweetSelectState.isInSelectionMode,
-                                actions = contactSelectActions(contact, onHandleContactsAction),
-                                onSelect = { sweetSelectState.toggle(contact) }
-                            ) { showOverlay ->
-                                FavoriteContact(
-                                    contact = contact,
-                                    isSelected = isSelected,
-                                    onClick = { onContactClick(contact) },
-                                    onLongClick = {
-                                        if (sweetSelectState.isInSelectionMode) {
-                                            sweetSelectState.toggle(contact)
-                                        } else {
-                                            showOverlay()
-                                        }
-                                    },
-                                    showNumber = false
-                                )
-                            }
-                        }
-                    ) { contact ->
-
+                    ) { contact, first, last ->
                         val isSelected by sweetSelectState.isSelectedAsState(contact)
 
                         SelectOverlayItem(
-                            modifier = Modifier.animateItem(),
+                            modifier = Modifier.padding(horizontal = 6.dp),
                             enabled = !sweetSelectState.isInSelectionMode,
                             actions = contactSelectActions(contact, onHandleContactsAction),
                             onSelect = { sweetSelectState.toggle(contact) }
@@ -310,6 +285,7 @@ fun SharedTransitionScope.ContactsScreen(
                                 onNavigate = onNavigate
                             ) {
                                 ContactListItem(
+                                    groupShape = com.sosauce.nekobites.utils.groupedShape(isFirst = first, isLast = last),
                                     contact = contact,
                                     isSelected = isSelected,
                                     onClick = { onContactClick(contact) },
@@ -421,81 +397,43 @@ fun LazyListScope.contactsList(
 fun LazyPagingItems<ContactsListItem>.loadedContacts(): List<CuteContact> =
     itemSnapshotList.items.mapNotNull { (it as? ContactsListItem.Contact)?.contact }
 
-//fun LazyListScope.groupedContactsList(
-//    contacts: List<CuteContact>,
-//    onContactClicked: (CuteContact) -> Unit,
-//    showPhoneNumbers: Boolean = false,
-//    sharedTransitionScope: SharedTransitionScope,
-//    emptyState: @Composable () -> Unit
-//) {
-//
-//    if (contacts.isNotEmpty()) {
-//
-//        val (favorites, nonFavorites) = contacts.partition { it.isFavorite }
-//
-//        if (favorites.isNotEmpty()) {
-//            item(LazyListKeys.FAVORITE_CONTACTS) {
-//                Row(
-//                    verticalAlignment = Alignment.CenterVertically,
-//                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-//                ) {
-//                    Icon(
-//                        painter = painterResource(R.drawable.favorite_filled),
-//                        contentDescription = null,
-//                        modifier = Modifier.size(18.dp),
-//                        tint = MaterialTheme.colorScheme.primary
-//                    )
-//                    Spacer(Modifier.width(5.dp))
-//                    Text(
-//                        text = pluralStringResource(R.plurals.favorites, favorites.size),
-//                        style = MaterialTheme.typography.bodyLargeEmphasized.copy(
-//                            color = MaterialTheme.colorScheme.primary
-//                        )
-//                    )
-//                }
-//            }
-//            with(sharedTransitionScope) {
-//                items(
-//                    items = favorites,
-//                    key = { contact -> contact.id }
-//                ) { contact ->
-//                    ContactListItem(
-//                        modifier = Modifier.animateItem(),
-//                        contact = contact,
-//                        onClick = { onContactClicked(contact) },
-//                        showNumber = showPhoneNumbers
-//                    )
-//                }
-//            }
-//        }
-//
-//
-//        nonFavorites.groupBy { it.displayName.firstOrNull()?.uppercaseChar() ?: '#' }.toSortedMap().forEach { (letter, contacts) ->
-//            item {
-//                Text(
-//                    text = letter.toString(),
-//                    style = MaterialTheme.typography.bodyLargeEmphasized.copy(
-//                        color = MaterialTheme.colorScheme.primary
-//                    ),
-//                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
-//                )
-//            }
-//            with(sharedTransitionScope) {
-//                items(
-//                    items = contacts,
-//                    key = { contact -> contact.id }
-//                ) { contact ->
-//                    ContactListItem(
-//                        modifier = Modifier.animateItem(),
-//                        contact = contact,
-//                        onClick = { onContactClicked(contact) },
-//                        showNumber = showPhoneNumbers
-//                    )
-//                }
-//            }
-//        }
-//    } else {
-//        item { emptyState() }
-//    }
-//
-//}
+// Only Contacts uses this layout. The dialler and number pickers keep their own favourites.
+private fun LazyListScope.groupedBook(
+    favorites: List<CuteContact>,
+    contacts: LazyPagingItems<ContactsListItem>,
+    emptyState: @Composable LazyItemScope.() -> Unit,
+    row: @Composable (CuteContact, Boolean, Boolean) -> Unit
+) {
+    if (favorites.isNotEmpty()) {
+        item(key = "book:star", contentType = "section") {
+            BookHeading(stringResource(R.string.ci12_favorites))
+        }
+        itemsIndexed(favorites, key = { _, contact -> "star:${contact.id}" },
+            contentType = { _, _ -> "bookRow" }) { position, contact ->
+            row(contact, position == 0, position == favorites.lastIndex)
+        }
+    }
+    items(count = contacts.itemCount, key = contacts.itemKey { it.key },
+        contentType = contacts.itemContentType { if (it is ContactsListItem.Header) "section" else "bookRow" }
+    ) { index ->
+        when (val item = contacts[index]) {
+            is ContactsListItem.Header -> BookHeading(item.letter)
+            is ContactsListItem.Contact -> {
+                val first = index == 0 || contacts.peek(index - 1) is ContactsListItem.Header
+                val last = index + 1 >= contacts.itemCount || contacts.peek(index + 1) is ContactsListItem.Header
+                row(item.contact, first, last)
+            }
+            null -> Unit
+        }
+    }
+    if (favorites.isEmpty() && contacts.itemCount == 0 && contacts.loadState.refresh is LoadState.NotLoading)
+        item(key = LazyListKeys.EMPTY_STATE) { emptyState() }
+    pagingLoadStates(contacts)
+}
+
+@Composable
+private fun BookHeading(title: String) {
+    Text(title, color = MaterialTheme.colorScheme.primary,
+        style = MaterialTheme.typography.labelLarge,
+        modifier = Modifier.padding(start = 30.dp, top = 14.dp, bottom = 8.dp))
+}

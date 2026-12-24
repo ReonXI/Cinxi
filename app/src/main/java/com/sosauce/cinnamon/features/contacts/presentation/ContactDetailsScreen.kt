@@ -3,7 +3,6 @@
 package com.sosauce.cinnamon.features.contacts.presentation
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
@@ -18,7 +17,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -67,7 +65,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
-import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import coil3.compose.AsyncImage
 import com.skydoves.cloudy.cloudy
 import com.sosauce.cinnamon.R
@@ -78,15 +75,14 @@ import com.sosauce.cinnamon.core.ui.components.dialogs.BlockUnblockDialog
 import com.sosauce.cinnamon.core.ui.components.items.CuteListItem
 import com.sosauce.cinnamon.core.ui.components.items.CuteListItemDefaults
 import com.sosauce.cinnamon.core.ui.components.text.HeaderText
-import com.sosauce.cinnamon.core.utils.SharedTransitionKeys
 import com.sosauce.cinnamon.features.contacts.presentation.components.ContactActionsRow
 import com.sosauce.cinnamon.features.contacts.presentation.components.ContactInfos
 import com.sosauce.cinnamon.features.contacts.presentation.components.dialogs.DeleteContactDialog
-import com.sosauce.nekobites.components.LoadingBox
+import com.sosauce.cinnamon.core.ui.components.LoadingBox
 import kotlinx.coroutines.launch
 
 @Composable
-fun SharedTransitionScope.ContactDetailsScreen(
+fun ContactDetailsScreen(
     state: ContactDetailsState,
     onNavigateBack: () -> Unit,
     onNavigate: (Screen) -> Unit,
@@ -216,8 +212,9 @@ fun SharedTransitionScope.ContactDetailsScreen(
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
+                    .padding(bottom = pv.calculateBottomPadding())
                     .verticalScroll(scrollState)
-                    .padding(PaddingValues(bottom = pv.calculateBottomPadding()))
+                    .padding(bottom = 16.dp)
             ) {
                 Box(
                     modifier = Modifier.fillMaxWidth(),
@@ -228,17 +225,13 @@ fun SharedTransitionScope.ContactDetailsScreen(
                             .fillMaxWidth()
                             .height(posterHeight + 20.dp) // keep the 20.dp pls
                             .align(Alignment.TopCenter)
-                            .sharedElement(
-                                sharedContentState = rememberSharedContentState(SharedTransitionKeys.CONTACT_POSTER),
-                                animatedVisibilityScope = LocalNavAnimatedContentScope.current
-                            )
                     ) {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .background(MaterialTheme.colorScheme.surfaceContainer)
                         )
-                        AsyncImage(
+                        if (state.settings.poster.isNotBlank()) AsyncImage(
                             model = state.settings.poster,
                             contentDescription = null,
                             modifier = Modifier
@@ -262,14 +255,9 @@ fun SharedTransitionScope.ContactDetailsScreen(
                         ) {
                             Text(
                                 text = com.sosauce.cinnamon.core.utils.mixedText(com.sosauce.cinnamon.core.utils.displayNameOrPhone(title, state.contact.phoneNumbers.firstOrNull()?.number.orEmpty())),
-                                modifier = Modifier
-                                    .sharedBounds(
-                                        sharedContentState = rememberSharedContentState(
-                                            SharedTransitionKeys.CONTACT_NAME + state.contact.id
-                                        ),
-                                        animatedVisibilityScope = LocalNavAnimatedContentScope.current
-                                    )
-                                    .basicMarquee(),
+                                maxLines = 2,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                 style = MaterialTheme.typography.headlineLargeEmphasized
                             )
                             ServiceLabel(state.contact.displayName, state.contact.id, state.contact.phoneNumbers.firstOrNull { com.sosauce.cinnamon.core.utils.directoryMatch(it.number) }?.number, profile = true)
@@ -278,14 +266,14 @@ fun SharedTransitionScope.ContactDetailsScreen(
                             state.details.company?.takeUnless { it.isBlank() || it.equals(title,true) }?.let {
                                 DetailsChip(icon = R.drawable.company,text = it)
                             }
-                            Spacer(Modifier.height(12.dp))
+                            if (!memory) Spacer(Modifier.height(12.dp))
                             if (channels != null && !memory && !personal) ContactActionsRow(
                                 state = state,
                                 onNavigate = onNavigate,
                                 onHandleContactDetailsAction = onHandleContactDetailsAction,
                                 onPlayFavoriteAnimation = {}
                             )
-                            Spacer(Modifier.height(16.dp))
+                            Spacer(Modifier.height(if (memory) 6.dp else 16.dp))
                             if (memory) Text(stringResource(R.string.ci10_memory),style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.primary)
                             ContactInfos(
@@ -393,13 +381,7 @@ fun SharedTransitionScope.ContactDetailsScreen(
                     ) {
                         DefaultContactIcon(
                             firstLetter = state.contact.displayName.firstOrNull(),
-                            modifier = Modifier
-                                .sharedElement(
-                                    sharedContentState = rememberSharedContentState(
-                                        SharedTransitionKeys.CONTACT_PFP
-                                    ),
-                                    animatedVisibilityScope = LocalNavAnimatedContentScope.current
-                                ),
+                            color = com.sosauce.cinnamon.core.ui.components.contactTint(state.contact.id),
                             size = iconSize,
                             contactPfp = state.details.photo,
                             shape = MaterialShapes.Circle.toShape()

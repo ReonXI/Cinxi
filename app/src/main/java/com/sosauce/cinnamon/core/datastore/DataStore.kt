@@ -30,6 +30,7 @@ private const val PREFERENCES_NAME = "settings"
 val Context.dataStore: DataStore<Preferences> by preferencesDataStore(PREFERENCES_NAME)
 
 data object PreferencesKeys {
+    val FONT_PERCENT = intPreferencesKey("cinxi_font_percent")
     val FILTER_ENABLED = booleanPreferencesKey("filter_enabled")
     val FILTER_PAUSE = longPreferencesKey("filter_pause")
     val FILTER_EXCEPTIONS = stringSetPreferencesKey("filter_exceptions")

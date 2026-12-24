@@ -109,6 +109,8 @@ private fun MmsAttachmentRouter(
         }
     }
 
+    if (isMedia) Text(text = details.filename, maxLines = 1,
+        modifier = Modifier.basicMarquee(), style = MaterialTheme.typography.labelSmallEmphasized)
     when {
         details.attachmentType == AttachmentType.IMAGE -> ImageAttachment(
             image = uri,
@@ -130,7 +132,7 @@ private fun MmsAttachmentRouter(
                 bubbleColor = bubbleColor,
                 sandwichPosition = sandwichPosition,
                 messageType = messageType,
-                title = contactName,
+                title = "$contactName · ${details.filename}",
                 leadingContent = {
                     DefaultContactIcon(
                         firstLetter = contactName.firstOrNull()
@@ -182,12 +184,12 @@ private fun FileAttachment(
             Column {
                 Text(
                     text = title,
-                    maxLines = 1,
-                    modifier = Modifier.basicMarquee(),
+                    maxLines = 4,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.bodyMediumEmphasized
                 )
                 Text(
-                    text = Formatter.formatFileSize(context, details.size),
+                    text = if (details.size >= 0) Formatter.formatFileSize(context, details.size) else context.getString(R.string.unknown),
                     style = MaterialTheme.typography.labelSmallEmphasized
                 )
             }

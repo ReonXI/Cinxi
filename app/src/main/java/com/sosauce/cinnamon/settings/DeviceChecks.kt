@@ -24,6 +24,10 @@ object FrameSummary {
     private val total = AtomicLong()
     private val slow = AtomicLong()
     private val worst = AtomicLong()
+    private val pauses = AtomicLong()
+    private val layout = AtomicLong()
+    private val drawing = AtomicLong()
+    private val waiting = AtomicLong()
 
     fun observe(window: Window): () -> Unit {
         val worker = HandlerThread("CinxiFrames", android.os.Process.THREAD_PRIORITY_BACKGROUND).apply { start() }
@@ -31,7 +35,13 @@ object FrameSummary {
             val ms = metrics.getMetric(FrameMetrics.TOTAL_DURATION) / 1_000_000L
             if (ms >= 0) {
                 total.incrementAndGet()
-                if (ms >= 32L) slow.incrementAndGet()
+                if (ms >= 32L) {
+                    slow.incrementAndGet()
+                    if (ms >= 100L) pauses.incrementAndGet()
+                    if (metrics.getMetric(FrameMetrics.LAYOUT_MEASURE_DURATION) >= 16_000_000L) layout.incrementAndGet()
+                    if (metrics.getMetric(FrameMetrics.DRAW_DURATION) >= 16_000_000L) drawing.incrementAndGet()
+                    if (metrics.getMetric(FrameMetrics.UNKNOWN_DELAY_DURATION) >= 16_000_000L) waiting.incrementAndGet()
+                }
                 if (ms > worst.get()) worst.set(ms)
             }
         }
@@ -47,7 +57,18 @@ object FrameSummary {
         }
     }
 
-    fun description(context: Context) = context.getString(R.string.ci5_frames, slow.get(), total.get(), worst.get())
+    fun reset() {
+        total.set(0)
+        slow.set(0)
+        worst.set(0)
+        pauses.set(0)
+        layout.set(0)
+        drawing.set(0)
+        waiting.set(0)
+    }
+
+    fun description(context: Context) = context.getString(R.string.ci5_frames, slow.get(), total.get(), worst.get()) +
+        "\n" + context.getString(R.string.ci13_delays, pauses.get(), layout.get(), drawing.get(), waiting.get())
 }
 
 @Composable
@@ -75,4 +96,7 @@ fun DeviceChecks() {
     }
     com.sosauce.nekobites.components.settings.SettingsClickable(
         title = stringResource(R.string.ci5_refresh), description = snapshot, onClick = { refresh++ })
+    androidx.compose.material3.TextButton(onClick = { FrameSummary.reset(); refresh++ }) {
+        Text(stringResource(R.string.ci12_reset))
+    }
 }
