@@ -102,7 +102,8 @@ fun CallLogItem(
         CallType.OUTGOING -> R.drawable.arrow_45
         CallType.MISSED -> R.drawable.call_missed
         CallType.USER_ENDED -> R.drawable.ci11_hangup
-        CallType.REJECTED -> R.drawable.block
+        CallType.REJECTED -> R.drawable.ci11_hangup
+        CallType.BLOCKED -> R.drawable.block
     }
 
     val isDarkTheme = MaterialTheme.colorScheme.surface.luminance() < 0.5f
@@ -110,7 +111,7 @@ fun CallLogItem(
         CallType.INCOMING, CallType.OUTGOING -> if (isDarkTheme) Color(0xFF81C784) else Color(0xFF2E7D32)
         CallType.MISSED -> MaterialTheme.colorScheme.error
         CallType.USER_ENDED -> MaterialTheme.colorScheme.tertiary
-        CallType.REJECTED -> MaterialTheme.colorScheme.onSurfaceVariant
+        CallType.BLOCKED, CallType.REJECTED -> MaterialTheme.colorScheme.onSurfaceVariant
     }
 
 
@@ -378,7 +379,8 @@ fun CallLogItem(
             ) {
                 Text(
                     text = com.sosauce.cinnamon.core.utils.mixedText(com.sosauce.cinnamon.core.utils.senderTitle(if (canUseNumber) callLog.number else null, callLog.displayName)) + if (numberOfAppearance > 1) " \u2066($numberOfAppearance)\u2069" else "",
-                    style = MaterialTheme.typography.titleMediumEmphasized,
+                    style = if (callLog.callType == CallType.MISSED) MaterialTheme.typography.titleMediumEmphasized
+                        else MaterialTheme.typography.titleMedium,
                     maxLines = 1,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                 )
@@ -406,7 +408,7 @@ fun CallLogItem(
                             },
                             modifier = Modifier.weight(1f),
                             maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.bodyMediumEmphasized
+                            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum")
                         )
                     }
                     val locationInfo = if (canUseNumber) com.sosauce.cinnamon.core.utils.numberDisplay(callLog.number) else null
@@ -419,7 +421,7 @@ fun CallLogItem(
                             maxLines = 1,
                             modifier = Modifier.widthIn(max = 86.dp),
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.bodySmallEmphasized.copy(
+                            style = MaterialTheme.typography.bodySmall.copy(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         )
@@ -438,7 +440,7 @@ fun CallLogItem(
                         )
                         Text(
                             text = note.replace('\n', ' '),
-                            style = MaterialTheme.typography.bodySmallEmphasized.copy(
+                            style = MaterialTheme.typography.bodySmall.copy(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             ),
                             maxLines = 1,

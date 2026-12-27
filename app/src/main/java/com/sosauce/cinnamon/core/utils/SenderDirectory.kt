@@ -38,6 +38,9 @@ private val tunisian = buildMap<String, Listing> {
     add(R.string.ci11_defence,null,"min.Defense")
     add(R.string.ci11_consult,null,"e-istichara")
     add(R.string.ci11_bh,"www.bhbank.tn","1800","71126000","71001800","BH Bank")
+    add(R.string.beta_attijari, "www.attijaribank.com.tn", "71111300")
+    add(R.string.beta_amen, "www.amenbank.com.tn", "71148888", "71148000")
+    add(R.string.beta_uib, "www.uib.com.tn", "81102525")
     add(R.string.ci11_biat,"www.biat.com.tn","31311818","BIAT")
     add(R.string.ci11_topnet,"www.topnet.tn","71111000","Topnet")
     add(R.string.ci11_cnss,null,"CNSS")
@@ -78,6 +81,13 @@ private fun listing(address: String?, body: String = ""): Listing? {
     if (key in com.sosauce.cinnamon.core.repository.SimCountry.emergencyLines.value)
         return Listing(R.string.ci11_emergency)
     return null
+}
+
+/** Only full Tunisian public numbers on the call screen. Never infer trust from a match. */
+internal fun publicCallLabel(address: String): Int? {
+    val key = dialKey(address)
+    if (key.length != 12 || !key.startsWith("+216") || !key.drop(4).all(Char::isDigit)) return null
+    return tunisian[key]?.label
 }
 
 fun directoryMatch(address: String?) = listing(address) != null

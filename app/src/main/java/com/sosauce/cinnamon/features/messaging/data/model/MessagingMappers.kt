@@ -53,6 +53,7 @@ fun CuteMessageEntity.toCuteMessage(context: Context): CuteMessage {
         timestamp = dateMillis,
         attachment = attachment,
         senderAddress = senderAddress,
+        destination = destination,
         senderSentTimestamp = dateSentMillis.takeIf { it > 0 },
         subId = subId.takeIf { it != SubscriptionManager.INVALID_SUBSCRIPTION_ID }
     )

@@ -15,6 +15,11 @@ import com.sosauce.cinnamon.features.phone.data.model.toDomain
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.drop
+import com.sosauce.cinnamon.core.book.PrivateBook
+import com.sosauce.cinnamon.R
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.withContext
 
@@ -24,9 +29,10 @@ class VoicemailsRepository(
 ) {
 
     fun fetchLatestVoicemails() =
-        context.contentResolver.observe(VoicemailContract.Voicemails.CONTENT_URI).mapLatest {
+        context.contentResolver.observe(VoicemailContract.Voicemails.CONTENT_URI)
+            .drop(1).onStart { emit(false) }.mapLatest {
             fetchVoicemails().fastMap { it.toDomain(context) }
-        }.flowOn(Dispatchers.IO)
+        }.catch { emit(emptyList()) }.flowOn(Dispatchers.IO)
 
 
     private suspend fun fetchVoicemails(): List<CuteVoicemailEntity> = withContext(Dispatchers.IO) {
@@ -59,7 +65,7 @@ class VoicemailsRepository(
 
             while (cursor.moveToNext()) {
                 val id = cursor.getLong(idColumn)
-                val number = cursor.getString(numberColumn)
+                val number = cursor.getString(numberColumn).orEmpty()
                 val uri = ContentUris.withAppendedId(VoicemailContract.Voicemails.CONTENT_URI, id)
                 val date = cursor.getLong(dateColumn)
                 val duration = cursor.getLong(durationColumn)
@@ -88,21 +94,31 @@ class VoicemailsRepository(
 
     suspend fun deleteVoicemails(ids: List<Long>) = withContext(Dispatchers.IO) {
 
-        // This will set DELETED row to 1, not deleted off the DB
+        // Validate the complete batch before deleting a single row, including multi-select.
+        var warning = 0
         try {
+            check(PrivateBook.ready(context))
+            val resolver = context.contentResolver
             val ops = ArrayList<ContentProviderOperation>()
-            ids.fastForEach { id ->
-                val uri = ContentUris.withAppendedId(
-                    VoicemailContract.Voicemails.CONTENT_URI,
-                    id
-                )
+            for (id in ids.distinct()) {
+                val uri = ContentUris.withAppendedId(VoicemailContract.Voicemails.CONTENT_URI,id)
+                val number = requireNotNull(resolver.query(uri,arrayOf(VoicemailContract.Voicemails.NUMBER),
+                    null,null,null)).use { cursor ->
+                    check(cursor.moveToFirst())
+                    cursor.getString(0).orEmpty()
+                }
+                if (number.isNotBlank() && PrivateBook.isRestricted(context,number)) {
+                    warning = R.string.x16_protected
+                    break
+                }
                 ops.add(ContentProviderOperation.newDelete(uri).build())
             }
-
-            context.contentResolver.applyBatch(VoicemailContract.AUTHORITY, ops)
-
-        } catch (e: Exception) {
-            e.printStackTrace()
+            if (warning == 0 && ops.isNotEmpty()) resolver.applyBatch(VoicemailContract.AUTHORITY,ops)
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) {
+            warning = R.string.x16_protectfail
+        }
+        if (warning != 0) withContext(Dispatchers.Main) {
+            android.widget.Toast.makeText(context,warning,android.widget.Toast.LENGTH_LONG).show()
         }
 
     }

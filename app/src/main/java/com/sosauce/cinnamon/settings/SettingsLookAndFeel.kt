@@ -38,8 +38,6 @@ import com.sosauce.nekobites.components.settings.SettingsSwitch
 fun SettingsLookAndFeel(onNavigateToGlobalChatTheme: () -> Unit) {
 
     var theme by rememberAppTheme()
-    var incomingFullscreen by rememberIncomingCallFullscreen()
-    var swipeToRespond by rememberSwipeToRespond()
     val isSystemDark = isSystemInDarkTheme()
     val anyDark = anyDarkColorScheme()
     val anyLight = anyLightColorScheme()
@@ -120,6 +118,11 @@ fun SettingsLookAndFeel(onNavigateToGlobalChatTheme: () -> Unit) {
         }
     }
 
+}
+
+@Composable
+fun IncomingOptions() {
+    var incomingFullscreen by rememberIncomingCallFullscreen()
     SettingsGroup(title = stringResource(R.string.calls)) {
         SettingsSwitch(
             title = stringResource(R.string.incoming_call_fullscreen),
@@ -127,6 +130,21 @@ fun SettingsLookAndFeel(onNavigateToGlobalChatTheme: () -> Unit) {
             checked = incomingFullscreen,
             onCheckedChange = { incomingFullscreen = !incomingFullscreen }
         )
+    }
+    SimWatchSetting()
+}
+
+@Composable
+fun GestureSettings() {
+    var swipeToRespond by rememberSwipeToRespond()
+    var flip by com.sosauce.cinnamon.core.datastore.rememberPreference(
+        com.sosauce.cinnamon.core.datastore.PreferencesKeys.FLIP,false)
+    val c = androidx.compose.ui.platform.LocalContext.current
+    val available = c.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_SENSOR_ACCELEROMETER)
+    SettingsGroup(title = stringResource(R.string.x16_access)) {
+        if (available) SettingsSwitch(title = stringResource(R.string.x16_flip),
+            description = stringResource(R.string.x16_flip_hint),checked = flip,onCheckedChange = { flip = it })
+        else androidx.compose.material3.Text(stringResource(R.string.x16_nosensor))
         SettingsSwitch(
             title = stringResource(R.string.swipe_to_respond),
             checked = swipeToRespond,

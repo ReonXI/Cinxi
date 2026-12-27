@@ -1,5 +1,6 @@
 package com.sosauce.cinnamon.features.incall
 
+import com.sosauce.cinnamon.settings.SimNames
 import com.sosauce.cinnamon.core.book.PrivateBook
 import android.annotation.SuppressLint
 import android.net.Uri
@@ -54,10 +55,13 @@ class CallLauncher(
 
             val emergency = runCatching {
                 com.sosauce.cinnamon.core.utils.ContactPrivacyLookup.isEmergency(number)
-            }.getOrDefault(number.count(Char::isDigit) <= 4)
+            }.getOrDefault(false)
             if (!emergency && kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 PrivateBook.isRestricted(context,number)
             }) {
+                if (!allowInCall && confirmation != null && kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        com.sosauce.cinnamon.features.contacts.presentation.MemoryRouter.open(context,number)
+                    }) return LaunchCallResult.Failed
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
                     android.widget.Toast.makeText(context,com.sosauce.cinnamon.R.string.ci10_guard,android.widget.Toast.LENGTH_LONG).show()
                 }
@@ -75,6 +79,9 @@ class CallLauncher(
                 putParcelable(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, phoneAccountHandle)
             }
 
+            if (!emergency && kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    PrivateBook.isRestricted(context, number)
+                }) return LaunchCallResult.Failed
             if (number.isServiceCode()) {
                 val wasMmi = if (phoneAccountHandle != null) {
                     telecomManager.handleMmi(number, phoneAccountHandle)
@@ -102,7 +109,7 @@ class CallLauncher(
                 )
                 if (confirmation != null && needsConfirmation(number, trigger)) {
                     val label = try {
-                        phoneAccountHandle?.let { telecomManager.getPhoneAccount(it)?.label?.toString() }
+                        phoneAccountHandle?.let { SimNames.label(context,simsRepository.subIdFor(it),telecomManager.getPhoneAccount(it)?.label?.toString().orEmpty()) }
                     } catch (_: SecurityException) {
                         null
                     }
@@ -113,7 +120,7 @@ class CallLauncher(
                     ) return LaunchCallResult.Failed
                 }
                 val destination = numberUri.schemeSpecificPart.orEmpty()
-                if (!emergency && (destination != number || confirmation != null) &&
+                if (!emergency &&
                     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                         PrivateBook.isRestricted(context,destination)
                     }) return LaunchCallResult.Failed
@@ -193,7 +200,7 @@ class CallLauncher(
         return simsRepository.fetchPhoneHandles().map { (account, handle) ->
             SimChoice(
                 handle = handle,
-                label = account.label?.toString().orEmpty(),
+                label = SimNames.label(context,simsRepository.subIdFor(handle),account.label?.toString().orEmpty()),
                 color = account.highlightColor
             )
         }

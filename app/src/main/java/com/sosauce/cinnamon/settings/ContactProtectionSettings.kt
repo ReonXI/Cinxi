@@ -22,18 +22,22 @@ import com.sosauce.nekobites.components.settings.SettingsSwitch
 @Composable
 fun ContactProtectionSettings(onReport: () -> Unit) {
     val context = LocalContext.current
-    var calls by rememberPreference(PreferencesKeys.CONTACTS_ONLY_CALLS, false)
+    var calls by rememberPreference(PreferencesKeys.CONTACTS_ONLY_CALLS, true)
     var sms by rememberPreference(PreferencesKeys.ARCHIVE_UNKNOWN_MESSAGES, false)
     var enabled by rememberPreference(PreferencesKeys.FILTER_ENABLED, true)
     var until by rememberPreference(PreferencesKeys.FILTER_PAUSE, 0L)
+    var breakUntil by rememberPreference(PreferencesKeys.CALL_BREAK, 0L)
+    var reject by rememberPreference(PreferencesKeys.REJECT_UNKNOWN, false)
+    var choose by remember { mutableStateOf(false) }
     var allow by rememberPreference(PreferencesKeys.FILTER_EXCEPTIONS, emptySet<String>())
     var prefixes by rememberPreference(PreferencesKeys.FILTER_PREFIXES, emptySet<String>())
     var editing by remember { mutableStateOf<Boolean?>(null) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(until) {
+    LaunchedEffect(until, breakUntil) {
         now = System.currentTimeMillis()
-        if (until > now) {
-            kotlinx.coroutines.delay(until - now)
+        for (expiry in listOf(until, breakUntil).sorted()) {
+            if (expiry <= now || expiry == Long.MAX_VALUE) continue
+            kotlinx.coroutines.delay(expiry - now)
             now = System.currentTimeMillis()
         }
     }
@@ -51,16 +55,12 @@ fun ContactProtectionSettings(onReport: () -> Unit) {
 
     SettingsGroup(title = stringResource(R.string.privacy_contact_protection)) {
         SettingsClickable(title = stringResource(R.string.ci10_history),icon = R.drawable.ic_screened,
-            description = stringResource(R.string.ci10_history_hint),onClick = onReport)
+            description = stringResource(R.string.x17_report),onClick = onReport)
         SettingsSwitch(title = stringResource(R.string.privacy_master),
             description = stringResource(R.string.privacy_master_desc), checked = enabled,
             onCheckedChange = { enabled = it })
-        if (enabled) SettingsClickable(
-            title = stringResource(if (paused) R.string.privacy_resume else R.string.privacy_pause),
-            description = if (paused) stringResource(R.string.privacy_pause_detail,
-                android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(until))) else "",
-            onClick = { until = if (paused) 0L else System.currentTimeMillis() + 3600000L }
-        )
+        if (paused) SettingsClickable(title = stringResource(R.string.x16_legacy),
+            onClick = { until = 0L })
         if (!contactAccess) SettingsClickable(title = stringResource(R.string.privacy_roles),
             description = stringResource(R.string.privacy_missing),
             onClick = { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
@@ -73,18 +73,38 @@ fun ContactProtectionSettings(onReport: () -> Unit) {
                 onClick = { launcher.launch(role.createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING)) }
             )
         }
-        SettingsSwitch(
-            title = stringResource(R.string.privacy_contacts_only_calls),
-            description = stringResource(if (active) R.string.privacy_calls_desc else R.string.privacy_inactive),
-            checked = calls,
-            onCheckedChange = { calls = it }
-        )
+    }
+    if (choose) BreakPicker({ choose = false }) { breakUntil = it; choose = false }
+    if (enabled && !paused && Build.VERSION.SDK_INT >= 29) SettingsGroup(title = stringResource(R.string.calls)) {
+        SettingsSwitch(title = stringResource(R.string.x16_unsaved),
+            description = stringResource(if (!active) R.string.privacy_inactive else if (reject)
+                R.string.x16_reject_hint else R.string.x16_silence),
+            checked = calls, onCheckedChange = { calls = it; breakUntil = 0L })
+        if (calls) {
+            val waiting = breakUntil > now || breakUntil == -1L
+            SettingsClickable(title = stringResource(if (waiting) R.string.x16_resume else R.string.x16_pause),
+                description = when {
+                    breakUntil == -1L -> stringResource(R.string.x16_next)
+                    breakUntil == Long.MAX_VALUE -> stringResource(R.string.x16_forever)
+                    waiting -> java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT,java.text.DateFormat.SHORT)
+                        .format(java.util.Date(breakUntil))
+                    else -> stringResource(R.string.x16_pause_hint)
+                }, onClick = { if (waiting) breakUntil = 0L else choose = true })
+            SettingsSwitch(title = stringResource(R.string.x16_reject),description = stringResource(R.string.x16_reject_hint),
+                checked = reject,onCheckedChange = { reject = it })
+        }
+        AddTile()
+    }
+    if (enabled && !paused) SettingsGroup(title = stringResource(R.string.messages)) {
         SettingsSwitch(
             title = stringResource(R.string.privacy_unknown_sms),
             description = stringResource(if (smsRole) R.string.privacy_unknown_sms_desc else R.string.privacy_sms_role),
             checked = sms,
             onCheckedChange = { sms = it }
         )
+        MessageRules()
+    }
+    if (enabled && !paused) SettingsGroup(title = stringResource(R.string.x17_rules)) {
         SettingsClickable(title = stringResource(R.string.privacy_exceptions) + " (" + allow.size + ")",
             description = stringResource(R.string.privacy_rules_help), onClick = { editing = false })
         SettingsClickable(title = stringResource(R.string.privacy_patterns) + " (" + prefixes.size + ")",
@@ -109,4 +129,40 @@ fun ContactProtectionSettings(onReport: () -> Unit) {
             }) { Text(stringResource(R.string.privacy_save)) } },
             dismissButton = { TextButton(onClick = { editing = null }) { Text(stringResource(R.string.cancel)) } })
     }
+}
+
+@Composable
+private fun BreakPicker(close: () -> Unit, apply: (Long) -> Unit) {
+    var minutes by remember { mutableStateOf("60") }
+    val n = minutes.toLongOrNull()?.takeIf { it in 1L..10080L }
+    AlertDialog(onDismissRequest = close, title = { Text(stringResource(R.string.x16_pause)) },
+        text = {
+            androidx.compose.foundation.layout.Column {
+                TextButton(onClick = { apply(-1L) }) { Text(stringResource(R.string.x16_next)) }
+                TextButton(onClick = { apply(Long.MAX_VALUE) }) { Text(stringResource(R.string.x16_forever)) }
+                OutlinedTextField(minutes, { if (it.length < 6 && it.all(Char::isDigit)) minutes = it },
+                    singleLine = true, label = { Text(stringResource(R.string.x16_minutes)) },
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                        keyboardType = androidx.compose.ui.text.input.KeyboardType.Number))
+            }
+        }, confirmButton = {
+            TextButton(enabled = n != null, onClick = { n?.let { apply(System.currentTimeMillis() + it * 60000L) } }) {
+                Text(stringResource(R.string.x16_custom,n ?: 0L))
+            }
+        }, dismissButton = { TextButton(onClick = close) { Text(stringResource(android.R.string.cancel)) } })
+}
+
+@Composable
+private fun AddTile() {
+    val c = LocalContext.current
+    SettingsClickable(title = stringResource(R.string.x16_tile), description = stringResource(R.string.x16_tile_hint),
+        onClick = {
+            fun hint() = android.widget.Toast.makeText(c,R.string.x16_tile_hint,android.widget.Toast.LENGTH_LONG).show()
+            if (Build.VERSION.SDK_INT >= 33) try {
+                c.getSystemService(android.app.StatusBarManager::class.java).requestAddTileService(
+                    android.content.ComponentName(c,com.sosauce.cinnamon.core.system.services.PrivacyTile::class.java),
+                    c.getString(R.string.privacy_tile),android.graphics.drawable.Icon.createWithResource(c,R.drawable.ci18_quiet),
+                    c.mainExecutor) { if (it > 2) hint() }
+            } catch (_: RuntimeException) { hint() } else hint()
+        })
 }

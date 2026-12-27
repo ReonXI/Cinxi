@@ -20,7 +20,7 @@ fun MainSearchbar(
         selectedBar()
     } else {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding()
-            .padding(horizontal = 12.dp, vertical = 8.dp)) {
+            .padding(horizontal = com.sosauce.cinnamon.core.ui.Scale.edge, vertical = 8.dp)) {
             Box(Modifier.align(Alignment.End).padding(bottom = 6.dp)) { fab() }
             com.sosauce.cinnamon.core.ui.components.ScreenSelection(onNavigate, {})
         }

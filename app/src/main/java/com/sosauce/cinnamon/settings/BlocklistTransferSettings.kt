@@ -90,7 +90,7 @@ private object BlocklistTransfer {
 }
 
 @Composable
-fun BlocklistTransferSettings() {
+fun BlocklistTransferSettings(transfer: Boolean = false) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var pending by remember { mutableStateOf<List<String>?>(null) }
@@ -121,9 +121,9 @@ fun BlocklistTransferSettings() {
     }
 
     SettingsGroup(title = stringResource(R.string.blocklist_manage)) {
-        SettingsClickable(title = stringResource(R.string.blocklist_add), onClick = { input = ""; manual = true })
-        SettingsClickable(title = stringResource(R.string.blocklist_export), description = stringResource(R.string.privacy_readable), onClick = { export.launch("blocked-numbers.json") })
-        SettingsClickable(title = stringResource(R.string.blocklist_import), onClick = { importer.launch(arrayOf("application/json", "text/plain")) })
+        if (!transfer) SettingsClickable(title = stringResource(R.string.blocklist_add), onClick = { input = ""; manual = true })
+        if (transfer) SettingsClickable(title = stringResource(R.string.blocklist_export), description = stringResource(R.string.privacy_readable), onClick = { export.launch("blocked-numbers.json") })
+        if (transfer) SettingsClickable(title = stringResource(R.string.blocklist_import), onClick = { importer.launch(arrayOf("application/json", "text/plain")) })
         status?.let { Text(it) }
     }
     if (manual) AlertDialog(

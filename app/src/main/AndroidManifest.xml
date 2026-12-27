@@ -27,6 +27,8 @@
         android:name="android.permission.RECEIVE_MMS"
         tools:ignore="SmsAndCallLogPolicy" />
     <uses-permission android:name="com.android.voicemail.permission.ADD_VOICEMAIL" />
+    <uses-permission android:name="com.android.voicemail.permission.READ_VOICEMAIL" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="com.android.voicemail.permission.WRITE_VOICEMAIL" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <uses-permission android:name="android.permission.WRITE_CONTACTS" />
@@ -80,6 +82,11 @@
             </intent-filter>
 
 
+            <intent-filter android:label="@string/x18_notes">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
             <intent-filter android:label="@string/send_msg" >
                 <action android:name="android.intent.action.SEND" />
                 <action android:name="android.intent.action.SENDTO" />
@@ -266,10 +273,23 @@
             </intent-filter>
         </receiver>
 
+        <receiver android:name=".core.system.receivers.CarrierVoicemailReceiver"
+            android:exported="true" android:permission="android.permission.MODIFY_PHONE_STATE">
+            <intent-filter>
+                <action android:name="android.telephony.action.SHOW_VOICEMAIL_NOTIFICATION" />
+            </intent-filter>
+        </receiver>
+        <receiver android:name=".core.system.receivers.MissedCallReceiver"
+            android:exported="true" android:permission="android.permission.MODIFY_PHONE_STATE">
+            <intent-filter>
+                <action android:name="android.telecom.action.SHOW_MISSED_CALLS_NOTIFICATION" />
+            </intent-filter>
+        </receiver>
+        <receiver android:name=".core.system.receivers.DismissMissedCalls" android:exported="false" />
         <receiver android:name=".features.incall.CallReceiver" />
 
         <service android:name=".core.system.services.PrivacyTile"
-            android:label="@string/privacy_tile" android:icon="@drawable/security"
+            android:label="@string/privacy_tile" android:icon="@drawable/ci18_quiet"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE" android:exported="true">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />

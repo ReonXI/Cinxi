@@ -14,6 +14,7 @@ fun HeaderText(
     Text(
         text = text,
         color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(horizontal = 34.dp, vertical = 8.dp)
+        style = MaterialTheme.typography.labelLarge,
+        modifier = Modifier.padding(start = 32.dp, end = 16.dp, top = 16.dp, bottom = 6.dp)
     )
 }

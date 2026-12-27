@@ -15,7 +15,7 @@ class CuteMmsSentReceiver : MmsSentReceiver() {
     override fun onMessageStatusUpdated(context: Context?, intent: Intent?, resultCode: Int) {
         super.onMessageStatusUpdated(context, intent, resultCode)
 
-        println("I forgot: resultCode $resultCode")
+
 
         updateMmsStatus(context!!, intent!!, resultCode)
 
@@ -27,11 +27,18 @@ class CuteMmsSentReceiver : MmsSentReceiver() {
             Telephony.Mms.MESSAGE_BOX_SENT
         } else Telephony.Mms.MESSAGE_BOX_FAILED
 
-        println("I forgot: MESSAGE BOX $messageBox")
+
 
         val values = contentValuesOf(Telephony.Mms.MESSAGE_BOX to messageBox)
 
         context.contentResolver.update(uri, values, null, null)
+        if (resultCode != Activity.RESULT_OK) {
+            val thread = runCatching {
+                context.contentResolver.query(uri,arrayOf(Telephony.Mms.THREAD_ID),null,null,null)
+                    ?.use { if (it.moveToFirst()) it.getLong(0) else null }
+            }.getOrNull()
+            MoreAlerts.failure(context,thread ?: 0)
+        }
 
         intent.getStringExtra(EXTRA_FILE_PATH)?.let {
             File(it).delete()

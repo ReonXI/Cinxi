@@ -74,14 +74,26 @@ class CallNotificationManager(
         useFullScreen: Boolean = true
     ): Notification {
         val person = callDetails.createPerson()
+        val quiet = android.os.Build.VERSION.SDK_INT >= 29 &&
+            (callDetails.extras?.getBoolean(Call.EXTRA_SILENT_RINGING_REQUESTED) == true ||
+                com.sosauce.cinnamon.core.utils.QuietCalls.silent(callDetails.handle?.schemeSpecificPart.orEmpty(),callDetails.creationTimeMillis))
+        if (quiet) return NotificationCompat.Builder(context, QUIET)
+            .setSmallIcon(R.drawable.round_call_received_24)
+            .setContentTitle(person.name).setContentText(context.getString(R.string.x16_quiet))
+            .setSilent(true).setPriority(NotificationCompat.PRIORITY_LOW)
+            .setOngoing(true).setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setContentIntent(pendingIntent)
+            .addAction(R.drawable.ci11_hangup,context.getString(R.string.decline),declinePendingIntent)
+            .addAction(R.drawable.phone,context.getString(R.string.answer),acceptPendingIntent)
+            .build()
         val builder = NotificationCompat.Builder(context, CALLS_CHANNEL_ID)
             .setSmallIcon(R.drawable.round_call_received_24)
             .setCategory(Notification.CATEGORY_CALL)
             .setContentTitle(person.name)
             .setOngoing(true)
-            .setRequestPromotedOngoing(true)
+            .setRequestPromotedOngoing(!quiet)
             .setContentIntent(pendingIntent)
-            .apply { if (useFullScreen) setFullScreenIntent(pendingIntent, true) }
+            .apply { if (useFullScreen && !quiet) setFullScreenIntent(pendingIntent, true) }
             .setStyle(
                 NotificationCompat.CallStyle.forIncomingCall(
                     person,
@@ -190,6 +202,7 @@ class CallNotificationManager(
         private const val DECLINE_CALL_CODE = 0
         private const val ACCEPT_CALL_CODE = 1
         private const val HANGUP_ONGOING_CALL_CODE = 2
+        const val QUIET = "cinxi_quiet_calls"
         const val CALLS_CHANNEL_ID = "calls_silent_id"
 
         // Old channel that used the ringtone as its sound, deleted on startup

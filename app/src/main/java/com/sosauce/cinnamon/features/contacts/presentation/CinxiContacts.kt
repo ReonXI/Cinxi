@@ -1,5 +1,6 @@
 package com.sosauce.cinnamon.features.contacts.presentation
 
+import com.sosauce.cinnamon.settings.SimNames
 import kotlinx.coroutines.flow.first
 import com.sosauce.cinnamon.core.utils.observe
 import com.sosauce.cinnamon.core.book.PrivateBook
@@ -186,6 +187,7 @@ fun ContactExtras(contact: CuteContact) {
 @Composable
 fun NumberSim(number: String, compact: Boolean = false) {
     val repository = koinInject<SimsRepository>()
+    val aliasContext = androidx.compose.ui.platform.LocalContext.current
     var saved by rememberPreference(PreferencesKeys.NUMBER_ACCOUNTS, emptySet<String>())
     val prefix = dialKey(number) + "|"
     if (prefix.length <= 1 || '|' in number) return
@@ -195,7 +197,7 @@ fun NumberSim(number: String, compact: Boolean = false) {
         if (!menuOpen && selected == null) return@produceState
         value = withContext(Dispatchers.IO) {
             repository.fetchPhoneHandles().entries.associate { (account, handle) ->
-                (handle.componentName.flattenToString() + "|" + handle.id) to account.label?.toString().orEmpty()
+                (handle.componentName.flattenToString() + "|" + handle.id) to SimNames.label(aliasContext,repository.subIdFor(handle),account.label?.toString().orEmpty())
             }
         }
     }

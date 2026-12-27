@@ -245,6 +245,7 @@ fun StartConversation(
 
                 contactsList(
                     favorites = state.favorites,
+                    inlineFavorites = true, starHeading = true,
                     contacts = contacts,
                     emptyState = {
                         NoXFound(

@@ -302,6 +302,7 @@ fun ContactDetailsScreen(
                                             Text(stringResource(android.R.string.ok))
                                         }
                                     })
+                                if (channels != null && memory) MemoryPanel(title,channels.retained,state.contact.thumbnail)
                                 if (channels != null) ContactChannels(state.contact.id,channels) {
                                     onNavigate(Screen.ContactEditor(rawContactId = state.contact.id))
                                 }

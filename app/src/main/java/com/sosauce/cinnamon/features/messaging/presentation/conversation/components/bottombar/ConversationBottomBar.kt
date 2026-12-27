@@ -135,6 +135,7 @@ import org.koin.core.parameter.parametersOf
 
 @Composable
 fun ConversationBottomBar(
+    quoteDraft: androidx.compose.runtime.MutableState<String>,
     state: ConversationDetailsState,
     listState: LazyListState,
     onSaveDraft: (String) -> Unit,
@@ -153,7 +154,25 @@ fun ConversationBottomBar(
 
     val siblingDrafts by viewModel.siblingDrafts.collectAsStateWithLifecycle(initialValue = emptyMap())
     var confirm by remember(state.threadId) { mutableStateOf(false) }
-    fun submit(numbers: List<String>, sim: Int?) {
+    LaunchedEffect(quoteDraft.value) {
+        if (quoteDraft.value.isNotEmpty()) {
+            viewModel.textFieldState.setTextAndPlaceCursorAtEnd(quoteDraft.value + viewModel.textFieldState.text)
+            quoteDraft.value = ""
+        }
+    }
+    val longMms by com.sosauce.cinnamon.core.datastore.rememberSendLongAsMms()
+    val groupMms by com.sosauce.cinnamon.core.datastore.rememberSendGroupAsMms()
+    var review by remember(state.threadId,bottomBarState.message,bottomBarState.attachments,bottomBarState.scheduledTime) {
+        mutableStateOf<Pair<List<String>,Int?>?>(null)
+    }
+    fun submit(raw: List<String>, sim: Int?, approved: Boolean = false) {
+        val numbers = raw.distinctBy { com.sosauce.cinnamon.core.book.PrivateBook.numberKey(it).ifBlank { it } }
+        if (!approved && com.sosauce.cinnamon.features.messaging.domain.requiresConfirmation(
+            numbers.size,bottomBarState.attachments.size,android.telephony.SmsMessage.calculateLength(bottomBarState.message,false)[0],longMms)) {
+            confirm = false
+            review = numbers to sim
+            return
+        }
         confirm = false
         if (numbers.isEmpty()) return
         val at = bottomBarState.scheduledTime
@@ -167,6 +186,17 @@ fun ConversationBottomBar(
                 numbers,bottomBarState.message,bottomBarState.attachments,sim))
         }
         viewModel.resetState()
+    }
+    review?.let { (numbers,sim) ->
+        val parts = android.telephony.SmsMessage.calculateLength(bottomBarState.message,false)[0]
+        val files = bottomBarState.attachments.size
+        val mms = files > 0 || (numbers.size > 1 && groupMms) || (parts > 1 && longMms)
+        androidx.compose.material3.AlertDialog(onDismissRequest = { review = null },text = {
+            Text(if (mms) stringResource(R.string.x18_mmscost,files.coerceAtLeast(1),numbers.size)
+                else stringResource(R.string.x18_smscost,numbers.size,parts))
+        },confirmButton = { TextButton(onClick = { review = null; submit(numbers,sim,true) }) {
+            Text(stringResource(R.string.x18_proceed))
+        } },dismissButton = { TextButton(onClick = { review = null }) { Text(stringResource(android.R.string.cancel)) } })
     }
     if (confirm) state.participants.singleOrNull()?.let { person ->
         RecipientPicker(person,{ confirm = false }) { number,sim -> submit(listOf(number),sim) }
@@ -199,14 +229,22 @@ fun ConversationBottomBar(
     val systemCameraLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) {
             val uri = cameraPicture ?: return@rememberLauncherForActivityResult
-            viewModel.addAttachments(listOf(uri))
+            if (it) addAttachmentsIfNotTooLarge(listOf(uri))
             cameraPicture = null
         }
     val documentsLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
             addAttachmentsIfNotTooLarge(uris)
         }
+    val recorder = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        if (it.resultCode == android.app.Activity.RESULT_OK) it.data?.data?.let { uri -> addAttachmentsIfNotTooLarge(listOf(uri)) }
+    }
     val attachmentOptions = listOf(
+        MoreOptions(onClick = {
+            isActionPickerExpanded = false
+            try { recorder.launch(android.content.Intent(android.provider.MediaStore.Audio.Media.RECORD_SOUND_ACTION)) }
+            catch (_: android.content.ActivityNotFoundException) { documentsLauncher.launch(arrayOf("audio/*")) }
+        },icon = R.drawable.ci18_mic,text = R.string.x18_record),
         MoreOptions(
             onClick = {
                 isActionPickerExpanded = false
@@ -256,8 +294,7 @@ fun ConversationBottomBar(
 
     Column(
         modifier = Modifier
-            .selfAlignHorizontally()
-            .fillMaxWidth(0.95f)
+            .fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer)
     ) {
         ScrollToBottomCookie(
             listState = listState,
@@ -302,16 +339,6 @@ fun ConversationBottomBar(
             modifier = Modifier
                 .imePadding()
                 .navigationBarsPadding()
-                .drawWithCache {
-                    val cornerRadius = (size.height / 2f).coerceAtMost(28.dp.toPx())
-                    onDrawBehind {
-                        drawRoundRect(
-                            color = containerColor,
-                            size = size,
-                            cornerRadius = CornerRadius(cornerRadius),
-                        )
-                    }
-                }
                 .padding(6.dp)
         ) {
             Row(

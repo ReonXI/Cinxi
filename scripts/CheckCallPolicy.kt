@@ -1,0 +1,37 @@
+package com.sosauce.cinnamon.core.utils
+
+// Run with CallPolicy.kt and ScreeningSummary.kt on a plain Kotlin/JVM compiler. No Android or personal data.
+fun main() {
+    check(!allowUnknown(0,100))
+    check(allowUnknown(-1,100))
+    check(allowUnknown(Long.MAX_VALUE,100))
+    check(allowUnknown(101,100))
+    check(!allowUnknown(100,100))
+    QuietCalls.note("123 456", 1000,true)
+    check(QuietCalls.silent("123456",1000))
+    check(!QuietCalls.silent("123457",1000))
+    check(QuietCalls.silent("123456",3000,false))
+    check(!QuietCalls.silent("123456",182000,false))
+    QuietCalls.note("123456",4000,false)
+    check(!QuietCalls.silent("123456",4500,false))
+    check(QuietCalls.silent("123456",1000))
+    check(simDecision(null,"1",null,0,5,100)==SimDecision.BASELINE)
+    check(simDecision("1","",null,0,5,100)==SimDecision.START)
+    check(simDecision("1","","",5,104,100)==SimDecision.WAIT)
+    check(simDecision("1","","",5,105,100)==SimDecision.ALERT)
+    check(simDecision("1","1","",5,105,100)==SimDecision.BASELINE)
+    check(simDecision("1","2","",5,105,100)==SimDecision.START)
+    check(simDecision("1","2","2",5,105,100)==SimDecision.ALERT)
+    check(simDecision("1","2","2",105,5,100)==SimDecision.START)
+    val now = 900000L
+    fun event(number: String, age: Long = 0) = ScreenedCall(now-age, number, BlockReason.UNKNOWN)
+    val two = listOf(event("1"),event("2"))
+    check(burst(two + event("1"),now) == null)
+    check(burst(two + event(""),now) == null)
+    check(burst(two + event("3",WINDOW_MS+1),now) == null)
+    check(burst(two + event("3",WINDOW_MS),now) == (3 to 3))
+    check(burst(two + event("1") + event("3"),now) == (4 to 3))
+    check(recentCalls((1..210).map { event(it.toString()) },now).size == 200)
+    check(recentCalls(two + event("3",RETENTION_MS),now) == two)
+    println("26 checks passed")
+}

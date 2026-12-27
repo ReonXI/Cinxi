@@ -45,7 +45,13 @@ sealed class Screen : NavKey {
     data object BlockReport : Screen()
 
     @Serializable
-    data object ArchivedThreads : Screen()
+    data class ArchivedThreads(val spam: Boolean = false) : Screen()
+
+    @Serializable
+    data class Saved(val threads: List<Long> = emptyList()) : Screen()
+
+    @Serializable
+    data class Notebook(val draft: String = "") : Screen()
 
     @Serializable
     data class AboutConversation(val threadId: Long) : Screen()
@@ -81,7 +87,8 @@ sealed class Screen : NavKey {
         /**
          * Opens the conversation with its search active and filled with this, if not empty
          */
-        val searchQuery: String = ""
+        val searchQuery: String = "",
+        val targetStar: String = ""
     ) : Screen()
 
 

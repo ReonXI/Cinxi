@@ -104,14 +104,14 @@ fun Conversation(
                                 com.sosauce.cinnamon.core.utils.numberDisplay(it.rawNumber).flag.takeIf { flag -> flag.isNotEmpty() }
                             }, conversation.date
                         ).joinToString(" "),
-                        style = MaterialTheme.typography.bodySmallEmphasized.copy(
+                        style = MaterialTheme.typography.labelMedium.copy(
                             color = if (conversation.read) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onBackground
                         )
                     )
                     if (!conversation.read) {
                         Badge(
                             containerColor = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.defaultMinSize(25.dp, 25.dp)
+                            modifier = Modifier.defaultMinSize(21.dp, 21.dp)
                         ) {
                             Text(
                                 text = if (conversation.unreadCount > 99) {
@@ -130,7 +130,7 @@ fun Conversation(
     ) {
         Text(
             text = com.sosauce.cinnamon.core.utils.mixedText(com.sosauce.cinnamon.core.utils.senderTitle(conversation.participants.singleOrNull()?.rawNumber, conversation.name, conversation.snippet)),
-            style = MaterialTheme.typography.titleMediumEmphasized,
+            style = if (conversation.read) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleMediumEmphasized,
             maxLines = 1,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
         )
@@ -150,17 +150,7 @@ fun Conversation(
             // searching through messages, show how many matched instead of the snippet
             matchingMessages != null -> AnnotatedString(matchingMessages)
 
-            conversation.isAnyBlocked && !conversation.isGroupChat -> {
-                buildAnnotatedString {
-                    withStyle(
-                        SpanStyle(
-                            fontStyle = FontStyle.Italic
-                        )
-                    ) {
-                        append(stringResource(R.string.you_blocked_this_no))
-                    }
-                }
-            }
+            conversation.isAnyBlocked && !conversation.isGroupChat -> AnnotatedString("")
 
             conversation.draft.isNotEmpty() -> {
                 buildAnnotatedString {
@@ -179,11 +169,11 @@ fun Conversation(
         }
 
 
-        Text(
+        if (text.isNotEmpty()) Text(
                 text = text,
                 maxLines = if (conversation.read) 1 else 2,
                 overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.bodyMediumEmphasized.copy(
+                style = MaterialTheme.typography.bodyMedium.copy(
                     textDirection = androidx.compose.ui.text.style.TextDirection.ContentOrLtr,
                     color = if (conversation.read) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onBackground,
                 )

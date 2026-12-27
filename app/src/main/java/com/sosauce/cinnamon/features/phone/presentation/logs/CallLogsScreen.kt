@@ -92,7 +92,11 @@ fun CallLogsScreen(
 
     Scaffold(
         topBar = {
+            val collapsed = androidx.compose.runtime.remember(tabScroll) {
+                androidx.compose.runtime.derivedStateOf { tabScroll.firstVisibleItemIndex > 0 || tabScroll.firstVisibleItemScrollOffset > 64 }
+            }
             com.sosauce.cinnamon.core.ui.components.searchbars.CuteSearchbar2(
+                compact = collapsed.value,
                 textFieldState = textFieldState,
                 sortingMenu = {
                     SortingDropdownMenu(

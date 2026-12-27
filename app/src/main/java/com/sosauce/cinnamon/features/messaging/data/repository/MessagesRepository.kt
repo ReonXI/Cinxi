@@ -412,6 +412,7 @@ class MessagesRepository(
                 dateSentMillis = row.dateSentMillis,
                 subId = row.subId,
                 isScheduled = false,
+                destination = if (!isReceived) row.address else null,
                 senderAddress = when {
                     !isReceived -> null
                     row.isMms -> mmsSenders[row.id]

@@ -41,7 +41,10 @@ class SmsSentReceiver : BroadcastReceiver() {
                     if (c.moveToFirst()) {
                         val id = c.getLong(0)
                         val key = messageUri.toString()
-                        if (!ok) FailedDrafts.save(context,id,key,c.getString(1).orEmpty())
+                        if (!ok) {
+                            FailedDrafts.save(context,id,key,c.getString(1).orEmpty())
+                            MoreAlerts.failure(context,id)
+                        }
                         else if (c.getInt(2) == Telephony.Sms.MESSAGE_TYPE_SENT)
                             FailedDrafts.remove(context,"$id|$key")
                     }

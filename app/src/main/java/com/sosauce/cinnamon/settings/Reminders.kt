@@ -25,7 +25,7 @@ import java.time.LocalDate
 import java.time.MonthDay
 import java.util.concurrent.TimeUnit
 
-private const val BIRTHDAYS = "cinxi-birthdays"
+internal const val BIRTHDAYS = "cinxi-birthdays"
 
 @Composable
 internal fun BirthdaySettings() {
@@ -90,8 +90,8 @@ class BirthdayWorker(context: Context, params: WorkerParameters) : CoroutineWork
                 }
             }
             if (lines.isNotEmpty() && prefs.getBoolean("enabled",false)) {
-                val openApp = PendingIntent.getActivity(app,86430,Intent(app,MainActivity::class.java),
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+                val openApp = com.sosauce.cinnamon.core.system.receivers.MoreAlerts.open(app,
+                    com.sosauce.cinnamon.core.utils.CuteIntents.SHORTCUT_CONTACTS)
                 val body = lines.values.take(12).joinToString("\n")
                 manager.notify(86430,NotificationCompat.Builder(app,BIRTHDAYS)
                     .setSmallIcon(R.drawable.cake).setAutoCancel(true).setContentIntent(openApp)

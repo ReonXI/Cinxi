@@ -330,9 +330,15 @@ fun LazyListScope.contactsList(
     contacts: LazyPagingItems<ContactsListItem>,
     emptyState: @Composable LazyItemScope.() -> Unit,
     inlineFavorites: Boolean = false,
+    suggestions: List<CuteContact>? = null,
+    starHeading: Boolean = false,
     favoriteContactItem: @Composable LazyItemScope.(CuteContact) -> Unit,
     contactItem: @Composable LazyItemScope.(CuteContact) -> Unit,
 ) {
+    if (starHeading && favorites.isNotEmpty()) item {
+        Text(stringResource(R.string.x18_favs),Modifier.padding(horizontal = 16.dp,vertical = 8.dp),
+            color = MaterialTheme.colorScheme.primary,style = MaterialTheme.typography.titleSmall)
+    }
     if (inlineFavorites && favorites.isNotEmpty()) {
         items(
             items = favorites,
@@ -357,6 +363,14 @@ fun LazyListScope.contactsList(
         }
     }
 
+    if (suggestions != null) {
+        if (suggestions.isNotEmpty()) item {
+            Text(stringResource(R.string.x18_recent),Modifier.padding(horizontal = 16.dp,vertical = 6.dp),
+                color = MaterialTheme.colorScheme.primary,style = MaterialTheme.typography.titleSmall)
+        }
+        items(suggestions,key = { "recent_" + it.id }) { contactItem(it) }
+        return
+    }
     items(
         count = contacts.itemCount,
         key = contacts.itemKey { it.key },

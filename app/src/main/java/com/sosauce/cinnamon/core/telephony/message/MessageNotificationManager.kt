@@ -54,9 +54,17 @@ class MessageNotificationManager(
         PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
     } else PendingIntent.FLAG_UPDATE_CURRENT
 
-    private val intent = Intent(context, MainActivity::class.java)
-    private val contentIntent =
-        PendingIntent.getActivity(context, 1001, intent, PendingIntent.FLAG_IMMUTABLE)
+    private fun threadIntent(threadId: Long) = Intent(context, MainActivity::class.java).apply {
+        action = CuteIntents.NOTIFICATION_NAVIGATE_TO_THREAD
+        addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        data = Uri.parse("cinxi://thread/" + threadId)
+        putExtra("threadId", threadId)
+    }
+
+    private fun threadOpen(threadId: Long) = PendingIntent.getActivity(
+        context, threadId.toInt(), threadIntent(threadId),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+    )
 
 
     /**
@@ -89,7 +97,6 @@ class MessageNotificationManager(
                 notificationManager.notify(
                     conversationId(threadId), threadId.toInt(),
                     messageNotificationBuilder(threadId, activeStyle, actions, isSms = true, messageId = 0)
-                        .setContentIntent(notification.notification.contentIntent)
                         .setOnlyAlertOnce(true)
                         .build()
                 )
@@ -143,16 +150,8 @@ class MessageNotificationManager(
         val threadIdAsNotif =
             notificationManager.activeNotifications.find { it.tag == conversationId(threadId) && it.id == threadId.toInt() }
 
-        val intent = Intent(context, MainActivity::class.java).apply {
-            action = CuteIntents.NOTIFICATION_NAVIGATE_TO_THREAD
-            putExtra("threadId", threadId)
-        }
-        val pendingIntent = PendingIntent.getActivity(
-            context,
-            threadId.toInt(),
-            intent,
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        )
+        val intent = threadIntent(threadId)
+        val pendingIntent = threadOpen(threadId)
 
         val appLockEnabled = userPreferences.appLockEnabled.first()
         val notificationActions = userPreferences.notificationActions.first()
@@ -299,7 +298,7 @@ class MessageNotificationManager(
     ): NotificationCompat.Builder {
         val messageCount = (style as? NotificationCompat.MessagingStyle)?.messages?.size ?: 0
         val builder = NotificationCompat.Builder(context, INCOMING_MESSAGES_CHANNEL_ID)
-            .setContentIntent(contentIntent)
+            .setContentIntent(threadOpen(threadId))
             .setChannelId(INCOMING_MESSAGES_CHANNEL_ID)
             .setSmallIcon(R.drawable.app_icon)
             .setPriority(NotificationCompat.PRIORITY_MAX)
@@ -342,12 +341,7 @@ class MessageNotificationManager(
         threadId: Long
     ): NotificationCompat.Action {
         // Keep the confirmation and SIM selection for replies started on the lock screen.
-        val intent = Intent(context,MainActivity::class.java).apply {
-            action = CuteIntents.NOTIFICATION_NAVIGATE_TO_THREAD
-            putExtra("threadId",threadId)
-        }
-        val open = PendingIntent.getActivity(context,threadId.toInt(),intent,
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val open = threadOpen(threadId)
         return NotificationCompat.Action.Builder(0,context.getString(R.string.reply),open).build()
     }
 

@@ -20,7 +20,7 @@ fun CuteCallLogEntity.toDomain(context: Context): CuteCallLog {
         com.sosauce.cinnamon.features.phone.data.repository.CallLogsRepository.USER_ENDED -> CallType.USER_ENDED
         CallLog.Calls.REJECTED_TYPE -> CallType.REJECTED
         CallLog.Calls.INCOMING_TYPE -> CallType.INCOMING
-        else -> CallType.REJECTED
+        else -> CallType.BLOCKED
     }
 
     val presentation = when (presentation) {

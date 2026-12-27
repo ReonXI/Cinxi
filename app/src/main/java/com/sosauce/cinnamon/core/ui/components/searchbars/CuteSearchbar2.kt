@@ -1,5 +1,13 @@
 package com.sosauce.cinnamon.core.ui.components.searchbars
 
+import androidx.compose.runtime.*
+import androidx.compose.foundation.border
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.material3.*
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.focus.focusRequester
@@ -41,11 +49,13 @@ import com.sosauce.cinnamon.core.ui.components.ScreenSelection
 fun CuteSearchbar2(
     modifier: Modifier = Modifier,
     textFieldState: TextFieldState = rememberTextFieldState(),
+    compact: Boolean = false,
     sortingMenu: @Composable (() -> Unit)? = null,
     onNavigate: (Screen) -> Unit
 ) {
     Surface(modifier = modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.background) {
-        Column(Modifier.statusBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp)) {
+        val inset = animateDpAsState(if (compact) 0.dp else 8.dp,label = "Search inset")
+        Column(Modifier.statusBarsPadding().padding(horizontal = com.sosauce.cinnamon.core.ui.Scale.edge, vertical = inset.value)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -54,14 +64,22 @@ fun CuteSearchbar2(
                 val tab = com.sosauce.cinnamon.core.utils.LocalScreen.current
                 val focus = remember { androidx.compose.ui.focus.FocusRequester() }
                 val contactsTab = tab == Screen.Contacts
+                var focused by remember { mutableStateOf(false) }
+                val shape = RoundedCornerShape(animateDpAsState(
+                    if (focused) 18.dp else 28.dp, tween(160), label = "Search corners").value)
+                val outline by animateColorAsState(
+                    if (focused) MaterialTheme.colorScheme.primary.copy(alpha = .56f)
+                    else MaterialTheme.colorScheme.outlineVariant.copy(alpha = .28f),
+                    tween(140), label = "Search outline")
                 TextField(
                     state = textFieldState,
-                    modifier = Modifier.weight(1f).focusRequester(focus),
+                    modifier = Modifier.weight(1f).border(1.dp, outline, shape)
+                        .onFocusChanged { focused = it.isFocused }.focusRequester(focus),
                     lineLimits = TextFieldLineLimits.SingleLine,
-                    shape = FloatingToolbarDefaults.ContainerShape,
+                    shape = shape,
                     colors = TextFieldDefaults.colors(
                         focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
                         focusedIndicatorColor = Color.Transparent,
                         unfocusedIndicatorColor = Color.Transparent
                     ),
@@ -96,10 +114,9 @@ fun CuteSearchbar2(
                             }
                             if (textFieldState.text.isEmpty() && (tab == Screen.Calls || tab == Screen.Conversations)) {
                                 val calls = tab == Screen.Calls
-                                IconButton(onClick = { onNavigate(if (calls) Screen.Voicemail else Screen.ArchivedThreads) }) {
-                                    Icon(painterResource(if (calls) R.drawable.voicemail else R.drawable.archive),
-                                        stringResource(if (calls) R.string.voicemail else R.string.folder_entry))
-                                }
+                                if (calls) IconButton(onClick = { onNavigate(Screen.Voicemail) }) {
+                                    Icon(painterResource(R.drawable.voicemail),stringResource(R.string.voicemail))
+                                } else com.sosauce.cinnamon.features.messaging.presentation.InboxMenu(onNavigate)
                             }
                             if (!contactsTab) IconButton(
                                 onClick = { onNavigate(Screen.Settings) },

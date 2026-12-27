@@ -78,6 +78,7 @@ fun ConversationTopBar(
         } }
     )
     val actions = listOfNotNull(
+        MoreOptions(onClick = { onNavigate(Screen.Saved((state.linkedThreads + state.threadId).distinct())) },text = R.string.x18_stars,icon = R.drawable.ci18_star),
         MoreOptions(
             onClick = { onHandleConversationActions(ConversationActions.OpenSearch) },
             text = R.string.search,
@@ -134,7 +135,7 @@ fun ConversationTopBar(
             modifier = Modifier.fillMaxWidth()
         ) {
             FilledIconButton(
-                onClick = { onNavigate(Screen.Conversations) },
+                onClick = onNavigateUp,
                 shapes = IconButtonDefaults.shapes(),
                 colors = IconButtonDefaults.filledIconButtonColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
@@ -178,7 +179,11 @@ fun ConversationTopBar(
                         state.participants.size,
                         state.participants.size
                     )
-                } else state.participants.singleOrNull()?.let { com.sosauce.cinnamon.core.utils.numberDisplay(it.rawNumber).label(java.util.Locale.getDefault(), showFlag = it.contactId != null) }
+                } else when {
+                    state.participants.firstOrNull()?.isBlocked == true -> stringResource(R.string.blocked_folder)
+                    state.isShortCode -> stringResource(R.string.x18_oneway)
+                    else -> null
+                }
                 subtitle?.let {
                     Text(
                         text = it,
@@ -192,6 +197,8 @@ fun ConversationTopBar(
 
             if (!state.participants.isGroupChat() && !state.isShortCode && state.participants.singleOrNull()?.rawNumber?.any(Char::isLetter) == false) {
                 FilledTonalIconButton(
+                    colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = com.sosauce.cinnamon.core.ui.Scale.action,
+                        contentColor = androidx.compose.ui.graphics.Color.White),
                     onClick = {
                         state.participants.firstOrNull()?.let {
                             onHandleConversationActions(ConversationActions.CallNumber(it.rawNumber))

@@ -46,9 +46,9 @@ object ContactPrivacyLookup {
                 prefs[Keys.FILTER_ENABLED] == false || (prefs[Keys.FILTER_PAUSE] ?: 0L) > System.currentTimeMillis() -> null
                 value.isBlank() || value in prefs[Keys.FILTER_EXCEPTIONS].orEmpty() -> null
                 prefs[Keys.FILTER_PREFIXES].orEmpty().any { it.isNotEmpty() && value.startsWith(it) } -> BlockReason.RULE
-                prefs[if (call) Keys.CONTACTS_ONLY_CALLS else Keys.ARCHIVE_UNKNOWN_MESSAGES] == true ->
-                    if (isContact(context, address) == false) BlockReason.UNKNOWN else null
                 failedVerification -> BlockReason.VERIFICATION
+                (if (call) prefs[Keys.CONTACTS_ONLY_CALLS] != false else prefs[Keys.ARCHIVE_UNKNOWN_MESSAGES] == true) ->
+                    if (isContact(context, address) == false) BlockReason.UNKNOWN else null
                 else -> null
             }
         } catch (e: kotlinx.coroutines.CancellationException) {

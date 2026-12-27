@@ -1,5 +1,11 @@
 package com.sosauce.cinnamon.features.phone.presentation.dialer
 
+import androidx.compose.animation.*
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -68,18 +74,34 @@ internal fun AdaptiveDialer(
                             verticalArrangement = Arrangement.spacedBy(if (tight) 4.dp else 8.dp)
                         ) {
                             input()
-                            if (expanded) keys(keyHeight)
+                            androidx.compose.animation.AnimatedVisibility(
+                                visible = expanded,
+                                enter = expandVertically(tween(185), expandFrom = Alignment.Bottom) + fadeIn(tween(135)),
+                                exit = shrinkVertically(tween(155), shrinkTowards = Alignment.Bottom) + fadeOut(tween(90))
+                            ) { keys(keyHeight) }
                         }
                         Box(
                             Modifier.fillMaxWidth().padding(vertical = if (tight) 6.dp else 10.dp),
                             contentAlignment = Alignment.Center
                         ) {
+                            val presses = remember { MutableInteractionSource() }
+                            val down by presses.collectIsPressedAsState()
+                            val scale = animateFloatAsState(if (down) .91f else 1f,
+                                tween(if (down) 65 else 155), label = "Handset")
                             FilledIconButton(
+                                interactionSource = presses,
                                 onClick = onCall, enabled = enabled,
+                                colors = androidx.compose.material3.IconButtonDefaults.filledIconButtonColors(
+                                    containerColor = com.sosauce.cinnamon.core.ui.Scale.action,
+                                    contentColor = androidx.compose.ui.graphics.Color.White),
                                 modifier = Modifier.fillMaxWidth(0.48f).height(48.dp),
                                 shape = RoundedCornerShape(24.dp)
                             ) {
-                                Icon(painterResource(callIcon), stringResource(callLabel), Modifier.size(24.dp))
+                                Icon(painterResource(callIcon), stringResource(callLabel), Modifier.size(24.dp).graphicsLayer {
+                                    scaleX = scale.value
+                                    scaleY = scale.value
+                                    rotationZ = (scale.value - 1f) * 65f
+                                })
                             }
                             IconButton(
                                 modifier = Modifier.align(Alignment.CenterEnd).size(48.dp),

@@ -12,6 +12,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -34,13 +35,15 @@ import com.sosauce.nekobites.components.settings.SettingsSwitch
 import org.koin.androidx.compose.koinViewModel
 
 @Composable
-fun SettingsPrivacy(onReport: () -> Unit) {
+fun SettingsPrivacy() {
     val viewModel = koinViewModel<AppLockSettingsViewModel>()
     val state by viewModel.state.collectAsStateWithLifecycle()
 
-    ContactProtectionSettings(onReport)
-    SettingsGroup(title = stringResource(R.string.messages)) {
-        MessageRules()
+    var icons by com.sosauce.cinnamon.core.datastore.rememberPreference(
+        com.sosauce.cinnamon.core.datastore.PreferencesKeys.BRAND_ICONS, false)
+    SettingsGroup(title = stringResource(R.string.privacy_security)) {
+        SettingsSwitch(title = stringResource(R.string.ci8_icons), description = stringResource(R.string.ci5_icons),
+            checked = icons, onCheckedChange = { icons = it })
     }
     SettingsGroup(title = stringResource(R.string.ci8_diagnostics)) {
         DeviceChecks()

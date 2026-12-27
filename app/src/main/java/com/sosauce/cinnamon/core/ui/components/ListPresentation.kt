@@ -17,14 +17,14 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 internal fun Modifier.rowDivider(): Modifier {
-    val line = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .48f)
+    val line = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .36f)
     return drawWithContent {
         drawContent()
         val rtl = layoutDirection == LayoutDirection.Rtl
         val left = if (rtl) 14.dp.toPx() else 68.dp.toPx()
         val right = size.width - if (rtl) 68.dp.toPx() else 14.dp.toPx()
-        val y = size.height - 0.5.dp.toPx()
-        if (right > left) drawLine(line, Offset(left,y), Offset(right,y), 1.dp.toPx())
+        val y = size.height - 0.5f
+        if (right > left) drawLine(line, Offset(left,y), Offset(right,y), 1f)
     }
 }
 

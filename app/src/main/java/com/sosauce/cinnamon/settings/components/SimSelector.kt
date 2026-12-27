@@ -31,8 +31,13 @@ fun PhoneAccountHandleSelector(
     onClick: () -> Unit,
     isDefaultHandle: Boolean
 ) {
+    val repo = org.koin.compose.koinInject<com.sosauce.cinnamon.core.repository.SimsRepository>()
+    val sub = androidx.compose.runtime.produceState<Int?>(null,account.accountHandle) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { repo.subIdFor(account.accountHandle) }
+    }
     SimTile(
-        label = account.label?.toString() ?: stringResource(R.string.unknown),
+        label = com.sosauce.cinnamon.settings.SimNames.label(androidx.compose.ui.platform.LocalContext.current,
+            sub.value,account.label?.toString() ?: stringResource(R.string.unknown)),
         color = Color(account.highlightColor),
         selected = isDefaultHandle,
         onClick = onClick

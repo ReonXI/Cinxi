@@ -4,6 +4,7 @@ import android.content.Intent
 import android.content.IntentSender
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.*
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
@@ -35,8 +36,22 @@ class MainActivity : ComponentActivity() {
     private val userPreferences by inject<UserPreferences>()
     private val appLockManager by inject<AppLockManager>()
 
+    private var pendingOpen by mutableStateOf<Intent?>(null)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        pendingOpen = intent
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putBoolean("cinxi_consumed", pendingOpen == null)
+        super.onSaveInstanceState(outState)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState?.getBoolean("cinxi_consumed") != true) pendingOpen = intent
         installSplashScreen()
         enableEdgeToEdge()
         bindAppLockSecureFlag(appLockManager)
@@ -62,6 +77,12 @@ class MainActivity : ComponentActivity() {
                             !PermissionUtils.isDefaultSmsApp(this@MainActivity) && !userPreferences.setupCompleted.first()
                         }
                     }
+                    var tour by remember { mutableStateOf(intent.action == Intent.ACTION_MAIN &&
+                        !getSharedPreferences("tour",0).getBoolean("seen",false)) }
+                    fun closeTour() {
+                        getSharedPreferences("tour",0).edit().putBoolean("seen",true).apply()
+                        tour = false
+                    }
                     var lastCrash by rememberLastCrash()
 
                     when {
@@ -76,11 +97,20 @@ class MainActivity : ComponentActivity() {
                             showSetup = false
                         }
 
+                        tour && pendingOpen?.action == Intent.ACTION_MAIN -> {
+                            androidx.activity.compose.BackHandler { closeTour() }
+                            androidx.compose.material3.Surface(androidx.compose.ui.Modifier.fillMaxSize()) {
+                                com.sosauce.cinnamon.settings.Discover(
+                                    modifier = androidx.compose.ui.Modifier.systemBarsPadding()
+                                ) { closeTour() }
+                            }
+                        }
                         else -> SelectOverlayHost(
                             state = rememberSelectOverlayState(),
                             selectLabel = stringResource(R.string.select)
                         ) {
-                            Nav(intent = intent)
+                            com.sosauce.cinnamon.features.contacts.presentation.MemoryHost()
+                            Nav(intent = pendingOpen, consumed = { if (pendingOpen === it) pendingOpen = null })
                         }
                     }
                 }
@@ -104,6 +134,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        com.sosauce.cinnamon.settings.SimWatch.refreshPermissions(this)
         com.sosauce.cinnamon.core.repository.SimCountry.update(this)
         appLockManager.onActivityResumed()
     }

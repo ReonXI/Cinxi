@@ -48,6 +48,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.util.fastForEach
 import androidx.compose.ui.util.fastMap
 import androidx.paging.compose.LazyPagingItems
@@ -237,12 +238,13 @@ fun DialerScreen(
                                         Text(
                                             text = number,
                                             style = MaterialTheme.typography.titleLargeEmphasized.copy(
-                                                fontWeight = FontWeight.ExtraBold
+                                                fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"
                                             )
                                         )
                                         if (letters.isNotEmpty()) Text(
                                             text = letters,
                                             style = MaterialTheme.typography.labelSmallEmphasized.copy(
+                                                letterSpacing = 0.08.em,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 fontWeight = FontWeight.SemiBold
                                             )
@@ -283,6 +285,7 @@ fun DialerScreen(
 
                     contactsList(
                         favorites = state.favorites,
+                        suggestions = if (digits.isBlank()) state.recent else null,
                         inlineFavorites = textFieldState.text.isNotBlank(),
                         contacts = contacts,
                         emptyState = {

@@ -23,9 +23,9 @@ import org.koin.compose.koinInject
 private fun CuteConversationEntity.caption() = participants.joinToString { it.displayName.ifBlank { it.rawNumber } }
 
 @Composable
-fun ConversationBin() {
-    var showDialog by remember { mutableStateOf(false) }
-    AssistChip(onClick = { showDialog = true }, label = { Text(stringResource(R.string.ci9_bin)) })
+fun ConversationBin(open: Boolean = false, close: () -> Unit = {}) {
+    var showDialog by remember { mutableStateOf(open) }
+    if (!open) AssistChip(onClick = { showDialog = true }, label = { Text(stringResource(R.string.ci9_bin)) })
     if (!showDialog) return
     val context = LocalContext.current
     val prefs = koinInject<UserPreferences>()
@@ -71,7 +71,7 @@ fun ConversationBin() {
             } catch (e: CancellationException) { throw e } catch (_: Exception) { failed = true } finally { busy = false }
         }
     }
-    AlertDialog(onDismissRequest = { if (!busy) showDialog = false },
+    AlertDialog(onDismissRequest = { if (!busy) { showDialog = false; close() } },
         title = { Text(stringResource(R.string.ci7_bin)) },
         text = {
             LazyColumn(Modifier.heightIn(max = 440.dp)) {
@@ -87,7 +87,7 @@ fun ConversationBin() {
                     }
                 }
             }
-        }, confirmButton = { TextButton(enabled = !busy, onClick = { showDialog = false }) { Text(stringResource(android.R.string.ok)) } })
+        }, confirmButton = { TextButton(enabled = !busy, onClick = { showDialog = false; close() }) { Text(stringResource(android.R.string.ok)) } })
     selected?.let { item ->
         AlertDialog(onDismissRequest = { selected = null },
             text = { Text(stringResource(R.string.ci7_confirm, item.caption())) },

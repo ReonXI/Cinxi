@@ -6,6 +6,16 @@
 
 package com.sosauce.cinnamon.features.messaging.presentation.conversation
 
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import com.sosauce.cinnamon.features.messaging.domain.verificationCode
+import com.sosauce.cinnamon.features.messaging.domain.phoneActions
+import com.sosauce.cinnamon.features.messaging.domain.starId
+import com.sosauce.cinnamon.core.datastore.PreferencesKeys
+import com.sosauce.cinnamon.core.datastore.rememberPreference
+import androidx.compose.runtime.staticCompositionLocalOf
 import android.content.ClipData
 import com.sosauce.cinnamon.core.utils.sameAddress
 import androidx.activity.compose.BackHandler
@@ -123,6 +133,7 @@ import net.engawapg.lib.zoomable.ExperimentalZoomableApi
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ConversationDetailsScreen(
+    targetStar: String = "",
     state: ConversationDetailsState,
     messages: LazyPagingItems<CuteMessage>,
     searchTextFieldState: TextFieldState,
@@ -134,6 +145,9 @@ fun ConversationDetailsScreen(
     onNavigate: (Screen) -> Unit
 ) {
 
+    val quoteDraft = remember(state.threadId) { mutableStateOf("") }
+    val stars = rememberPreference(PreferencesKeys.STARS,emptySet<String>())
+    val always by rememberPreference(PreferencesKeys.TIMES,false)
     val listState = rememberLazyListState()
     val sweetSelectState = rememberSweetSelectState<CuteMessage>()
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -183,6 +197,22 @@ fun ConversationDetailsScreen(
         else -> messages.peek(listIndex - scheduledCount)
     }
 
+    val archiveRepo = org.koin.compose.koinInject<com.sosauce.cinnamon.features.messaging.data.repository.MessagesRepository>()
+    var jumped by androidx.compose.runtime.saveable.rememberSaveable(targetStar) { mutableStateOf(false) }
+    LaunchedEffect(targetStar,state.linkedThreads,state.isLoading,messages.itemCount) {
+        if (targetStar.isEmpty() || jumped || state.isLoading || messages.itemCount == 0) return@LaunchedEffect
+        val ids = state.linkedThreads.ifEmpty { listOf(state.threadId) }
+        val index = try { kotlinx.coroutines.withContext(Dispatchers.IO) {
+            ids.flatMap { id -> archiveRepo.getSearchableMessages(id).map { id to it } }
+                .sortedByDescending { it.second.atMillis }
+                .indexOfFirst { (t,m) -> com.sosauce.cinnamon.features.messaging.domain.starKey(t,m.key,m.atMillis) == targetStar }
+        } } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (_: Exception) { jumped = true; return@LaunchedEffect }
+        if (index in 0 until messages.itemCount) {
+            listState.scrollToItem(index + state.scheduledMessages.size)
+            jumped = true
+        }
+    }
     val search = state.search
     val highlightQuery = search.query.takeIf { search.isActive && it.isNotBlank() }
     val focusedMatchKey = search.currentMatch?.key
@@ -196,7 +226,7 @@ fun ConversationDetailsScreen(
         if (
             lastNewestMessageKey != null &&
             lastNewestMessageKey != newestMessageKey &&
-            !search.isActive
+            !search.isActive && listState.firstVisibleItemIndex < 2
         ) {
             listState.animateScrollToItem(0)
         }
@@ -274,16 +304,11 @@ fun ConversationDetailsScreen(
             },
             bottomBar = {
                 when {
-                    state.isShortCode -> TextingUnavailableBar(
-                        reason = TextingUnavailableReason.SHORT_CODE
-                    )
-
-                    state.participants.firstOrNull()?.isBlocked == true -> TextingUnavailableBar(
-                        reason = TextingUnavailableReason.BLOCKED
-                    )
+                    state.isShortCode || state.participants.firstOrNull()?.isBlocked == true -> Unit
 
                     else -> {
                         ConversationBottomBar(
+                            quoteDraft = quoteDraft,
                             state = state,
                             listState = listState,
                             prefilledMessage = prefilledMessage,
@@ -301,7 +326,7 @@ fun ConversationDetailsScreen(
 
             Box(
                 Modifier
-                    .fillMaxSize()
+                    .fillMaxSize().padding(paddingValues)
                     .pointerInput(pinchToZoom) {
                         if (!pinchToZoom) return@pointerInput
                         awaitEachGesture {
@@ -335,13 +360,14 @@ fun ConversationDetailsScreen(
                         )
                 )
                 CompositionLocalProvider(
-                    LocalDensity provides scaledDensity
+                    LocalCanQuote provides (!state.isShortCode && state.participants.firstOrNull()?.isBlocked == false),
+                    LocalQuote provides quoteDraft, LocalStars provides stars, LocalTimeMode provides always, LocalDensity provides scaledDensity
                 ) {
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxSize(),
                         state = listState,
-                        contentPadding = paddingValues,
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp),
                         reverseLayout = true
                     ) {
 
@@ -434,6 +460,10 @@ fun ConversationDetailsScreen(
     }
 }
 
+private val LocalCanQuote = staticCompositionLocalOf { false }
+private val LocalQuote = staticCompositionLocalOf<androidx.compose.runtime.MutableState<String>> { mutableStateOf("") }
+private val LocalStars = staticCompositionLocalOf<androidx.compose.runtime.MutableState<Set<String>>> { mutableStateOf(emptySet()) }
+private val LocalTimeMode = staticCompositionLocalOf { false }
 private enum class TopBarMode { DEFAULT, SELECTION, SEARCH }
 
 // Past this many items a smooth scroll gets slow, so we jump instead
@@ -462,6 +492,8 @@ private fun LazyItemScope.ConversationMessageItem(
     // in group chats, from the same sender
     fun connectsWith(other: CuteMessage?): Boolean {
         if (other == null || other.date != message.date || other.type != message.type) return false
+        if (message.subId != other.subId || message.senderAddress != other.senderAddress ||
+            message.destination != other.destination || abs(message.timestamp - other.timestamp) > 300000L) return false
         return sender == null || senderOf(other) == sender
     }
 
@@ -502,11 +534,11 @@ private fun LazyItemScope.ConversationMessageItem(
             ) {
                 Text(
                     text = message.date,
-                    style = MaterialTheme.typography.labelLargeEmphasized,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
                         .background(
-                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            color = MaterialTheme.colorScheme.surfaceContainer,
                             shape = RoundedCornerShape(50)
                         )
                         .padding(horizontal = 12.dp, vertical = 6.dp)
@@ -514,12 +546,6 @@ private fun LazyItemScope.ConversationMessageItem(
             }
         }
 
-        if (isTimestampVisible) {
-            val source = listOfNotNull(message.senderAddress?.let { com.sosauce.cinnamon.core.utils.displayPhone(it) },
-                message.subId?.let { sims[it]?.name }).joinToString(" · ")
-            if (source.isNotBlank()) Text(source,style = MaterialTheme.typography.labelSmall,
-                modifier = Modifier.padding(horizontal = 14.dp))
-        }
         SelectOverlayItem(
             enabled = !sweetSelectState.isInSelectionMode,
             actions = messageSelectActions(
@@ -539,7 +565,11 @@ private fun LazyItemScope.ConversationMessageItem(
                 sandwichPosition = sandwichPosition,
                 isSelected = isSelected,
                 isGroupChat = isGroupChat,
-                isTimestampVisible = isTimestampVisible,
+                isTimestampVisible = isTimestampVisible || LocalTimeMode.current,
+                expanded = isTimestampVisible,
+                starred = message.starId in LocalStars.current.value,
+                account = message.subId?.let { sims[it]?.name },
+                peer = message.senderAddress ?: message.destination ?: participants.singleOrNull()?.rawNumber,
                 onClick = {
                     when {
                         sweetSelectState.isInSelectionMode -> sweetSelectState.toggle(message)
@@ -631,6 +661,12 @@ private fun LazyItemScope.ConversationMessageItem(
                 }
             }
         }
+        if (message.type == MessageType.RECEIVED && !sweetSelectState.isInSelectionMode) {
+            MessageActions(message.body,isTimestampVisible,onNavigate)
+        }
+
+
+
     }
 }
 
@@ -672,7 +708,30 @@ private fun messageSelectActions(
         )
     }
 
+    val quote = LocalQuote.current
+    val owner = LocalContext.current
+    var reminding by remember(message.listKey) { mutableStateOf(false) }
+    if (reminding) com.sosauce.cinnamon.features.messaging.presentation.conversation.components.dialogs.ScheduleMessageDialog(
+        { reminding = false }
+    ) { time ->
+        reminding = false
+        com.sosauce.cinnamon.features.messaging.presentation.remind(owner,time,message.starId,message.threadId)
+    }
+    val stars = LocalStars.current
+    val starred = message.starId in stars.value
     return buildList {
+        if (LocalCanQuote.current && message.body.isNotBlank()) add(SelectOverlayAction(
+            label = stringResource(R.string.x18_quote),icon = R.drawable.forward,
+            onClick = { quote.value = "> " + message.body.take(240).replace('\n',' ') + "\n" }
+        ))
+        if (!message.isScheduled) add(SelectOverlayAction(
+            label = stringResource(R.string.x18_remind),icon = R.drawable.timer,onClick = { reminding = true }
+        ))
+        if (!message.isScheduled) add(SelectOverlayAction(
+            label = stringResource(if (starred) R.string.x18_unstar else R.string.x18_star),
+            icon = R.drawable.ci18_star,
+            onClick = { stars.value = if (starred) stars.value - message.starId else stars.value + message.starId }
+        ))
         if (message.type == MessageType.FAILED) {
             add(
                 SelectOverlayAction(
@@ -809,6 +868,34 @@ private fun GroupChatPreview() {
                     onHandleConversationActions = {},
                     onNavigate = {}
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MessageActions(body: String, expanded: Boolean, navigate: (Screen) -> Unit) {
+    val c = LocalContext.current
+    val code = remember(body) { verificationCode(body) }
+    fun copy(value: String) {
+        val clip = android.content.ClipData.newPlainText("Cinxi",value)
+        if (android.os.Build.VERSION.SDK_INT >= 33) clip.description.extras = android.os.PersistableBundle().apply {
+            putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE,true)
+        }
+        c.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(clip)
+    }
+    if (code != null) AssistChip(onClick = { copy(code) },modifier = Modifier.padding(horizontal = 16.dp),
+        label = { Text(stringResource(R.string.x18_copycode,code)) })
+    if (expanded) remember(body) { phoneActions(body,code) }.forEach { phone ->
+        var menu by remember(phone) { mutableStateOf(false) }
+        Box(Modifier.padding(horizontal = 16.dp)) {
+            AssistChip(onClick = { menu = true },label = { Text(phone) })
+            DropdownMenu(expanded = menu,onDismissRequest = { menu = false }) {
+                DropdownMenuItem(text = { Text(stringResource(R.string.copy)) },onClick = { menu = false; copy(phone) })
+                DropdownMenuItem(text = { Text(stringResource(R.string.x18_dial)) },
+                    onClick = { menu = false; navigate(Screen.Dialer(phone)) })
+                DropdownMenuItem(text = { Text(stringResource(R.string.x18_addnumber)) },
+                    onClick = { menu = false; navigate(Screen.ContactEditor(null,phone)) })
             }
         }
     }

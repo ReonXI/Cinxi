@@ -23,6 +23,7 @@ class SendMessageWorker(
     override suspend fun doWork(): Result {
 
         return withContext(Dispatchers.IO) {
+            var thread = 0L
             return@withContext try {
                 val scheduledMessageId =
                     workerParameters.inputData.getLong(SCHEDULED_MESSAGE_ID, -1L)
@@ -33,6 +34,7 @@ class SendMessageWorker(
                 val scheduledMessage =
                     scheduledMessagesDao.getScheduledMessageById(scheduledMessageId)
 
+                thread = scheduledMessage.threadId
                 val sent = cuteTelephonyManager.sendMessage(
                     addresses = scheduledMessage.addresses,
                     message = scheduledMessage.message,
@@ -40,13 +42,17 @@ class SendMessageWorker(
                     selectedSim = inputData.getInt("chosen_subscription",-1).takeIf { it >= 0 }
                 )
                 // keep the scheduled message so it isn't lost
-                if (!sent) return@withContext Result.failure(
+                if (!sent) {
+                    com.sosauce.cinnamon.core.system.receivers.MoreAlerts.failure(context,thread,true)
+                    return@withContext Result.failure(
                     workDataOf(MESSAGE_NOT_SENT to context.getString(R.string.not_default_sms_app))
                 )
 
+                }
                 scheduledMessagesDao.deleteScheduledMessage(scheduledMessage)
                 Result.success()
-            } catch (e: Exception) {
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
+                if (thread > 0) com.sosauce.cinnamon.core.system.receivers.MoreAlerts.failure(context,thread,true)
                 Result.failure(
                     workDataOf(MESSAGE_NOT_SENT to (e.message ?: context.getString(R.string.unknown_error)))
                 )

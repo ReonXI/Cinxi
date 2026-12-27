@@ -14,14 +14,23 @@ fun NavBackStack<NavKey>.handleIntent(
     if (intent == null) return
 
     when (intent.action) {
+        Intent.ACTION_SEND -> if (intent.type == "text/plain") {
+            add(Screen.Notebook(intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.take(16000)?.toString().orEmpty()))
+        }
+        "cinxi.NOTE" -> add(Screen.Notebook())
         com.sosauce.cinnamon.core.utils.ScreeningHistory.OPEN -> add(Screen.BlockReport)
+        com.sosauce.cinnamon.core.system.receivers.MoreAlerts.VOICE -> navigate(Screen.Voicemail)
         CuteIntents.NOTIFICATION_NAVIGATE_TO_THREAD -> {
             val threadId = intent.getLongExtra("threadId", 0L)
-            add(Screen.ConversationDetails(threadId))
+            if (threadId <= 0L) return
+            val current = lastOrNull()
+            if (current !is Screen.ConversationDetails || current.threadId != threadId) {
+                navigate(Screen.ConversationDetails(threadId))
+            }
         }
 
-        CuteIntents.SHORTCUT_MESSAGES -> add(Screen.Conversations)
-        CuteIntents.SHORTCUT_CONTACTS -> add(Screen.Contacts)
+        CuteIntents.SHORTCUT_MESSAGES -> navigate(Screen.Conversations)
+        CuteIntents.SHORTCUT_CONTACTS -> navigate(Screen.Contacts)
         CuteIntents.SHORTCUT_DIALPAD -> add(Screen.Dialer())
         CuteIntents.SHORTCUT_CONTACT_DETAILS -> add(Screen.ContactDetails(intent.getLongExtra("contactId", 0L)))
 

@@ -52,7 +52,7 @@ class UserPreferences(
 
     val numberAccounts = context.dataStore.data.map { it[PreferencesKeys.NUMBER_ACCOUNTS].orEmpty() }.distinctUntilChanged()
 
-    val contactsOnlyCalls = context.dataStore.data.map { it[PreferencesKeys.CONTACTS_ONLY_CALLS] ?: false }
+    val contactsOnlyCalls = context.dataStore.data.map { it[PreferencesKeys.CONTACTS_ONLY_CALLS] ?: true }
     val archiveUnknownMessages = context.dataStore.data.map { it[PreferencesKeys.ARCHIVE_UNKNOWN_MESSAGES] ?: false }
 
     val pinnedConversations = context.dataStore.data.map {

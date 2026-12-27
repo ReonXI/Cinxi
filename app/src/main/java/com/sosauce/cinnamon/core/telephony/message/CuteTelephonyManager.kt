@@ -253,16 +253,23 @@ class CuteTelephonyManager(
             }
 
             val deliveryReportPendings = if (userPreferences.enableDeliveryReports.first()) {
-                parts.map {
+                val attempt = java.util.UUID.randomUUID().toString()
+                context.getSharedPreferences("delivery18",0).edit().putString("attempt" + messageUri.lastPathSegment,attempt)
+                    .remove("time" + messageUri.lastPathSegment).apply()
+                List(parts.size) { index ->
                     val deliveryReportIntent =
                         Intent(context, DeliveryReportsReceiver::class.java).apply {
-                            data = messageUri
+                            data = Uri.fromParts("cinxi-report",attempt + "-" + index,null)
+                            putExtra("row",messageUri.toString())
+                            putExtra("attempt",attempt)
+                            putExtra("index",index)
+                            putExtra("parts",parts.size)
                         }
                     PendingIntent.getBroadcast(
                         context,
                         pendingIntentRequestCodes.getAndIncrement(),
                         deliveryReportIntent,
-                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                        PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
                     )
                 }.toCollection(ArrayList())
             } else null

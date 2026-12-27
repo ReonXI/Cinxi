@@ -1,5 +1,6 @@
 package com.sosauce.cinnamon.core.repository
 
+import com.sosauce.cinnamon.settings.SimNames
 import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Build
@@ -67,8 +68,7 @@ class SimsRepository(
                 simCards.add(
                     CuteSimCard(
                         subId = subInfo.subscriptionId,
-                        name = subInfo.displayName?.toString()
-                            ?: context.getString(R.string.no_sim_name),
+                        name = SimNames.label(context,subInfo.subscriptionId,subInfo.displayName?.toString() ?: context.getString(R.string.no_sim_name)),
                         carrierName = subInfo.carrierName?.toString()
                             ?: context.getString(R.string.no_carrier),
                         color = subInfo.iconTint
@@ -95,8 +95,7 @@ class SimsRepository(
 
                 simCards[id] = CuteSimCard(
                     subId = id,
-                    name = subInfo.displayName?.toString()
-                        ?: context.getString(R.string.no_sim_name),
+                    name = SimNames.label(context,subInfo.subscriptionId,subInfo.displayName?.toString() ?: context.getString(R.string.no_sim_name)),
                     carrierName = subInfo.carrierName?.toString()
                         ?: context.getString(R.string.no_carrier),
                     color = subInfo.iconTint

@@ -178,6 +178,11 @@ class CallLogsViewModel(
         CallLogsState(isLoading = true)
     )
 
+    fun showRecentCalls() {
+        textFieldState.edit { replace(0, length, "") }
+        filter.value = CallLogsFilter.ALL
+    }
+
     fun handleCallLogsAction(action: CallLogsAction) {
         when (action) {
             is CallLogsAction.SaveNote -> viewModelScope.launch {

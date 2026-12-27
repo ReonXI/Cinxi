@@ -2,6 +2,9 @@
 
 package com.sosauce.cinnamon.core.ui.components
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.*
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -76,15 +79,17 @@ fun ScreenSelection(
     ).reversed()
 
     Row(
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
         modifier = Modifier
             .fillMaxWidth()
             .height(48.dp)
+            .background(colors.surfaceContainer, RoundedCornerShape(24.dp))
+            .selectableGroup()
     ) {
         val ordered = if (androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl)
             screens.asReversed() else screens
         ordered.forEach { screen ->
-            val selected = currentScreen::class == screen.screen::class
+            val active = currentScreen::class == screen.screen::class
             val interactionSource = rememberInteractionSource()
 
             val pressed by interactionSource.collectIsPressedAsState()
@@ -93,16 +98,16 @@ fun ScreenSelection(
                 animationSpec = tween(if (pressed) 75 else 140),
                 label = "Tab press"
             )
-            val weight = if (selected) 2.2f else 1f
-            val corner = if (selected) 50.dp else 18.dp
-            val containerColor = if (selected) colors.primary else colors.surfaceContainerHighest
-            val contentColor = if (selected) colors.onPrimary else colors.onSurfaceVariant
+            val weight = if (active) 2.2f else 1f
+            val corner = 24.dp
+            val containerColor = if (active) colors.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent
+            val contentColor = if (active) colors.onSecondaryContainer else colors.onSurfaceVariant
 
             Surface(
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                     dismiss()
-                    if (!selected) screen.onClick()
+                    if (!active) screen.onClick()
                 },
                 shape = RoundedCornerShape(corner),
                 color = containerColor,
@@ -110,6 +115,10 @@ fun ScreenSelection(
                 interactionSource = interactionSource,
                 modifier = Modifier
                     .weight(weight)
+                    .semantics {
+                        selected = active
+                        role = Role.Tab
+                    }
                     .graphicsLayer {
                         scaleX = pressScale.value
                         scaleY = pressScale.value
@@ -121,13 +130,13 @@ fun ScreenSelection(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.padding(horizontal = 4.dp)
                 ) {
-                    val icon = if (selected) screen.selectedIcon else screen.unselectedIcon
+                    val icon = if (active) screen.selectedIcon else screen.unselectedIcon
                     Icon(
                         painter = painterResource(icon),
-                        contentDescription = stringResource(screen.name)
+                        contentDescription = if (active) null else stringResource(screen.name)
                     )
-                    if (selected) {
-                        Spacer(Modifier.width(4.dp))
+                    if (active) {
+                        Spacer(Modifier.width(6.dp))
                         Text(
                             text = stringResource(screen.name),
                             style = MaterialTheme.typography.labelMediumEmphasized,

@@ -1,5 +1,8 @@
 package com.sosauce.cinnamon.features.messaging.presentation.conversation.components.bubble
 
+import androidx.compose.foundation.layout.*
+import androidx.compose.ui.platform.LocalContext
+import com.sosauce.cinnamon.features.messaging.domain.delayMinutes
 import android.annotation.SuppressLint
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -59,6 +62,10 @@ fun MessageLayout(
     onSenderClick: () -> Unit = {},
     statusContent: @Composable (ColumnScope.() -> Unit)? = null,
     animateIn: Boolean = false,
+    expanded: Boolean = false,
+    account: String? = null,
+    peer: String? = null,
+    starred: Boolean = false,
     bubbleContent: @Composable () -> Unit
 ) {
 
@@ -143,63 +150,41 @@ fun MessageLayout(
                 bubbleContent()
             }
         }
-        if (isTimestampVisible) {
-            val reveal = remember { Animatable(0f) }
-            LaunchedEffect(reveal) { reveal.animateTo(1f, tween(140)) }
-            val context = androidx.compose.ui.platform.LocalContext.current
-            val sent = message.senderSentTimestamp?.takeIf { it > 0 && message.type == MessageType.RECEIVED }
-            val sentTime = remember(sent, config) {
-                sent?.let { android.text.format.DateUtils.formatDateTime(context, it,
-                    android.text.format.DateUtils.FORMAT_SHOW_DATE or android.text.format.DateUtils.FORMAT_SHOW_TIME) }
-            }
-            val label = when {
-                message.isScheduled -> stringResource(R.string.message_scheduled_for)
-                message.type == MessageType.RECEIVED -> stringResource(R.string.message_received)
-                message.type == MessageType.SENT -> stringResource(R.string.message_sent)
-                else -> ""
-            }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.align(alignment).padding(start = senderPadding)
-                    .graphicsLayer {
-                        alpha = reveal.value
-                        translationY = (reveal.value - 1f) * 5.dp.toPx()
-                    }
-                    .padding(5.dp)
-                    .background(
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        shape = RoundedCornerShape(50)
-                    )
-                    .padding(horizontal = 10.dp, vertical = 4.dp)
-            ) {
-                when {
-                    message.delivered -> {
-                        Icon(
-                            painter = painterResource(R.drawable.delivered),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier
-                                .padding(end = 4.dp)
-                                .size(18.dp)
-                        )
-                    }
-
-                    message.isScheduled -> {
-                        Icon(
-                            painter = painterResource(R.drawable.timer),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.tertiary,
-                            modifier = Modifier
-                                .padding(end = 4.dp)
-                                .size(18.dp)
-                        )
-                    }
+        androidx.compose.animation.AnimatedVisibility(
+            visible = isTimestampVisible || starred,
+            modifier = Modifier.align(alignment),
+            enter = androidx.compose.animation.expandVertically(
+                androidx.compose.animation.core.tween(155), expandFrom = Alignment.Top
+            ) + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(135)),
+            exit = androidx.compose.animation.shrinkVertically(
+                androidx.compose.animation.core.tween(125), shrinkTowards = Alignment.Top
+            ) + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(85))
+        ) {
+            val context = LocalContext.current
+            val confirmed = if (message.delivered && !message.isMms)
+                context.getSharedPreferences("delivery18",0).getLong("time" + message.id,0L)
+                    .takeIf { it >= message.timestamp && it > 0 } else null
+            val end = confirmed ?: message.timestamp
+            val start = if (message.type == MessageType.RECEIVED) message.senderSentTimestamp
+                else if (confirmed != null) message.timestamp else null
+            val lag = delayMinutes(start,end)
+            val clock = remember(config) { android.text.format.DateFormat.getTimeFormat(context) }
+            fun time(at: Long) = clock.format(java.util.Date(at))
+            val stamp = if (lag == null) time(end) else time(requireNotNull(start)) + " → " +
+                time(end) + " · " + stringResource(R.string.x18_delay,lag)
+            Row(Modifier.padding(start = senderPadding).padding(horizontal = 16.dp,vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),verticalAlignment = Alignment.CenterVertically) {
+                if (starred) Icon(painterResource(R.drawable.ci18_star),stringResource(R.string.x18_star),
+                    Modifier.size(15.dp),tint = com.sosauce.cinnamon.core.ui.Scale.star)
+                if (isTimestampVisible || !starred) {
+                    if (message.delivered || message.isScheduled) Icon(
+                        painterResource(if (message.isScheduled) R.drawable.timer else R.drawable.delivered),
+                        stringResource(if (message.isScheduled) R.string.message_scheduled_for else R.string.message_delivered),
+                        Modifier.size(15.dp),tint = MaterialTheme.colorScheme.primary)
+                    Text(listOfNotNull(stamp,if (expanded) peer?.let { com.sosauce.cinnamon.core.utils.displayPhone(it) } else null,
+                        if (expanded) account else null).joinToString(" · "),style = MaterialTheme.typography.labelSmall,
+                        color = if (lag == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.tertiary)
                 }
-                Text(
-                    text = (if (sentTime != null) stringResource(R.string.message_sent) + " " + sentTime + "\n" else "") +
-                        (label + " " + message.time).trim(),
-                    style = MaterialTheme.typography.labelLargeEmphasized
-                )
             }
         }
         statusContent?.let {
@@ -231,38 +216,38 @@ fun BubbleShape(
     return if (messageType == MessageType.SENT) {
 
         val topEnd = when (sandwichPosition) {
-                SandwichPosition.SOLO, SandwichPosition.TOP -> 24.dp
-                else -> 2.dp
+                SandwichPosition.SOLO, SandwichPosition.TOP -> 19.dp
+                else -> 5.dp
             }
 
         val bottomEnd = when (sandwichPosition) {
-                SandwichPosition.SOLO, SandwichPosition.BOTTOM -> 24.dp
-                else -> 2.dp
+                SandwichPosition.SOLO, SandwichPosition.BOTTOM -> 19.dp
+                else -> 5.dp
             }
 
         RoundedCornerShape(
-            topStart = 24.dp,
-            bottomStart = 24.dp,
+            topStart = 19.dp,
+            bottomStart = 19.dp,
             topEnd = topEnd,
             bottomEnd = bottomEnd
         )
     } else {
 
         val topStart = when (sandwichPosition) {
-                SandwichPosition.SOLO, SandwichPosition.TOP -> 24.dp
-                else -> 2.dp
+                SandwichPosition.SOLO, SandwichPosition.TOP -> 19.dp
+                else -> 5.dp
             }
 
         val bottomStart = when (sandwichPosition) {
-                SandwichPosition.SOLO, SandwichPosition.BOTTOM -> 24.dp
-                else -> 2.dp
+                SandwichPosition.SOLO, SandwichPosition.BOTTOM -> 19.dp
+                else -> 5.dp
             }
 
         RoundedCornerShape(
             topStart = topStart,
             bottomStart = bottomStart,
-            topEnd = 24.dp,
-            bottomEnd = 24.dp
+            topEnd = 19.dp,
+            bottomEnd = 19.dp
         )
     }
 }

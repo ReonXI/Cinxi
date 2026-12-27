@@ -1,7 +1,10 @@
-@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
 
 package com.sosauce.cinnamon.features.messaging.presentation.conversation.components.dialogs
 
+import androidx.compose.foundation.layout.*
+import androidx.compose.ui.unit.dp
+import androidx.compose.material3.ModalBottomSheet
 import android.text.format.DateUtils
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Column
@@ -45,7 +48,7 @@ fun MessageInfoDialog(
         DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_SHOW_YEAR
     )
 
-    val people = correspondents.joinToString { participant ->
+    val people = (message.senderAddress ?: message.destination)?.let { com.sosauce.cinnamon.core.utils.displayPhone(it) } ?: correspondents.joinToString { participant ->
         val number = participant.rawNumber.beautifyNumber()
         val display = com.sosauce.cinnamon.core.utils.displayPhone(participant.rawNumber)
         if (participant.displayName == number) display else "${participant.displayName} ($display)"
@@ -66,11 +69,17 @@ fun MessageInfoDialog(
         when {
             message.isScheduled -> add(R.string.message_scheduled_for to formatDate(message.timestamp))
             isReceived -> {
-                message.senderSentTimestamp?.let { add(R.string.message_sent to formatDate(it)) }
+                message.senderSentTimestamp?.takeIf { com.sosauce.cinnamon.features.messaging.domain.delayMinutes(it,message.timestamp) != null }?.let { add(R.string.message_sent to formatDate(it)) }
                 add(R.string.message_received to formatDate(message.timestamp))
             }
 
-            else -> add(R.string.message_sent to formatDate(message.timestamp))
+            else -> {
+                val at = if (message.delivered && !message.isMms) context.getSharedPreferences("delivery18",0)
+                    .getLong("time" + message.id,0L).takeIf { it >= message.timestamp } ?: 0L else 0L
+                if (at <= 0L || com.sosauce.cinnamon.features.messaging.domain.delayMinutes(message.timestamp,at) != null)
+                    add(R.string.message_sent to formatDate(message.timestamp))
+                if (at > 0L) add(R.string.x18_confirmed to formatDate(at))
+            }
         }
 
         if (!isReceived && !message.isScheduled) {
@@ -89,46 +98,20 @@ fun MessageInfoDialog(
         }
     }
 
-    AlertDialog(
-        onDismissRequest = onDismissRequest,
-        icon = {
-            Icon(
-                painter = painterResource(R.drawable.info),
-                contentDescription = null
-            )
-        },
-        title = { Text(stringResource(R.string.message_details)) },
-        confirmButton = {
-            TextButton(
-                onClick = onDismissRequest,
-                shapes = ButtonDefaults.shapes()
-            ) {
-                Text(stringResource(R.string.close))
-            }
-        },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                rows.fastForEachIndexed { index, (label, value) ->
-                    CuteListItem(
-                        onClick = null,
-                        shape = CuteListItemDefaults.getItemShape(index, rows.size),
-                        backgroundColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        leadingContent = {}
-                    ) {
-                        Text(
-                            text = stringResource(label),
-                            style = MaterialTheme.typography.bodyMediumEmphasized,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = value,
-                            style = MaterialTheme.typography.titleMediumEmphasized,
-                            maxLines = 1,
-                            modifier = Modifier.basicMarquee()
-                        )
+    ModalBottomSheet(onDismissRequest = onDismissRequest) {
+        Column(Modifier.fillMaxWidth().heightIn(max = 340.dp).verticalScroll(rememberScrollState())
+            .padding(horizontal = 22.dp,vertical = 12.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(stringResource(R.string.message_details),style = MaterialTheme.typography.titleLarge)
+            rows.forEach { (label,value) ->
+                Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(stringResource(label),Modifier.weight(0.36f),style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    androidx.compose.foundation.text.selection.SelectionContainer(Modifier.weight(0.64f)) {
+                        Text(value,style = MaterialTheme.typography.bodyMedium)
                     }
                 }
             }
+            Spacer(Modifier.height(8.dp))
         }
-    )
+    }
 }

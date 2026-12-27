@@ -29,6 +29,7 @@ class CinnamonApplication : Application(), KoinStartup, SingletonImageLoader.Fac
     override fun onCreate() {
         super.onCreate()
         com.sosauce.cinnamon.core.repository.SimCountry.update(this)
+        com.sosauce.cinnamon.settings.SimWatch.start(this)
 
         val defaultHandler = Thread.getDefaultUncaughtExceptionHandler()
         val userPreferences by inject<UserPreferences>()
@@ -83,8 +84,19 @@ class CinnamonApplication : Application(), KoinStartup, SingletonImageLoader.Fac
             )
         )
 
+        com.sosauce.cinnamon.core.system.receivers.MoreAlerts.register(this)
         notificationManager.createNotificationChannel(messageChannel)
         notificationManager.createNotificationChannel(callChannel)
+        notificationManager.createNotificationChannel(NotificationChannel(CallNotificationManager.QUIET,
+            getString(R.string.x16_quiet), NotificationManager.IMPORTANCE_LOW).apply {
+            group = CallNotificationManager.CALLS_GROUP
+            setSound(null, null)
+            enableVibration(false)
+            setShowBadge(false)
+        })
+        notificationManager.createNotificationChannel(
+            com.sosauce.cinnamon.core.system.receivers.MissedCalls.channel(this)
+        )
         notificationManager.deleteNotificationChannel(CallNotificationManager.LEGACY_CALLS_CHANNEL_ID)
 
     }

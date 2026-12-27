@@ -344,8 +344,14 @@ private fun CallerInfo(
         }
 
         Spacer(Modifier.height(20.dp))
+        val listed = if (callUiState.displayName.isNullOrBlank() && callUiState.contactId == -1L &&
+            callUiState.conferenceParticipants.isEmpty()) {
+            com.sosauce.cinnamon.core.utils.publicCallLabel(callUiState.number)
+        } else null
+        val heading = if (listed != null) stringResource(listed) else
+            com.sosauce.cinnamon.core.utils.displayNameOrPhone(callUiState.displayName.orEmpty(), callUiState.number)
         Text(
-            text = com.sosauce.cinnamon.core.utils.mixedText(com.sosauce.cinnamon.core.utils.displayNameOrPhone(callUiState.displayName.orEmpty(), callUiState.number)).ifBlank { stringResource(R.string.unknown) },
+            text = com.sosauce.cinnamon.core.utils.mixedText(heading).ifBlank { stringResource(R.string.unknown) },
             maxLines = 1,
             textAlign = TextAlign.Center,
             style = MaterialTheme.typography.displaySmallEmphasized,
@@ -354,6 +360,8 @@ private fun CallerInfo(
                 .fillMaxWidth()
                 .basicMarquee()
         )
+        if (listed != null) Text(stringResource(R.string.beta_match),
+            style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
         if (callUiState.networkName) Text(stringResource(R.string.ci11_cnap),
             style = MaterialTheme.typography.labelMedium)
         if (callUiState.verifiedNumber) {
@@ -367,7 +375,7 @@ private fun CallerInfo(
             callUiState.displayName.orEmpty(), callUiState.contactId
         )
         AnimatedVisibility(
-            visible = callUiState.displayName != null && callUiState.number.isNotBlank(),
+            visible = (!callUiState.displayName.isNullOrBlank() || listed != null) && callUiState.number.isNotBlank(),
             enter = fadeIn(),
             exit = fadeOut()
         ) {

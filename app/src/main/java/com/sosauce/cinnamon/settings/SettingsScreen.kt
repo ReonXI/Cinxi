@@ -59,8 +59,8 @@ import com.sosauce.cinnamon.core.utils.GITHUB_RELEASES
 import com.sosauce.cinnamon.settings.components.SettingsNavigation
 import com.sosauce.nekobites.animations.rememberAnimatedShape
 import com.sosauce.nekobites.components.settings.AboutCard
-import com.sosauce.nekobites.components.settings.SettingsCard
-import com.sosauce.nekobites.components.settings.SettingsEntry
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import com.sosauce.nekobites.components.settings.SettingsPage
 
 @Composable
@@ -110,7 +110,7 @@ fun SettingsScreen(
                     ScrollPage(paddingValues) { SettingsBlocked() }
                 }
                 entry<SettingsScreens.Phone> {
-                    ScrollPage(paddingValues) { SettingsPhone() }
+                    ScrollPage(paddingValues) { SettingsPhone(); IncomingOptions() }
                 }
                 entry<SettingsScreens.LookAndFeel> {
                     ScrollPage(paddingValues) { SettingsLookAndFeel(onNavigateToGlobalChatTheme) }
@@ -124,8 +124,28 @@ fun SettingsScreen(
                 entry<SettingsScreens.Backup> {
                     ScrollPage(paddingValues) { SettingsBackup() }
                 }
+                entry<SettingsScreens.Protection> {
+                    ScrollPage(paddingValues) {
+                        ContactProtectionSettings(onReport)
+                        val local = androidx.compose.ui.platform.LocalContext.current
+                        val phone by com.sosauce.cinnamon.core.utils.PermissionUtils.observeHasDefaultApp(com.sosauce.cinnamon.core.utils.PermissionUtils.DIALER)
+                        val sms by com.sosauce.cinnamon.core.utils.PermissionUtils.observeHasDefaultApp(com.sosauce.cinnamon.core.utils.PermissionUtils.SMS)
+                        if ((phone || sms) && android.provider.BlockedNumberContract.canCurrentUserBlockNumbers(local))
+                            com.sosauce.nekobites.components.settings.SettingsGroup(title = stringResource(R.string.x17_system)) {
+                                com.sosauce.nekobites.components.settings.SettingsClickable(
+                                    title = stringResource(R.string.blocked_contacts_numbers),description = stringResource(R.string.x17_system_body),icon = R.drawable.block,
+                                    onClick = { backStack.add(SettingsScreens.Blocked) })
+                            }
+                    }
+                }
+                entry<SettingsScreens.Gestures> {
+                    ScrollPage(paddingValues) { GestureSettings() }
+                }
+                entry<SettingsScreens.Guide> {
+                    Discover(Modifier.padding(paddingValues)) { goBack() }
+                }
                 entry<SettingsScreens.Privacy> {
-                    ScrollPage(paddingValues) { SettingsPrivacy(onReport) }
+                    ScrollPage(paddingValues) { SettingsPrivacy() }
                 }
             }
         )
@@ -142,7 +162,10 @@ private fun ScrollPage(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState()),
-        content = content
+        content = {
+            Column(verticalArrangement = Arrangement.spacedBy(com.sosauce.cinnamon.core.ui.Scale.gap),
+                content = content)
+        }
     )
 }
 
@@ -154,79 +177,88 @@ private fun SettingsHome(
 ) {
     val colors = MaterialTheme.colorScheme
     val local = androidx.compose.ui.platform.LocalContext.current
-    val phoneRole by com.sosauce.cinnamon.core.utils.PermissionUtils.observeHasDefaultApp(com.sosauce.cinnamon.core.utils.PermissionUtils.DIALER)
-    val smsRole by com.sosauce.cinnamon.core.utils.PermissionUtils.observeHasDefaultApp(com.sosauce.cinnamon.core.utils.PermissionUtils.SMS)
     var query by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf("") }
+    val listScroll = rememberScrollState()
+    androidx.compose.runtime.LaunchedEffect(query) {
+        if (query.isNotEmpty()) listScroll.scrollTo(0)
+    }
     val terms = query.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
     fun matches(vararg ids: Int): Boolean {
         if (terms.isEmpty()) return true
         val text = ids.joinToString(" ") { local.getString(it) }
         return terms.all { text.contains(it,ignoreCase = true) }
     }
-    val permissions = matches(R.string.default_apps, R.string.permissions_desc, R.string.default_apps, R.string.default_dialer_app, R.string.default_sms_app, R.string.notifications)
+    val permissions = matches(R.string.default_apps, R.string.permissions_desc, R.string.default_dialer_app, R.string.default_sms_app, R.string.notifications)
     val entries = listOfNotNull(
-        SettingsEntry(icon = R.drawable.ic_screened, name = stringResource(R.string.ci10_history),
-            description = stringResource(R.string.ci10_history_hint), onClick = onReport)
-            .takeIf { terms.isNotEmpty() && matches(R.string.ci10_history, R.string.ci10_search, R.string.ci10_alerts) },
-        SettingsEntry(
-            icon = R.drawable.security,
-            name = stringResource(R.string.privacy_security),
-            description = stringResource(R.string.privacy_security_desc),
-            onClick = { backStack.add(SettingsScreens.Privacy) }
-        ).takeIf { matches(R.string.privacy_security, R.string.privacy_security_desc, R.string.messages, R.string.ci8_diagnostics, R.string.app_lock, R.string.app_lock_switch, R.string.change_pin, R.string.use_biometrics, R.string.lock_after, R.string.verify_its_you, R.string.ci5_rules, R.string.ci8_icons, R.string.privacy_contact_protection, R.string.ci10_history, R.string.ci10_search, R.string.privacy_master, R.string.privacy_roles, R.string.privacy_enable_screening, R.string.privacy_contacts_only_calls, R.string.privacy_unknown_sms, R.string.privacy_exceptions, R.string.privacy_patterns, R.string.ci5_refresh, R.string.ci5_rules, R.string.ci8_icons, R.string.ci8_diagnostics, R.string.ci8_filter_search) },
-        SettingsEntry(
-            icon = R.drawable.block,
-            name = stringResource(R.string.privacy_system),
-            description = stringResource(R.string.privacy_system_desc),
-            onClick = { backStack.add(SettingsScreens.Blocked) }
-        ).takeIf { matches(R.string.privacy_system, R.string.privacy_system_desc, R.string.blocked_contacts, R.string.blocked_numbers_emails) }.takeIf { (phoneRole || smsRole) && android.provider.BlockedNumberContract.canCurrentUserBlockNumbers(local) },
-        SettingsEntry(
-            icon = R.drawable.palette,
-            name = stringResource(R.string.look_and_feel),
-            description = stringResource(R.string.look_and_feel_desc),
-            onClick = { backStack.add(SettingsScreens.LookAndFeel) }
-        ).takeIf { matches(R.string.ci12_size, R.string.ci12_controls, R.string.look_and_feel, R.string.look_and_feel_desc, R.string.appearance, R.string.theme, R.string.global_chat_theme, R.string.calls, R.string.incoming_call_fullscreen, R.string.swipe_to_respond) },
-        SettingsEntry(
-            icon = R.drawable.navigation,
-            name = stringResource(R.string.navigation),
-            description = stringResource(R.string.navigation_desc),
-            onClick = { backStack.add(SettingsScreens.Navigation) }
-        ).takeIf { matches(R.string.navigation, R.string.navigation_desc, R.string.navigation, R.string.default_launch_screen) },
-        SettingsEntry(
-            icon = R.drawable.message_rounded,
+        PreferenceLink(R.string.beta_tools, R.drawable.settings_filled,
+            stringResource(R.string.default_apps), stringResource(R.string.permissions_desc)
+        ) { backStack.add(SettingsScreens.Permissions) }.takeIf { permissions },
+        PreferenceLink(
+            section = R.string.beta_everyday, icon = R.drawable.phone,
+            name = stringResource(R.string.calls),
+            description = stringResource(R.string.phone_settings_desc),
+            onClick = { backStack.add(SettingsScreens.Phone) }
+        ).takeIf { matches(R.string.calls, R.string.x18_nickname,R.string.x16_sim, R.string.x16_voice, R.string.incoming_call_fullscreen, R.string.phone_settings_desc, R.string.sim_card, R.string.default_sim, R.string.phone, R.string.speed_dial, R.string.enable_t9_dialing, R.string.group_sub_calls, R.string.proximity_sensor, R.string.ci8_call_search, R.string.ci8_tone) },
+        PreferenceLink(
+            section = R.string.beta_everyday, icon = R.drawable.message_rounded,
             name = stringResource(R.string.messages),
             description = stringResource(R.string.messages_settings_desc),
             onClick = { backStack.add(SettingsScreens.Messages) }
         ).takeIf { matches(R.string.messages, R.string.messages_settings_desc, R.string.ci9_alert, R.string.ci9_hint, R.string.ci9_vibrate, R.string.ci9_sound, R.string.sim_card, R.string.default_sim, R.string.conversations, R.string.pinch_to_zoom, R.string.show_character_count_on_typing, R.string.search_message_content, R.string.notifications, R.string.messages_per_notification, R.string.notification_actions, R.string.sending_settings, R.string.send_group_messages_as_mms, R.string.send_long_messages_as_mms, R.string.enable_delivery_reports) },
-        SettingsEntry(
-            icon = R.drawable.contacts,
+        PreferenceLink(
+            section = R.string.beta_everyday, icon = R.drawable.contacts,
             name = stringResource(R.string.contacts),
             description = stringResource(R.string.contacts_settings_desc),
             onClick = { backStack.add(SettingsScreens.Contacts) }
         ).takeIf { matches(R.string.contacts, R.string.contacts_settings_desc, R.string.ci8_book, R.string.contacts, R.string.manage_labels, R.string.blocked_contacts_numbers, R.string.ci7_country, R.string.ci6_review, R.string.ci8_book, R.string.ci8_former, R.string.ci8_wa, R.string.ci6_review, R.string.ci8_storage_search, R.string.ci8_birthdays) },
-        SettingsEntry(
-            icon = R.drawable.phone,
-            name = stringResource(R.string.phone),
-            description = stringResource(R.string.phone_settings_desc),
-            onClick = { backStack.add(SettingsScreens.Phone) }
-        ).takeIf { matches(R.string.phone, R.string.phone_settings_desc, R.string.sim_card, R.string.default_sim, R.string.phone, R.string.speed_dial, R.string.enable_t9_dialing, R.string.group_sub_calls, R.string.proximity_sensor, R.string.ci8_call_search, R.string.ci8_tone) },
-        SettingsEntry(
-            icon = R.drawable.backup,
+        PreferenceLink(
+            section = R.string.beta_personal, icon = R.drawable.navigation,
+            name = stringResource(R.string.navigation),
+            description = stringResource(R.string.navigation_desc),
+            onClick = { backStack.add(SettingsScreens.Navigation) }
+        ).takeIf { matches(R.string.navigation, R.string.navigation_desc, R.string.navigation, R.string.default_launch_screen) },
+        PreferenceLink(
+            section = R.string.beta_personal, icon = R.drawable.palette,
+            name = stringResource(R.string.x16_appearance),
+            description = stringResource(R.string.x16_appearance_hint),
+            onClick = { backStack.add(SettingsScreens.LookAndFeel) }
+        ).takeIf { matches(R.string.ci12_size, R.string.ci12_controls, R.string.x16_appearance, R.string.x16_appearance_hint, R.string.appearance, R.string.theme, R.string.global_chat_theme) },
+        PreferenceLink(section = R.string.beta_protect, icon = R.drawable.ic_screened, name = stringResource(R.string.x16_master),
+            description = stringResource(R.string.x16_master_hint), onClick = { backStack.add(SettingsScreens.Protection) }
+        ).takeIf { matches(R.string.x16_master,R.string.x16_master_hint,R.string.x16_tile,R.string.x16_pause,
+            R.string.x17_system,R.string.x17_alerts,R.string.x17_rules,R.string.x16_reject,R.string.x16_unsaved,R.string.ci10_history,R.string.privacy_enable_screening,
+            R.string.privacy_exceptions,R.string.privacy_patterns,R.string.ci5_rules,R.string.privacy_unknown_sms,
+            R.string.privacy_system,R.string.blocked_contacts,R.string.ci8_filter_search,R.string.privacy_resume) },
+        PreferenceLink(section = R.string.beta_protect, icon = R.drawable.security, name = stringResource(R.string.privacy_security),
+            description = stringResource(R.string.x16_privacy_hint), onClick = { backStack.add(SettingsScreens.Privacy) }
+        ).takeIf { matches(R.string.privacy_security,R.string.x16_privacy_hint,R.string.ci8_diagnostics,
+            R.string.app_lock,R.string.change_pin,R.string.use_biometrics,R.string.lock_after,R.string.ci8_icons,R.string.ci5_refresh) },
+        PreferenceLink(section = R.string.beta_personal, icon = R.drawable.ci11_hangup, name = stringResource(R.string.x16_access),
+            description = stringResource(R.string.x16_access_hint), onClick = { backStack.add(SettingsScreens.Gestures) }
+        ).takeIf { matches(R.string.x16_access,R.string.x16_access_hint,R.string.x16_flip,R.string.swipe_to_respond) },
+        PreferenceLink(
+            section = R.string.beta_tools, icon = R.drawable.backup,
             name = stringResource(R.string.backup_and_restore),
             description = stringResource(R.string.backup_desc),
             onClick = { backStack.add(SettingsScreens.Backup) }
-        ).takeIf { matches(R.string.backup_and_restore, R.string.backup_desc, R.string.export_backups, R.string.backup_messages, R.string.backup_contacts, R.string.backup_call_logs, R.string.import_backups, R.string.import_messages, R.string.import_contacts, R.string.import_call_logs, R.string.ci8_export_search, R.string.ci8_size) }
+        ).takeIf { matches(R.string.backup_and_restore, R.string.backup_desc, R.string.blocklist_export, R.string.blocklist_import, R.string.export_backups, R.string.backup_messages, R.string.backup_contacts, R.string.backup_call_logs, R.string.import_backups, R.string.import_messages, R.string.import_contacts, R.string.import_call_logs, R.string.ci8_export_search, R.string.ci8_size) },
+        PreferenceLink(section = R.string.beta_tools, icon = R.drawable.info, name = stringResource(R.string.x16_guide),
+            description = stringResource(R.string.x16_guide_hint),onClick = { backStack.add(SettingsScreens.Guide) }
+        ).takeIf { matches(R.string.x16_guide,R.string.x16_guide_hint,R.string.ci10_memory,R.string.x17_memory,R.string.x17_sms,R.string.x17_former) },
+        PreferenceLink(section = R.string.beta_protect, icon = R.drawable.ic_screened, name = stringResource(R.string.ci10_history),
+            description = stringResource(R.string.ci10_history_hint), onClick = onReport)
+            .takeIf { terms.isNotEmpty() && matches(R.string.ci10_history, R.string.ci10_search, R.string.ci10_alerts, R.string.x17_alerts, R.string.x17_many, R.string.x17_each) }
     )
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(listScroll)
             .statusBarsPadding()
             .padding(bottom = contentPadding.calculateBottomPadding() + 16.dp)
             .padding(horizontal = 16.dp)
     ) {
-        Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium,
+        Text(stringResource(R.string.settings), style = MaterialTheme.typography.headlineMedium,
             modifier = Modifier.padding(vertical = 16.dp))
         androidx.compose.material3.OutlinedTextField(
             value = query, onValueChange = { query = it }, singleLine = true,
@@ -239,20 +271,68 @@ private fun SettingsHome(
                     Icon(painterResource(R.drawable.cancel_filled),stringResource(R.string.clear_search))
                 }
             })
-        if (entries.isEmpty() && !permissions) Text(stringResource(R.string.ci7_no))
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            entries.fastForEachIndexed { index, entry ->
-                val containerColor = colors.primary
-                SettingsCard(
-                    entry = entry,
-                    isFirst = index == 0,
-                    isLast = index == entries.lastIndex,
-                    badgeContainer = containerColor
-                )
+        if (entries.isEmpty()) {
+            Text(stringResource(R.string.ci7_no), Modifier.padding(16.dp),
+                color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
+        }
+        val groups = entries.groupBy { it.section }
+        for (section in listOf(R.string.beta_everyday, R.string.beta_personal,
+            R.string.beta_protect, R.string.beta_tools)) {
+            val links = groups[section] ?: continue
+            Text(stringResource(section),
+                modifier = Modifier.padding(start = 12.dp, top = 14.dp, bottom = 7.dp).semantics { heading() },
+                style = MaterialTheme.typography.labelLarge, color = colors.primary)
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                links.forEachIndexed { index, link ->
+                    androidx.compose.runtime.key(link.name) {
+                        PreferenceRow(link, index == 0, index == links.lastIndex)
+                    }
+                }
             }
-            if (permissions) androidx.compose.material3.TextButton(
-                onClick = { backStack.add(SettingsScreens.Permissions) }
-            ) { Text(stringResource(R.string.default_apps)) }
+        }
+    }
+}
+
+private data class PreferenceLink(
+    val section: Int,
+    @DrawableRes val icon: Int,
+    val name: String,
+    val description: String,
+    val onClick: () -> Unit
+)
+
+@Composable
+private fun PreferenceRow(link: PreferenceLink, first: Boolean, last: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    val presses = com.sosauce.nekobites.helpers.rememberInteractionSource()
+    val down by presses.collectIsPressedAsState()
+    val progress = animateFloatAsState(if (down) 1f else 0f,
+        androidx.compose.animation.core.tween(if (down) 75 else 165), label = "Settings press")
+    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+    val top = if (first) 22.dp else 5.dp
+    val bottom = if (last) 22.dp else 5.dp
+    Surface(onClick = link.onClick, interactionSource = presses,
+        shape = RoundedCornerShape(top, top, bottom, bottom),
+        color = colors.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(38.dp).graphicsLayer {
+                scaleX = 1f - .08f * progress.value
+                scaleY = scaleX
+            }.background(colors.surfaceContainerHighest, RoundedCornerShape(13.dp)),
+                contentAlignment = Alignment.Center) {
+                Icon(painterResource(link.icon), null, Modifier.size(21.dp), tint = colors.onSurfaceVariant)
+            }
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(link.name, style = MaterialTheme.typography.titleMedium)
+                Text(link.description, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+            }
+            Icon(painterResource(R.drawable.arrow_right),
+                null, Modifier.size(19.dp).graphicsLayer {
+                    scaleX = if (rtl) -1f else 1f
+                    translationX = (if (rtl) -3.dp.toPx() else 3.dp.toPx()) * progress.value
+                }, tint = colors.onSurfaceVariant)
         }
     }
 }

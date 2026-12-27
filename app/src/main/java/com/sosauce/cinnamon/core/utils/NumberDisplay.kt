@@ -34,7 +34,7 @@ data class NumberDisplay(val text: String, val region: String? = null, val estim
     fun country(locale: Locale): String? = region?.takeUnless { it == HomeCountry.iso }?.let {
         Locale.Builder().setRegion(it).build().getDisplayCountry(locale)
     }
-    fun label(locale: Locale, showFlag: Boolean = true): String? = country(locale)?.let { if (showFlag) "$flag $it" else it } ?: estimatedCarrier?.let { "≈ $it" }
+    fun label(locale: Locale, showFlag: Boolean = true): String? = country(locale)?.let { if (showFlag) "$flag $it" else it } ?: estimatedCarrier
 }
 
 // List rows commonly ask for the same number several times. Keep a bounded,

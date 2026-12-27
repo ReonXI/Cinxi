@@ -18,5 +18,6 @@ data class CuteMessageEntity(
      */
     val senderAddress: String? = null,
     val dateSentMillis: Long = 0,
+    val destination: String? = null,
     val subId: Int = SubscriptionManager.INVALID_SUBSCRIPTION_ID
 )

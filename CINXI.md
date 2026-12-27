@@ -1,4 +1,4 @@
-# Cinxi Alpha 14
+# Cinxi Beta 1
 
 This personal fork continues Cinnamon Privacy Alpha 2. The original GPL license and upstream credits are included. Changes were made with AI assistance.
 
@@ -8,6 +8,106 @@ This personal fork continues Cinnamon Privacy Alpha 2. The original GPL license 
 2. Extract this archive to a new folder. Open the Cinxi folder containing settings.gradle.kts in Android Studio.
 3. Sync using compile SDK 37.2. This release selects Android Gradle plugin 9.4.0 for the Studio version that reported that limit. The Gradle wrapper is unchanged.
 4. Use the same build variant and signing key as your working build. For a normal Android Studio debug build, use the same Windows user and PC, select your phone and press Shift + F10. The application ID remains com.sosauce.cinnamon.privacy with the usual .debug suffix for debug builds. If Android reports a signature mismatch, stop and locate the old signing key. Uninstalling can erase local data.
+
+## Beta 1 • 1.6.0-cinxi-beta.1 (34)
+
+This is a source beta for testing. Apply the changes archive at the project root of Alpha 18, or open the full project separately. Both contain the same edits. Keep your signing key, local configuration and any newer edits. This release keeps the package IDs, build variants, permissions and databases. AI assisted with this update.
+
+### What changed
+
+- A single rounded navigation bar highlights the current tab. Search gets a fine focus outline. Settings now groups communication, personalization, privacy and setup with smaller icons and directional press feedback.
+- Key presses soften the shape and surface. The handset responds to touch and the keypad folds away. The existing call actions and long presses are unchanged.
+- Contact and call details use evenly spaced digits. Missed calls and unread messages have stronger type. Chat text is larger and uses regular weight. Timing details expand when tapped. Starred rows keep their marker.
+- The call screen can display a local directory name for an otherwise unnamed full Tunisian number. Local eight-digit numbers require Tunisia as home country. Explicit +216 and 00216 numbers work abroad. Contact or carrier names take priority. A directory match cannot authenticate a caller. The lookup works offline. The separate optional website icon feature remains opt-in. No spam endpoint or reporting was added.
+
+New public listings were checked against [Attijari bank](https://www.attijaribank.com.tn/fr/decouvrir-attijari-bank/centre-de-relation-client), [AMEN BANK](https://www.amenbank.com.tn/contactez-nous.html) and [UIB](https://www.uib.com.tn/reclamations/non-categorise/reclamations.html). These are directory entries only. No block or allow decisions use them.
+
+### First device pass
+
+The Android SDK was unavailable in the editing environment. Source checks do not verify compilation, frame times or phone behavior. In Android Studio use the same smooth variant and signing key as before. For an existing smooth install, run `.\gradlew.bat :app:installSmooth` from the project root in PowerShell with the phone connected, then open Cinxi.
+
+1. Check an upgrade retains contacts, message history, default roles and both SIM choices. Check that a saved number still overrides a listing.
+2. Tap rapidly, hold 0 and speed dial, collapse and restore the keypad. Check landscape and large text. Place and receive a normal test call with a consenting contact.
+3. Scroll long lists and switch tabs. Search Settings, clear the query and open each group. Check light, dark, AMOLED, RTL and disabled system animations.
+4. Check a mixed Arabic and Latin chat, a starred message and a long SMS. Test incoming and outgoing messages on the intended SIM. Repeat the Alpha 18 safety checks below before broader distribution.
+
+## Earlier releases
+
+
+## Alpha 18
+
+This source update was made with AI assistance. Version code 33. Use the complete source or overlay the changes ZIP at the root of a clean Alpha 17 copy. Keep a copy of local edits and compare before replacing files. No signing key, APK, new permission or database migration is included.
+
+### Where to look
+
+- Dial opens on favourites and Recent. Recent ranks up to six additional contacts from up to 300 answered outgoing calls in the last 90 days. Newer calls count more. The query runs off the UI thread after contact or call log changes. Without access or history the section stays empty. Digits bring back number and T9 search.
+- Calls keeps search visible and trims the margins on scroll. Shared header and settings spacing, green call controls, a new declined handset and a quiet-mode tile icon are included. Change local SIM names in Settings → Calls. Clear a name to reset it. Aliases follow Android subscription IDs, which can change. Carrier estimates are no longer presented beside the entire chat.
+- Messages has a folder menu with separate Archive, Spam and Bin entries. Spam has Filtered and Blocked views. Favourites appear together when selecting recipients. Chats use fixed header and composer surfaces. The header indicates one-way conversations.
+- Tap a bubble for its time, number and local SIM if available. The two-minute threshold hides small differences. For outgoing SMS the confirmation time is when Cinxi received the report. It is not a read receipt. Settings → Messages can keep times visible. Details opens in a short sheet.
+- Hold a message to star it, quote a short excerpt as ordinary text or request a reminder. Quotes count toward SMS length. Stars refer to original messages and do not back them up. The starred list excludes hidden conversations. Use the chat menu for stars in that thread or the folder menu for all visible stars.
+- Recognized codes have a copy button. Tap a received message to show possible numbers, then choose copy, dialler or add contact. Detection can be wrong. Inspect the number before calling. The dialler shortcut only fills in digits.
+- Audio uses an installed recorder or audio picker. The regular composer asks for confirmation on group or likely MMS sends. Several attachments may use several MMS messages. Cancelling the camera no longer adds an attachment.
+- Messages → folder menu → Note to Self stores local notes, including files and recordings. Tap an attachment name to save a copy. Supported audio has playback speed controls. Hold on to the original until you verify the copy. The menu supports search via the screen, stars, pins, reminders and manual ZIP export/import. Sharing plain text into Cinxi opens a draft. Notes never require an SMS. Reminder notifications show generic text and open the notebook or inbox. Notification permission and background scheduling affect them.
+- Notes are outside automatic app backup. Their separate ZIP contains unencrypted text and attachments. Store it privately. Import skips existing note IDs. Import limits include 20,000 entries, 2 GB expanded content and 16 MB of note metadata. Reminders and message stars are not in the ZIP. Removing the app can erase notes.
+- In memory uses a local call screen, the person's picture, ringback and one automatic playback if voicemail is available. The profile allows voicemail selection and export. A normal in-app call request to a recognized memorial number can open this screen with the newest matching local clip. Ambiguous numbers, external callers and unsupported routes may simply stop. The player uses media volume and may be audible over speakers. No carrier voicemail download or protection from deletion by another app is implied.
+
+### Checks and stop conditions
+
+Python source and private book checks passed, including XML parsing, provider routing, merge and rollback simulations. The Kotlin compiler parser found no syntax errors in changed Kotlin files. Standalone JVM runs passed CheckCallPolicy (26), Alpha18Checks (16), MessagingChecks (206 calling code ranges), PartChecks, WindowChecks, ScreeningChecks and CinxiChecks. These checks do not compile Compose or verify Android APIs. No Gradle build, device run, live carrier test or performance measurement was performed.
+
+Before daily use, keep Alpha 17 source and backups. Compile with the same variant and key. Test with disposable contacts, files and consenting test numbers only. Never test with an actual reassigned number or emergency number.
+
+1. In airplane mode with Wi-Fi calling off, mark a test contact In memory. Try local and international spellings, shortcuts, recents and the message header. End during ringback, leave the app, and test missing audio. Stop if a SIM chooser, actual outgoing call, system call log entry, SMS, external app or continuing playback appears. Test an ordinary contact separately after restoring connectivity.
+2. With two active SIMs, rename and switch them, then check sender number and receiving SIM independently. Verify unknown senders, blocked threads, long texts, camera cancellation, draft recovery, scheduled sends and failed delivery. Stop if a recipient changes, a send duplicates, hidden content resurfaces or an unconfirmed delivery shows success.
+3. Check archive, filter, block, restore and delete against Stars. Share a draft, add a small note and recording, export and reimport a test ZIP. Confirm an existing ID is preserved. Keep private backups before any reinstall.
+4. Check large fonts, Arabic mixed with Latin, keyboard insets, orientation and both navigation modes. Compare repeated tab switches and scrolls on the same device and variant. No smoothness improvement is claimed without comparable traces.
+5. Check missed calls, voicemail, notification taps and reminder permissions with the screen locked and unlocked. Confirm the default phone and SMS roles survive the update.
+
+If a check fails, stop using the affected path. Restore the previous default phone or messaging app if necessary. Build a corrective update from the saved source with the same signing identity and a higher version code. Do not clear storage or uninstall to force a downgrade.
+
+### Remaining limitations
+
+Delivery timing requires reports enabled and a supported 3GPP status PDU for every SMS part. Missing, unsupported and historical reports do not establish delivery time. MMS pricing and carrier acceptance are unknown. Retry and scheduled execution do not show a second fee prompt. Large notes collections and starred threads still need profiling. The offline experience does not implement a real call audio route. The separate spam server remains deferred.
+
+## Alpha 17
+
+Apply the changes ZIP over Alpha 16 at the project root, or open the full source separately. Use the same signing key and build variant. This release used AI assistance.
+
+- SIM change alerts default to on. An explicit off setting stays off. The watcher waits for phone and notification access and checks permission changes when the app resumes. The five-minute grace period remains. No texts are sent.
+- Discover Cinxi offers five swipeable chapters with scrollable content, progress, and persistent navigation. Open it in Settings to replay it. A completed or skipped tour stays dismissed on upgrade.
+- Blocking & spam groups call behavior, message rules, shared exceptions and the Android blocklist. Blocked calls has a centered alert panel with Off, Every blocked call and Several callers in a row. The last choice needs three distinct numbers in ten minutes. Alerts remain silent and off by default. Calls silenced without rejection stay in Calls.
+- The Spam tabs explain the difference between blocked numbers and chats held by rules. Spam opens Quarantine when only that folder has results. Unarchiving releases a chat without changing future filters.
+
+On-device checks still needed include a fresh and upgraded install, permission denial and regrant, retained SIM opt-out, all three alert choices, both spam tabs, and all tour pages at large font sizes and in landscape.
+
+## Alpha 16
+
+Apply the changes archive over Alpha 15 at the project root or open the complete source separately. Keep the same signing key and application ID. This update used AI assistance. Disclose that in any upstream PR.
+
+### What changed
+
+- The first launcher visit offers Discover Cinxi. Replay it from Settings. Search now covers the nine settings groups. Find exports under Backup & restore.
+- Choose Cinxi as Phone and Caller ID & spam, allow contacts and notifications, and complete the contact import. On Android 10+, unsaved numbers ring silently by default with a low-priority answer control and regular call history. Existing explicit opt-outs are respected. Screening can be unavailable for hidden callers, emergency callbacks, missing permission, or provider timeouts.
+- Under Blocking & spam, choose Decline instead for rejection. Expecting a call? allows a custom period of 1 minute to 7 days, the next eligible unknown caller or an indefinite pause. Quiet callers in Quick Settings controls this filter. Spam and text rules stay active. The master switch controls both. The separate blocked list stays in effect.
+- Enable Flip to silence in Accessibility & gestures. Start face up and turn the phone face down during ringing. This asks Android to silence the ringer without dismissing the call. Manual declines now use a handset.
+- Calls offers optional SIM change alerts. After a changed subscription set persists for five minutes, a local alert opens wireless settings. Background restrictions can delay checks. Airplane mode, service errors and missing permissions are ignored. Subscription IDs can also change after intentional carrier settings changes. No automatic SMS or remote spam database.
+- Missed calls show repeat callers and times when Telecom counts match readable new call rows, up to 40. App lock hides names. Carrier voicemail notifications use Android’s per-account broadcasts and optional carrier actions. SMS, MMS and scheduled send failures now have alerts. Privacy & security includes channel and role diagnostics.
+- On a contact choose Keep in memory. Start a memory call rings locally and automatically plays the selected available voicemail at media volume, newest first. Stop, End or leave the app to stop playback. Without audio the simulation still runs. No number is dialed. Cinxi checks individual and bulk voicemail deletions against protected numbers including former numbers. Number matching cannot establish the speaker’s identity, especially with reassigned numbers. Check dates before listening. Save a copy with Export voicemail and verify it separately. Cinxi cannot recover expired messages, guarantee provider access or protect against removal by the carrier or other apps.
+
+### ColorOS 14 acceptance checks still needed
+
+1. Check Phone, SMS and Caller ID roles, notification permission and channels. With the screen unlocked and then locked, compare an allowed call and an unsaved call. Confirm quiet history, no duplicate popup and manual decline icon. Test flip, timed pause, one-call pass twice, tile and a spam rule during a pause.
+2. Miss two calls from one saved contact and one from another. Verify names, times, lock redaction, dismissal and tapping through to Calls. Test SMS and MMS taps and replies from distinct threads, failed sends and a scheduled failure. Confirm blocked messages stay quiet. Check birthday and opt-in blocked alerts. Long-press unexpected notifications to see which app posted them.
+3. Check a carrier voicemail on each SIM, refresh without sound, count clearing and setup where supported. Use a disposable test contact and test recording for export, offline playback, interruption and deletion checks. Never test deletion with an irreplaceable recording.
+4. Enable SIM alerts, test a short interruption and airplane mode, then a sustained change. Check that one local alert appears after the grace period. Also try large text, TalkBack, screen rotation and returning from a notification during the guide.
+
+## Alpha 15
+
+Apply the changes ZIP over Alpha 14 at the project root. This AI-assisted update adds a Telecom missed-call receiver and a separate Missed calls channel. Tapping a Cinxi missed-call alert opens Calls and clears the previous search and filter. Opening or dismissing the alert asks Telecom to acknowledge missed calls. Cinxi uses the count supplied by the phone, respects notification permissions and hides caller details when app lock is enabled. No extra polling or call-log monitor runs in the background.
+
+SMS and MMS alerts and reply actions use explicit per-thread links. Existing spam, archive and app-lock rules remain in place. Settings → Privacy & security → Diagnostics includes the missed-call channel and any missing Phone or SMS role.
+
+On the phone, select Cinxi as Phone and SMS app, and as caller ID and spam app for screening. Allow notifications. Clear old notifications, miss a new call from a saved contact, then tap the alert. Also check two missed calls, dismissal, a blocked call, two separate SMS senders, a background tap and a locked tap. Long-press any unexpected notification to identify the posting app. A vendor component can handle missed calls before Cinxi receives them. Cinxi cannot redirect other apps’ alerts.
 
 ## Alpha 14
 

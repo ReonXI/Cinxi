@@ -9,6 +9,8 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import kotlinx.coroutines.launch
+import com.sosauce.cinnamon.core.book.PrivateBook
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,11 +49,21 @@ fun VoicemailItem(
     val context = LocalContext.current
     var showMoreOptions by remember { mutableStateOf(false) }
 
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val moreOptions = listOf(
         MoreOptions(
             onClick = {
-                val threadId = voicemail.number.getThreadIdOrCreate(context)
-                onNavigate(Screen.ConversationDetails(threadId))
+                scope.launch {
+                    val id = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        runCatching {
+                            if (voicemail.number.isBlank() || !PrivateBook.ready(context) ||
+                                PrivateBook.isRestricted(context, voicemail.number)) null
+                            else voicemail.number.getThreadIdOrCreate(context)
+                        }.getOrNull()
+                    }
+                    if (id != null && id > 0L) onNavigate(Screen.ConversationDetails(id))
+                    else android.widget.Toast.makeText(context,R.string.ci10_no_number,android.widget.Toast.LENGTH_LONG).show()
+                }
             },
             icon = R.drawable.message_rounded,
             text = R.string.send_msg

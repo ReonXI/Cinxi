@@ -20,6 +20,7 @@ data class CuteMessage(
      */
     val senderAddress: String? = null,
     val senderSentTimestamp: Long? = null,
+    val destination: String? = null,
     val subId: Int? = null
 )
 
@@ -44,3 +45,4 @@ enum class MessageType {
     FAILED,
     SENDING
 }
+internal val CuteMessage.starId get() = starKey(threadId,listKey,timestamp)

@@ -35,6 +35,7 @@ class CallService : InCallService(), KoinComponent, CallAudioController {
     private val inCallRepository by inject<InCallRepository>()
     private val callNotificationManager by inject<CallNotificationManager>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val flip by lazy { FlipSilencer(this) }
     private var notificationJob: Job? = null
 
     // (call id, notification type) last posted, so we don't re-post on every update
@@ -74,6 +75,7 @@ class CallService : InCallService(), KoinComponent, CallAudioController {
     override fun onDestroy() {
         super.onDestroy()
         inCallRepository.setAudioController(null)
+        flip.stop()
         scope.cancel()
     }
 
@@ -109,6 +111,7 @@ class CallService : InCallService(), KoinComponent, CallAudioController {
     }
 
     private fun tearDown() {
+        flip.stop()
         notificationJob?.cancel()
         notificationJob = null
         notifiedKey = null
@@ -149,6 +152,7 @@ class CallService : InCallService(), KoinComponent, CallAudioController {
         val details = inCallRepository.callFor(primary.id)?.details ?: return
         notifiedKey = key
 
+        flip.stop()
         notificationJob?.cancel()
         notificationJob = scope.launch {
             // If the incoming call popup is disabled, show the notification only, not the full screen UI
@@ -158,6 +162,10 @@ class CallService : InCallService(), KoinComponent, CallAudioController {
                 true
             }
 
+            if (type == NotificationType.INCOMING && try {
+                    applicationContext.dataStore.data.first()[com.sosauce.cinnamon.core.datastore.PreferencesKeys.FLIP] == true
+                } catch (_: java.io.IOException) { false })
+                flip.start()
             val notification = when (type) {
                 NotificationType.INCOMING -> callNotificationManager.createIncomingNotification(details, useFullScreen)
                 NotificationType.OUTGOING -> callNotificationManager.createOutgoingNotification(details)

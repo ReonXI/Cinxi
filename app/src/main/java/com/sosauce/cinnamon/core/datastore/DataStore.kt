@@ -30,7 +30,14 @@ private const val PREFERENCES_NAME = "settings"
 val Context.dataStore: DataStore<Preferences> by preferencesDataStore(PREFERENCES_NAME)
 
 data object PreferencesKeys {
+    val TIMES = booleanPreferencesKey("always_times")
+    val STARS = stringSetPreferencesKey("message_stars")
+
     val FONT_PERCENT = intPreferencesKey("cinxi_font_percent")
+    val CALL_BREAK = longPreferencesKey("call_break_until")
+    val REJECT_UNKNOWN = booleanPreferencesKey("reject_unsaved")
+    val FLIP = booleanPreferencesKey("flip_ringing")
+    val SIM_ALERT = booleanPreferencesKey("sim_alert")
     val FILTER_ENABLED = booleanPreferencesKey("filter_enabled")
     val FILTER_PAUSE = longPreferencesKey("filter_pause")
     val FILTER_EXCEPTIONS = stringSetPreferencesKey("filter_exceptions")

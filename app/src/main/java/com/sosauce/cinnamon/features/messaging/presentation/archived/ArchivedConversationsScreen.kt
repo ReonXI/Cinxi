@@ -2,7 +2,14 @@
 
 package com.sosauce.cinnamon.features.messaging.presentation.archived
 
+import androidx.compose.material3.*
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.Text
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.input.TextFieldState
@@ -32,6 +39,7 @@ import com.sosauce.sweetselect.rememberSweetSelectState
 
 @Composable
 fun ArchivedConversationsScreen(
+    spam: Boolean,
     state: ArchivedState,
     textFieldState: TextFieldState,
     onNavigate: (Screen) -> Unit,
@@ -39,7 +47,7 @@ fun ArchivedConversationsScreen(
     onHandleThreadsAction: (ConversationsAction) -> Unit
 ) {
 
-    var folder by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
+    var folder by androidx.compose.runtime.saveable.rememberSaveable(spam) { mutableStateOf(if (spam) 2 else 0) }
     val visible = when (folder) {
         1 -> state.blocked
         2 -> state.quarantine
@@ -67,19 +75,29 @@ fun ArchivedConversationsScreen(
 
 
     Scaffold(
+        topBar = {
+            Column(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp,vertical = 6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CuteNavigationButtonSurface(onNavigateUp = onNavigateUp)
+                    OutlinedTextField(state = textFieldState,modifier = Modifier.weight(1f).padding(start = 8.dp),
+                        shape = MaterialTheme.shapes.extraLarge,
+                        lineLimits = androidx.compose.foundation.text.input.TextFieldLineLimits.SingleLine,
+                        placeholder = { Text(stringResource(if (spam) R.string.ci9_spam else R.string.archived)) })
+                }
+                if (spam) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    listOf(2 to R.string.x18_filtered,1 to R.string.blocked_folder).forEach { (id,title) ->
+                        FilterChip(selected = folder == id,onClick = { sweetSelectState.clearSelected(); folder = id },
+                            label = { Text(stringResource(title)) })
+                    }
+                }
+            }
+        },
         bottomBar = {
             AnimatedContent(
                 targetState = sweetSelectState.isInSelectionMode,
                 transitionSpec = { barsContentTransform }
             ) {
-                if (!it) {
-                    SimpleSearchbar(
-                        modifier = Modifier.selfAlignHorizontally(),
-                        textFieldState = textFieldState,
-                        leadingIcon = R.drawable.search,
-                        navigationButton = { CuteNavigationButtonSurface(onNavigateUp = onNavigateUp) }
-                    )
-                } else {
+                if (it) {
                     ConversationsSelectedBar(
                         modifier = Modifier.selfAlignHorizontally(),
                         items = visible,
@@ -105,32 +123,8 @@ fun ArchivedConversationsScreen(
         }
     ) { paddingValues ->
         LazyColumn(
-            contentPadding = paddingValues
+            modifier = Modifier.fillMaxSize().padding(paddingValues)
         ) {
-            item {
-                androidx.compose.foundation.lazy.LazyRow(
-                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp)
-                ) {
-                    item { androidx.compose.material3.FilterChip(folder == 0, { sweetSelectState.clearSelected(); folder = 0 },
-                        { androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(R.string.archived)) }) }
-                    item { androidx.compose.material3.FilterChip(folder != 0, { sweetSelectState.clearSelected(); folder = 1 },
-                        { androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(R.string.ci9_spam)) }) }
-                    item { com.sosauce.cinnamon.settings.ConversationBin() }
-                }
-            }
-            if (folder != 0) item {
-                androidx.compose.foundation.lazy.LazyRow(
-                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp)
-                ) {
-                    items(2) { i ->
-                        androidx.compose.material3.FilterChip(folder == i + 1, { sweetSelectState.clearSelected(); folder = i + 1 },
-                            { androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(
-                                if (i == 0) R.string.blocked_folder else R.string.quarantine)) })
-                    }
-                }
-            }
             if (folder == 1) {
                 items(visible.size, key = { visible[it].threadId }) { index ->
                     val chat = visible[index]
@@ -140,7 +134,7 @@ fun ArchivedConversationsScreen(
                     )
                 }
                 if (visible.isEmpty() && !state.isLoading) item {
-                    NoXFound(headlineText = R.string.no_blocked_chats, bodyText = R.string.blocked_help, icon = R.drawable.block)
+                    NoXFound(headlineText = R.string.no_blocked_chats, bodyText = R.string.x17_blocked_hint, icon = R.drawable.block)
                 }
             } else threadsList(
                 pinnedConversations = emptyList(),
@@ -152,7 +146,7 @@ fun ArchivedConversationsScreen(
                 emptyState = {
                     NoXFound(
                         headlineText = if (showHeld) R.string.q_empty else R.string.no_archived_convos,
-                        bodyText = if (showHeld) R.string.q_help else R.string.no_archived_convos_desc,
+                        bodyText = if (showHeld) R.string.x17_held_hint else R.string.no_archived_convos_desc,
                         icon = R.drawable.archive
                     )
                 },

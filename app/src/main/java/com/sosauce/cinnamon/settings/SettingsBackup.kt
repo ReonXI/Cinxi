@@ -98,6 +98,8 @@ fun SettingsBackup() {
         }
 
     DeviceInventory()
+    if (android.provider.BlockedNumberContract.canCurrentUserBlockNumbers(androidx.compose.ui.platform.LocalContext.current))
+        BlocklistTransferSettings(transfer = true)
     SettingsGroup(title = stringResource(R.string.export_backups)) {
         SettingsClickable(
             title = stringResource(R.string.backup_messages),

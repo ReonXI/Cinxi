@@ -2,6 +2,9 @@
 
 package com.sosauce.cinnamon.core.ui.components.toolbars
 
+import androidx.compose.foundation.layout.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.RowScope
@@ -19,7 +22,7 @@ import com.sosauce.cinnamon.core.utils.selfAlignHorizontally
 import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
 
 /**
- * This should be used for any toolbar, it already applies padding, width and support for haze blur.
+ * Permanent header with system insets and a shared minimum height.
  */
 @Composable
 fun ToolbarSkeleton(
@@ -27,24 +30,10 @@ fun ToolbarSkeleton(
     onClick: (() -> Unit)? = null,
     content: @Composable (RowScope.() -> Unit)
 ) {
-    HorizontalFloatingToolbar(
-        expanded = true,
-        modifier = modifier
-            .selfAlignHorizontally()
-            .fillMaxWidth(0.95f)
-            .systemBarsPadding()
-            .clip(FloatingToolbarDefaults.ContainerShape)
-            .background(MaterialTheme.colorScheme.surfaceContainer)
-//            .hazeEffect(
-//                state = LocalHazeState.current,
-//                style = HazeMaterials.regular(
-//                    containerColor = MaterialTheme.colorScheme.surfaceContainer
-//                )
-//            )
-            .clickable(enabled = onClick != null) { onClick?.invoke() },
-        colors = FloatingToolbarDefaults.standardFloatingToolbarColors(
-            toolbarContainerColor = Color.Transparent
-        ),
-        content = content
-    )
+    Row(modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer)
+        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+        .heightIn(min = com.sosauce.cinnamon.core.ui.Scale.bar)
+        .clickable(enabled = onClick != null) { onClick?.invoke() }
+        .padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically, content = content)
 }

@@ -78,7 +78,11 @@ fun SettingsMessages() {
         }
     }
 
+    var times by com.sosauce.cinnamon.core.datastore.rememberPreference(
+        com.sosauce.cinnamon.core.datastore.PreferencesKeys.TIMES,false)
     SettingsGroup(title = stringResource(R.string.conversations)) {
+        com.sosauce.nekobites.components.settings.SettingsSwitch(title = stringResource(R.string.x18_always),
+            checked = times,onCheckedChange = { times = it })
         SettingsSwitch(
             title = stringResource(R.string.pinch_to_zoom),
             checked = pinchToZoom,

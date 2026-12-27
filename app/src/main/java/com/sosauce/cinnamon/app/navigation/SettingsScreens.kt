@@ -39,4 +39,11 @@ sealed class SettingsScreens : NavKey {
     @Serializable
     data object Privacy : SettingsScreens()
 
+    @Serializable
+    data object Protection : SettingsScreens()
+    @Serializable
+    data object Gestures : SettingsScreens()
+    @Serializable
+    data object Guide : SettingsScreens()
+
 }

@@ -1,6 +1,10 @@
 package com.sosauce.cinnamon.core.ui.components.buttons
 
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -36,17 +40,22 @@ fun LongClickButton(
     interactionSource: MutableInteractionSource = rememberInteractionSource(),
     colors: ButtonColors = ButtonDefaults.buttonColors(),
     contentPadding: PaddingValues = ButtonDefaults.contentPaddingFor(ButtonDefaults.MinHeight),
-    content: @Composable (RowScope.() -> Unit)
+    content: @Composable RowScope.() -> Unit
 ) {
 
     val isPressed by interactionSource.collectIsPressedAsState()
-    val corners by animateDpAsState(if (isPressed) 8.dp else 50.dp)
+    val duration = if (isPressed) 70 else 155
+    val corners by animateDpAsState(if (isPressed) 16.dp else 28.dp, tween(duration), label = "Key radius")
+    val fill by animateColorAsState(
+        if (isPressed) lerp(colors.containerColor, MaterialTheme.colorScheme.primary, .09f)
+        else colors.containerColor, tween(duration), label = "Key surface"
+    )
 
     Row(
         modifier = modifier
             .semantics { role = Role.Button }
             .clip(RoundedCornerShape(corners))
-            .background(colors.containerColor)
+            .background(fill)
             .combinedClickable(
                 interactionSource = interactionSource,
                 indication = ripple(),

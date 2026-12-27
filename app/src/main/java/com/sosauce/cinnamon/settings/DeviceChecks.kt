@@ -91,7 +91,23 @@ fun DeviceChecks() {
             }
             listOf(channel(R.string.messages, MessageNotificationManager.INCOMING_MESSAGES_CHANNEL_ID),
                 channel(R.string.calls, CallNotificationManager.CALLS_CHANNEL_ID),
-                FrameSummary.description(context)).joinToString("\n")
+                channel(R.string.x16_voice, com.sosauce.cinnamon.core.system.receivers.MoreAlerts.VOICE),
+                channel(R.string.x16_failure, com.sosauce.cinnamon.core.system.receivers.MoreAlerts.FAILED),
+                channel(R.string.x16_quiet, CallNotificationManager.QUIET),
+                channel(R.string.ci15_channel, com.sosauce.cinnamon.core.system.receivers.MissedCalls.CHANNEL),
+                if (!com.sosauce.cinnamon.core.utils.PermissionUtils.isDefaultDialerApp(context))
+                    context.getString(R.string.ci15_phone_role) else null,
+                if (!com.sosauce.cinnamon.core.utils.PermissionUtils.isDefaultSmsApp(context))
+                    context.getString(R.string.ci15_sms_role) else null,
+                listOf(R.string.ci8_birthdays to BIRTHDAYS, R.string.x16_sim to SimWatch.KEY,
+                    R.string.ci10_history to com.sosauce.cinnamon.core.utils.ScreeningHistory.CHANNEL)
+                    .filter { manager.getNotificationChannel(it.second) != null }
+                    .joinToString("\n") { channel(it.first,it.second) }.takeIf { it.isNotEmpty() },
+                if (android.os.Build.VERSION.SDK_INT >= 29 &&
+                    context.getSystemService(android.app.role.RoleManager::class.java)?.isRoleHeld(
+                        android.app.role.RoleManager.ROLE_CALL_SCREENING) != true)
+                    context.getString(R.string.privacy_inactive) else null,
+                FrameSummary.description(context)).filterNotNull().joinToString("\n")
         }
     }
     com.sosauce.nekobites.components.settings.SettingsClickable(

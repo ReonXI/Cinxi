@@ -1,5 +1,6 @@
 package com.sosauce.cinnamon.features.messaging.presentation.conversation.components.bottombar
 
+import com.sosauce.cinnamon.settings.SimNames
 import android.content.Context
 import android.provider.ContactsContract.CommonDataKinds.Phone
 import androidx.compose.foundation.layout.*
@@ -107,7 +108,7 @@ internal fun RecipientPicker(person: Participant, dismiss: () -> Unit, send: (St
                     TextButton(onClick = { chosen = sim.subId }) {
                         RadioButton(chosen == sim.subId,null)
                         Spacer(Modifier.width(8.dp))
-                        Text(sim.name + " · " + sim.carrierName + " (" + sim.subId + ")")
+                        Text(SimNames.label(c,sim.subId,sim.name))
                     }
                 }
             }

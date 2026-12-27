@@ -122,7 +122,8 @@ private fun AnimatedContentTransitionScope<Scene<NavKey>>.tabTransition(): Conte
 
 @Composable
 fun Nav(
-    intent: Intent?
+    intent: Intent?,
+    consumed: (Intent) -> Unit
 ) {
 
     val context = LocalContext.current
@@ -148,7 +149,17 @@ fun Nav(
         smsRoleLauncher.launchRoleRequest(context.createDefaultSmsIntent())
     }
 
-    LaunchedEffect(intent) { backStack.handleIntent(context, intent) }
+    var missedOpen by remember { mutableStateOf<Intent?>(null) }
+    LaunchedEffect(intent) {
+        val request = intent ?: return@LaunchedEffect
+        if (request.action == com.sosauce.cinnamon.core.system.receivers.MissedCalls.OPEN) {
+            missedOpen = request
+            if (backStack.lastOrNull() != Screen.Calls) backStack.navigate(Screen.Calls)
+        } else {
+            backStack.handleIntent(context, request)
+            consumed(request)
+        }
+    }
 
 
 
@@ -297,6 +308,16 @@ fun Nav(
                     val viewModel = koinViewModel<CallLogsViewModel>(viewModelStoreOwner = tabOwner)
                     val state by viewModel.state.collectAsStateWithLifecycle()
                     val callLogs = viewModel.callLogs.collectAsLazyPagingItems()
+                    LaunchedEffect(missedOpen) {
+                        val request = missedOpen ?: return@LaunchedEffect
+                        viewModel.showRecentCalls()
+                        callScroll.requestScrollToItem(0)
+                        request.getStringExtra(com.sosauce.cinnamon.core.system.receivers.MissedCalls.TOKEN)?.let {
+                            com.sosauce.cinnamon.core.system.receivers.MissedCalls.acknowledge(context.applicationContext, it)
+                        }
+                        missedOpen = null
+                        consumed(request)
+                    }
 
                     ObserveAsEvents(viewModel.events) { event ->
                         when (event) {
@@ -420,6 +441,7 @@ fun Nav(
                     }
 
                     ConversationDetailsScreen(
+                        targetStar = key.targetStar,
                         state = state,
                         messages = messages,
                         searchTextFieldState = viewModel.searchTextFieldState,
@@ -558,7 +580,13 @@ fun Nav(
                     )
                 }
 
-                entry<Screen.ArchivedThreads> {
+                entry<Screen.Notebook> { key ->
+                    com.sosauce.cinnamon.features.messaging.presentation.Notebook(key.draft,backStack::navigateBack)
+                }
+                entry<Screen.Saved> { key ->
+                    com.sosauce.cinnamon.features.messaging.presentation.Starred(key.threads,backStack::navigateBack,backStack::navigate)
+                }
+                entry<Screen.ArchivedThreads> { key ->
 
                     val viewModel = koinViewModel<ArchivedConversationsViewModel>()
                     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -580,6 +608,7 @@ fun Nav(
                     }
 
                     ArchivedConversationsScreen(
+                        spam = key.spam,
                         state = state,
                         textFieldState = viewModel.textFieldState,
                         onNavigateUp = backStack::navigateBack,

@@ -1,0 +1,89 @@
+package com.sosauce.cinnamon.settings
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.sosauce.cinnamon.R
+import kotlinx.coroutines.launch
+
+private data class Topic(val icon: Int, val title: Int, val body: Int, val tips: List<Pair<Int,Int>>)
+private val topics = listOf(
+    Topic(R.drawable.ic_screened,R.string.x17_calls,R.string.x17_calls_body,listOf(
+        R.string.x17_tile to R.string.x17_tile_body, R.string.x17_flip to R.string.x17_flip_body)),
+    Topic(R.drawable.messages_filled,R.string.x17_sms,R.string.x17_sms_body,listOf(
+        R.string.x17_search to R.string.x17_search_body, R.string.x17_priority to R.string.x17_priority_body)),
+    Topic(R.drawable.archive,R.string.x17_spam,R.string.x17_spam_body,listOf(
+        R.string.x17_blocked to R.string.x17_blocked_body, R.string.x17_held to R.string.x17_held_body)),
+    Topic(R.drawable.favorite_filled,R.string.x17_memory,R.string.x17_memory_body,listOf(
+        R.string.x17_listen to R.string.x17_listen_body, R.string.x17_export to R.string.x17_export_body)),
+    Topic(R.drawable.phone,R.string.x17_phone,R.string.x17_phone_body,listOf(
+        R.string.x17_former to R.string.x17_former_body, R.string.x17_backup to R.string.x17_backup_body))
+)
+
+@Composable
+internal fun Discover(modifier: Modifier = Modifier, done: () -> Unit) {
+    val pager = rememberPagerState(pageCount = { topics.size })
+    val scope = rememberCoroutineScope()
+    val colors = MaterialTheme.colorScheme
+    val page = pager.currentPage
+    val last = page == topics.lastIndex
+    fun move(to: Int) { scope.launch { pager.animateScrollToPage(to.coerceIn(topics.indices)) } }
+    Box(modifier.fillMaxSize(),contentAlignment = Alignment.TopCenter) {
+        Column(Modifier.widthIn(max = 600.dp).fillMaxSize().padding(horizontal = 18.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+                    Text(stringResource(R.string.x16_guide),style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(R.string.x17_step,page + 1,topics.size),style = MaterialTheme.typography.labelMedium,color = colors.primary)
+                }
+                if (!last) TextButton(onClick = done) { Text(stringResource(R.string.x16_guide_skip)) }
+                else Spacer(Modifier.height(48.dp))
+            }
+            LinearProgressIndicator(progress = { (page + 1f) / topics.size }, modifier = Modifier.fillMaxWidth())
+            HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxWidth(),pageSpacing = 16.dp) { index ->
+                val topic = topics[index]
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                    val hero = (maxHeight * 0.46f).coerceIn(190.dp,380.dp)
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Surface(shape = MaterialTheme.shapes.extraLarge, color = when (index) {
+                            1, 4 -> colors.secondaryContainer
+                            3 -> colors.tertiaryContainer
+                            else -> colors.primaryContainer
+                        }) {
+                            Column(Modifier.fillMaxWidth().heightIn(min = hero).padding(20.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp,Alignment.CenterVertically)) {
+                                Icon(painterResource(topic.icon),null,Modifier.size((hero * .18f).coerceIn(36.dp,60.dp)))
+                                Text(stringResource(topic.title),style = MaterialTheme.typography.headlineMedium)
+                                Text(stringResource(topic.body),style = MaterialTheme.typography.bodyLarge)
+                            }
+                        }
+                        topic.tips.forEach { (title,body) ->
+                            Surface(Modifier.fillMaxWidth(),shape = MaterialTheme.shapes.large,color = colors.surfaceContainer) {
+                                Column(Modifier.padding(16.dp),verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(stringResource(title),style = MaterialTheme.typography.titleMedium,color = colors.primary)
+                                    Text(stringResource(body),style = MaterialTheme.typography.bodyMedium)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp),verticalAlignment = Alignment.CenterVertically) {
+                if (page > 0) TextButton(onClick = { move(page - 1) }) { Text(stringResource(R.string.back)) }
+                Spacer(Modifier.weight(1f))
+                Button(onClick = { if (last) done() else move(page + 1) }) {
+                    Text(stringResource(if (last) R.string.x16_guide_start else R.string.next))
+                }
+            }
+        }
+    }
+}

@@ -55,3 +55,91 @@ assert 'package com.sosauce.cinnamon.core.utils' in plans
 assert 'object CallingPlans' in plans and 'fun parse(' in plans
 assert 'fun LocalNumberReview(' in (src / 'settings/LocalNumberReview.kt').read_text()
 print('Number display and contact settings dependencies present.')
+
+# Telecom delegates missed calls separately from ringing and ongoing calls.
+ns = '{http://schemas.android.com/apk/res/android}'
+manifest = ET.parse(main/'AndroidManifest.xml')
+receivers = {r.get(ns+'name'): r for r in manifest.findall('application/receiver')}
+missed = receivers['.core.system.receivers.MissedCallReceiver']
+assert missed.get(ns+'exported') == 'true'
+assert missed.get(ns+'permission') == 'android.permission.MODIFY_PHONE_STATE'
+assert missed.find('intent-filter/action').get(ns+'name') == 'android.telecom.action.SHOW_MISSED_CALLS_NOTIFICATION'
+assert receivers['.core.system.receivers.DismissMissedCalls'].get(ns+'exported') == 'false'
+handler = (src/'core/system/receivers/MissedCallReceiver.kt').read_text()
+assert 'count == 0' in handler and 'manager.cancel(CHANNEL, ID)' in handler
+assert 'isDefaultDialerApp' in handler and 'Intent(c, MainActivity::class.java)' in handler
+assert 'APP_LOCK_ENABLED' in handler and 'VISIBILITY_PRIVATE' in handler
+assert 'MissedCalls.channel(this)' in (src/'app/CinnamonApplication.kt').read_text()
+assert 'MissedCalls.OPEN' in (src/'app/navigation/Navigation.kt').read_text()
+assert 'onNewIntent' in (src/'app/MainActivity.kt').read_text()
+assert 'cinxi://thread/' in manager and 'threadOpen(threadId)' in manager
+assert 'setContentIntent(contentIntent)' not in manager
+print('Missed-call and thread notification source checks passed.')
+
+# Alpha 16 notification entry points and safety boundaries
+manifest=ET.parse(main/'AndroidManifest.xml')
+android='{http://schemas.android.com/apk/res/android}'
+receiver=next(x for x in manifest.iter('receiver') if x.get(android+'name','').endswith('.CarrierVoicemailReceiver'))
+assert receiver.get(android+'permission')=='android.permission.MODIFY_PHONE_STATE'
+assert any(a.get(android+'name')=='android.telephony.action.SHOW_VOICEMAIL_NOTIFICATION' for a in receiver.iter('action'))
+alert=(src/'core/system/receivers/MoreAlerts.kt').read_text()
+assert 'count == 0' in alert and 'if (refresh) builder.setSilent(true)' in alert
+assert 'MoreAlerts.VOICE -> navigate(Screen.Voicemail)' in (src/'app/navigation/HandleIntents.kt').read_text()
+for name in ['SmsSentReceiver','CuteMmsSentReceiver']:
+ assert 'MoreAlerts.failure(' in (src/f'core/system/receivers/{name}.kt').read_text()
+assert 'MoreAlerts.failure(' in (src/'core/system/workers/SendMessageWorker.kt').read_text()
+memory=(src/'features/contacts/presentation/MemoryPanel.kt').read_text()
+assert all(x not in memory for x in ('placeCall(', 'ACTION_CALL','TelecomManager','sendMessage('))
+assert 'playing = clip != null' in memory and 'CreateDocument(' in memory
+repo=(src/'features/phone/data/repository/VoicemailsRepository.kt').read_text()
+assert repo.index('PrivateBook.isRestricted(')<repo.index('resolver.applyBatch(')
+tile=(src/'core/system/services/PrivacyTile.kt').read_text()
+assert 'prefs[Keys.CALL_BREAK] = Long.MAX_VALUE' in tile and 'prefs[Keys.FILTER_ENABLED] = ' not in tile
+assert 'sendMessage(' not in (src/'settings/SimWatch.kt').read_text()
+print('Alpha 16 route and safety source checks passed.')
+
+sim=(src/'settings/SimWatch.kt').read_text()
+assert 'rememberPreference(PreferencesKeys.SIM_ALERT,true)' in sim
+assert 'it[PreferencesKeys.SIM_ALERT] != false' in sim
+assert 'data.first()[PreferencesKeys.SIM_ALERT] == false' in sim
+assert 'if (!access) return@collectLatest' in sim
+guide=(src/'settings/Discover.kt').read_text()
+assert guide.count('    Topic(')==5 and 'HorizontalPager(' in guide
+report=(src/'settings/BlockReport.kt').read_text()
+assert 'Role.RadioButton' in report and 'selectableGroup()' in report
+assert 'putBoolean("notify",enabled).putBoolean("bursts",burstOnly)' in report
+print('Alpha 17 SIM defaults, guide and alert selection source checks passed.')
+
+# Alpha 18 source invariants. Runtime behaviour must also be tested separately.
+def single(filename):
+    path, = src.rglob(filename+'.kt')
+    return path.read_text()
+launcher=single('CallLauncher')
+assert launcher.index('MemoryRouter.open') < launcher.index('telecomManager.placeCall(')
+assert launcher.index('confirmation.awaitConfirmation') < launcher.index('PrivateBook.isRestricted(context,destination)') < launcher.index('telecomManager.placeCall(numberUri')
+assert 'confirmation != null' in launcher[:launcher.index('MemoryRouter.open')]
+assert 'sessions.tryEmit' in memory and 'ON_PAUSE' in memory
+assert all(x not in memory for x in ('placeCall(', 'ACTION_CALL','sendMessage(', 'startActivity('))
+notes=single('Notebook')
+assert 'noBackupFilesDir' in notes and 'pattern.matches(entry.name)' in notes
+assert 'sendMessage(' not in notes and 'SmsManager' not in notes
+assert 'it.threadId.toString() !in hidden' in single('Starred')
+assert 'parts.size < count' in single('DeliveryReportsReceiver')
+assert 'if (it) addAttachmentsIfNotTooLarge' in single('ConversationBottomBar')
+assert 'if (digits.isBlank()) state.recent else null' in single('DialerScreen')
+print('Alpha 18 source checks passed for memorial routing, local notes, hidden stars, delivery, camera and dial suggestions.')
+
+# Beta 1. Check the directory for collisions and guard the fallback path.
+tn=single('SenderDirectory').split('private val global')[0]
+numbers=re.findall(r'"([0-9]{8})"', tn)
+assert len(numbers)==len(set(numbers))
+assert {'71111300','71148888','71148000','81102525'} <= set(numbers)
+call=single('CallScreen')
+assert 'callUiState.displayName.isNullOrBlank() && callUiState.contactId == -1L' in call
+assert 'publicCallLabel(callUiState.number)' in call and 'R.string.beta_match' in call
+home=single('SettingsScreen').split('private fun SettingsHome(')[1].split('private data class PreferenceLink')[0]
+for destination in ['Phone','Contacts','Messages','Navigation','LookAndFeel','Protection',
+                    'Privacy','Gestures','Backup','Guide','Permissions']:
+    assert home.count('backStack.add(SettingsScreens.'+destination+')') == 1
+assert 'onClick = onReport' in home
+print('Beta 1 settings routes and directory checks passed.',len(numbers),'unique full Tunisian numbers.')

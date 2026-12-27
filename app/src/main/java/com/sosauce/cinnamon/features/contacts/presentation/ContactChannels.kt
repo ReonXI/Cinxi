@@ -85,14 +85,14 @@ internal fun ContactChannels(id: Long,info: Channels,edit: () -> Unit) {
                 context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://wa.me/" + number.drop(1)))
                     .setPackage("com.whatsapp"))
                 choice = 0
-            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-            catch (_: Exception) { Toast.makeText(context,R.string.ci8_no_wa,Toast.LENGTH_SHORT).show() }
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { Toast.makeText(context,R.string.ci8_no_wa,Toast.LENGTH_SHORT).show() }
             finally { busy = false }
         }
     }
     if (!info.memory) {
         if (info.chat.isNotEmpty()) ContactOption(R.drawable.message_rounded,R.string.ci8_wa) { openChat(info.chat.first()) }
         ContactOption(R.drawable.security,R.string.ci10_privacy) { choice = 2 }
+        if (!info.owner) ContactOption(R.drawable.favorite_filled,R.string.ci10_remember) { choice = 3 }
     }
     if (info.memory) ContactOption(R.drawable.lock_filled,R.string.ci10_restore) { choice = 3 }
     if (choice == 0) return
@@ -108,10 +108,6 @@ internal fun ContactChannels(id: Long,info: Channels,edit: () -> Unit) {
                     2 -> R.string.ci10_privacy_hint
                     else -> if (info.memory) R.string.ci10_restore_body else R.string.ci10_remember_body
                 }))
-                if (choice == 2 && !info.owner) {
-                    Spacer(Modifier.height(12.dp))
-                    ContactOption(R.drawable.lock_filled,R.string.ci10_remember) { choice = 3 }
-                }
 
             }
         },confirmButton = {
@@ -125,8 +121,7 @@ internal fun ContactChannels(id: Long,info: Channels,edit: () -> Unit) {
                             check(context.contentResolver.update(ContentUris.withAppendedId(PrivateBook.memory,id),row,null,null) == 1)
                         }
                         choice = 0
-                    } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-                    catch (_: Exception) { Toast.makeText(context,R.string.ci10_guard_error,Toast.LENGTH_SHORT).show() }
+                    } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { Toast.makeText(context,R.string.ci10_guard_error,Toast.LENGTH_SHORT).show() }
                     finally { busy = false }
                 }
             }) { Text(stringResource(if (info.memory) R.string.ci10_undo else R.string.ci10_keep)) }

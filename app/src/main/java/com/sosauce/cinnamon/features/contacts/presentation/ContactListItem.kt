@@ -62,15 +62,17 @@ fun ContactListItem(
         )
         ServiceLabel(contact.displayName, contact.id)
         if (showNumber && contact.phoneNumbers.isNotEmpty()) {
+            val number = remember(contact.phoneNumbers, com.sosauce.cinnamon.core.utils.HomeCountry.iso) {
+                com.sosauce.cinnamon.core.utils.displayPhone(contact.phoneNumbers.first().number)
+            }
+            val extra = contact.phoneNumbers.size - 1
+            val suffix = if (extra > 0) " " + androidx.compose.ui.res.stringResource(
+                com.sosauce.cinnamon.R.string.and_x_more, extra
+            ) else ""
             Text(
-                text = remember(contact.phoneNumbers, com.sosauce.cinnamon.core.utils.HomeCountry.iso) { buildString {
-                    append(com.sosauce.cinnamon.core.utils.displayPhone(contact.phoneNumbers.first().number))
-                    if (contact.phoneNumbers.size > 1) {
-                        append(" and ${contact.phoneNumbers.size - 1} more")
-                    }
-                } },
+                text = number + suffix,
                 maxLines = 1,
-                style = MaterialTheme.typography.bodyMediumEmphasized,
+                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
                 overflow = TextOverflow.Ellipsis,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

@@ -24,11 +24,8 @@ fun MessageRules() {
     val silent by rememberPreference(K.SILENT_WORDS, "")
     val hidden by rememberPreference(K.BLOCK_WORDS, "")
     val contacts by rememberPreference(K.RULE_CONTACTS, false)
-    var icons by rememberPreference(K.BRAND_ICONS, false)
     var editing by remember { mutableStateOf(false) }
     SettingsClickable(title = stringResource(R.string.ci5_rules), icon = R.drawable.security, onClick = { editing = true })
-    SettingsSwitch(title = stringResource(R.string.ci8_icons), description = stringResource(R.string.ci5_icons),
-        checked = icons, onCheckedChange = { icons = it })
     if (!editing) return
     var a by remember { mutableStateOf(silent) }
     var b by remember { mutableStateOf(hidden) }

@@ -1,0 +1,20 @@
+package com.sosauce.cinnamon.features.messaging.domain
+fun main() {
+    check(delayMinutes(null,900000) == null)
+    check(delayMinutes(1,120000) == null)
+    check(delayMinutes(1,120001) == 2L)
+    check(delayMinutes(100,50) == null)
+    check(starKey(12,"sms_1",123) != starKey(12,"mms_1",123))
+    check(starKey(12,"sms_1",123) != starKey(13,"sms_1",123))
+    check(verificationCode("Your code is 003156") == "003156")
+    check(verificationCode("رمز 0971") == "0971")
+    check(verificationCode("OTP 1245 or 1984") == null)
+    check(verificationCode("3m12345") == null)
+    check(phoneActions("2026-01-03 +216 12 345 678",null) == listOf("+216 12 345 678"))
+    check(phoneActions("OTP 12345678","12345678").isEmpty())
+    check(requiresConfirmation(2,0,1,false))
+    check(requiresConfirmation(1,1,1,false))
+    check(requiresConfirmation(1,0,2,true))
+    check(!requiresConfirmation(1,0,2,false))
+    println("16 message checks passed")
+}

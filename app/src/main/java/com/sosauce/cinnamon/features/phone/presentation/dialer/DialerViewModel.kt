@@ -2,6 +2,7 @@
 
 package com.sosauce.cinnamon.features.phone.presentation.dialer
 
+import kotlinx.coroutines.flow.onStart
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.snapshotFlow
@@ -84,7 +85,7 @@ class DialerViewModel(
         contactsRepository = contactsRepository,
         scope = viewModelScope,
         // only contacts that can be called
-        selection = searchResults.map { it.toPhoneContactsSelection() },
+        selection = searchResults.map { if (it == null) "has_phone_number = 1 AND starred = 1" else it.toPhoneContactsSelection() },
         sortAscending = flowOf(true)
     )
 
@@ -93,14 +94,19 @@ class DialerViewModel(
      */
     val contacts: Flow<PagingData<ContactsListItem>> = pager.contacts
 
+    private val frequent = contactsRepository.suggestionChanges()
+        .mapLatest { contactsRepository.frequent() }.onStart { emit(emptyList()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000),emptyList())
     val state = combine(
+        frequent,
         pager.favorites,
         pager.loaded,
         userPreferences.speedDials
-    ) { favorites, loaded, speedDials ->
+    ) { recent, favorites, loaded, speedDials ->
         DialerState(
             isLoading = !loaded || favorites == null,
             favorites = favorites.orEmpty(),
+            recent = recent,
             speedDials = speedDials
         )
     }.stateIn(
@@ -150,6 +156,7 @@ data class DialerState(
      * Favorite contacts aren't paged, the others are in [DialerViewModel.contacts]
      */
     val favorites: List<CuteContact> = emptyList(),
+    val recent: List<CuteContact> = emptyList(),
     val speedDials: Map<Int, String> = emptyMap()
 )
 

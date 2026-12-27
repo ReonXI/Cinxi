@@ -2,6 +2,8 @@
 
 package com.sosauce.cinnamon.features.contacts.data.repository
 
+import kotlinx.coroutines.flow.debounce
+import com.sosauce.cinnamon.features.contacts.presentation.toContactIdSelection
 import kotlinx.coroutines.flow.conflate
 import com.sosauce.cinnamon.core.book.PrivateBook
 import androidx.datastore.preferences.core.edit
@@ -64,6 +66,48 @@ import kotlinx.coroutines.withContext
 class ContactsRepository(
     private val context: Context
 ) {
+
+    @OptIn(kotlinx.coroutines.FlowPreview::class)
+    fun suggestionChanges() = kotlinx.coroutines.flow.merge(
+        observeContactChanges(),
+        context.contentResolver.observe(android.provider.CallLog.Calls.CONTENT_URI)
+    ).debounce(250L)
+
+    // Rank a bounded sample on IO. Never suggest a raw unknown number.
+    @android.annotation.SuppressLint("MissingPermission")
+    suspend fun frequent(): List<com.sosauce.cinnamon.features.contacts.domain.CuteContact> = withContext(Dispatchers.IO) {
+        try {
+            val scores = linkedMapOf<String,Double>()
+            val now = System.currentTimeMillis()
+            context.contentResolver.query(android.provider.CallLog.Calls.CONTENT_URI,
+                arrayOf("number","date"),"type = ? AND duration > 0 AND date >= ?",
+                arrayOf(android.provider.CallLog.Calls.OUTGOING_TYPE.toString(),(now - 90L*86400000).toString()),
+                "date DESC")?.use { cursor ->
+                var left = 300
+                while (left-- > 0 && cursor.moveToNext()) {
+                    val raw = cursor.getString(0) ?: continue
+                    if (raw.any { it in "*#,;" }) continue
+                    val key = com.sosauce.cinnamon.core.book.PrivateBook.numberKey(raw)
+                    if (key.length >= 7) scores[key] = (scores[key] ?: 0.0) +
+                        1.0 / (1 + (now - cursor.getLong(1)).coerceAtLeast(0L) / 1209600000.0)
+                }
+            }
+            val lookup = com.sosauce.cinnamon.core.NumberLookup(context)
+            val ids = linkedSetOf<Long>()
+            for ((number,_) in scores.entries.sortedByDescending { it.value }.take(24)) {
+                if (com.sosauce.cinnamon.core.utils.ContactPrivacyLookup.blocked(context,number) ||
+                    com.sosauce.cinnamon.core.book.PrivateBook.isRestricted(context,number)) continue
+                lookup.fetchContactWithId(number,false).third?.let { ids.add(it) }
+                if (ids.size >= 12) break
+            }
+            if (ids.isEmpty()) return@withContext emptyList()
+            getContactsPage(extraSelection = ids.toContactIdSelection() + " AND starred = 0 AND " +
+                com.sosauce.cinnamon.core.book.PrivateBook.LIST_ONLY, ascending = true,offset = 0,limit = 12)
+                .contacts.map { it.toDomain() }.filter { it.phoneNumbers.isNotEmpty() }
+                .sortedBy { ids.indexOf(it.id) }.take(6)
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (_: Exception) { emptyList() }
+    }
 
     private fun isBlockedSafely(value: String): Boolean = try {
         BlockedNumberContract.isBlocked(context, value)

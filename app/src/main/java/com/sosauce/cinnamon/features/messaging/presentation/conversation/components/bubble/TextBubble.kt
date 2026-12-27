@@ -78,7 +78,7 @@ fun TextBubbleContent(
         sandwichPosition = sandwichPosition,
         messageType = type
     )
-    val bodyLarge = MaterialTheme.typography.labelLargeEmphasized
+    val bodyLarge = MaterialTheme.typography.bodyLarge
     val emojiOnly = remember(text) { text.isEmoji() }
 
     Box(
@@ -98,7 +98,7 @@ fun TextBubbleContent(
         Text(
             text = displayedText,
             modifier = Modifier
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .padding(horizontal = 15.dp, vertical = 9.dp),
             style = bodyLarge.copy(
                 fontSize = if (emojiOnly) 35.sp else bodyLarge.fontSize,
                 lineHeight = if (emojiOnly) 42.sp else bodyLarge.lineHeight,

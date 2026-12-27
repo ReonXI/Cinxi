@@ -2,6 +2,7 @@ package com.sosauce.cinnamon.core.system.services
 
 import com.sosauce.cinnamon.core.utils.ScreeningHistory
 import com.sosauce.cinnamon.core.utils.BlockReason
+import androidx.datastore.preferences.core.edit
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -31,17 +32,21 @@ class CuteCallScreeningService : CallScreeningService() {
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && callDetails.callDirection != Call.Details.DIRECTION_INCOMING) return
         val answered = AtomicBoolean(false)
-        fun finish(reason: BlockReason?) {
+        fun finish(reason: BlockReason?, quiet: Boolean = false) {
             if (!answered.compareAndSet(false, true)) return
-            val response = if (reason != null) CallResponse.Builder()
+            val response = if (quiet && Build.VERSION.SDK_INT >= 29)
+                CallResponse.Builder().setSilenceCall(true).build()
+            else if (reason != null) CallResponse.Builder()
                 .setDisallowCall(true)
                 .setRejectCall(true)
                 .setSkipCallLog(false)
                 .setSkipNotification(true)
                 .build()
             else CallResponse.Builder().build()
+            com.sosauce.cinnamon.core.utils.QuietCalls.note(callDetails.handle?.schemeSpecificPart.orEmpty(),
+                callDetails.creationTimeMillis, quiet)
             respondToCall(callDetails, response)
-            if (reason != null) ScreeningHistory.record(applicationContext,
+            if (!quiet && reason != null) ScreeningHistory.record(applicationContext,
                 callDetails.handle?.schemeSpecificPart.orEmpty(),reason)
         }
         if (fixedBlock) { finish(BlockReason.RULE); return }
@@ -50,17 +55,33 @@ class CuteCallScreeningService : CallScreeningService() {
         val fallback = Runnable { finish(null) }
         handler.postDelayed(fallback, 2500)
         scope.launch {
+            var quiet = false
             val shouldBlock = try {
                 val number = callDetails.handle?.schemeSpecificPart.orEmpty()
                 ContactPrivacyLookup.reason(this@CuteCallScreeningService, number, call = true,
                     failedVerification = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
-                        callDetails.callerNumberVerificationStatus == Connection.VERIFICATION_STATUS_FAILED)
+                        callDetails.callerNumberVerificationStatus == Connection.VERIFICATION_STATUS_FAILED).let { reason ->
+                    if (reason != BlockReason.UNKNOWN) return@let reason
+                    val prefs = dataStore.data.first()
+                    var pause = prefs[PreferencesKeys.CALL_BREAK] ?: 0L
+                    if (pause == -1L) {
+                        // Serialize two calls competing for the one-call pass.
+                        dataStore.edit { current ->
+                            pause = current[PreferencesKeys.CALL_BREAK] ?: 0L
+                            if (pause == -1L && !answered.get()) current.remove(PreferencesKeys.CALL_BREAK)
+                        }
+                    }
+                    if (com.sosauce.cinnamon.core.utils.allowUnknown(pause,System.currentTimeMillis())) null else {
+                        quiet = prefs[PreferencesKeys.REJECT_UNKNOWN] != true
+                        reason
+                    }
+                }
             } catch (_: Exception) {
                 null
             }
             handler.post {
                 handler.removeCallbacks(fallback)
-                finish(shouldBlock)
+                finish(shouldBlock, quiet)
             }
         }
     }
