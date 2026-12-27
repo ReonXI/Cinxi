@@ -101,16 +101,16 @@ fun CallLogItem(
         CallType.INCOMING -> R.drawable.arrow_315
         CallType.OUTGOING -> R.drawable.arrow_45
         CallType.MISSED -> R.drawable.call_missed
-        CallType.USER_ENDED -> R.drawable.ci11_hangup
+        CallType.USER_ENDED -> R.drawable.block
         CallType.REJECTED -> R.drawable.ci11_hangup
-        CallType.BLOCKED -> R.drawable.block
+        CallType.BLOCKED -> R.drawable.ic_screened
     }
 
     val isDarkTheme = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val iconColor = when (callLog.callType) {
         CallType.INCOMING, CallType.OUTGOING -> if (isDarkTheme) Color(0xFF81C784) else Color(0xFF2E7D32)
         CallType.MISSED -> MaterialTheme.colorScheme.error
-        CallType.USER_ENDED -> MaterialTheme.colorScheme.tertiary
+        CallType.USER_ENDED -> if (isDarkTheme) Color(0xFFFF7777) else Color(0xFFC62828)
         CallType.BLOCKED, CallType.REJECTED -> MaterialTheme.colorScheme.onSurfaceVariant
     }
 
@@ -378,7 +378,8 @@ fun CallLogItem(
                 }
             ) {
                 Text(
-                    text = com.sosauce.cinnamon.core.utils.mixedText(com.sosauce.cinnamon.core.utils.senderTitle(if (canUseNumber) callLog.number else null, callLog.displayName)) + if (numberOfAppearance > 1) " \u2066($numberOfAppearance)\u2069" else "",
+                    text = (if (callLog.presentation == CallPresentation.RESTRICTED) stringResource(R.string.private_number)
+                        else com.sosauce.cinnamon.core.utils.mixedText(com.sosauce.cinnamon.core.utils.senderTitle(if (canUseNumber) callLog.number else null, callLog.displayName))) + if (numberOfAppearance > 1) " \u2066($numberOfAppearance)\u2069" else "",
                     style = if (callLog.callType == CallType.MISSED) MaterialTheme.typography.titleMediumEmphasized
                         else MaterialTheme.typography.titleMedium,
                     maxLines = 1,

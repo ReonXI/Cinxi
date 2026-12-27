@@ -206,8 +206,10 @@ fun ConversationDetailsScreen(
             ids.flatMap { id -> archiveRepo.getSearchableMessages(id).map { id to it } }
                 .sortedByDescending { it.second.atMillis }
                 .indexOfFirst { (t,m) -> com.sosauce.cinnamon.features.messaging.domain.starKey(t,m.key,m.atMillis) == targetStar }
-        } } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-        catch (_: Exception) { jumped = true; return@LaunchedEffect }
+        } } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) {
+            jumped = true
+            return@LaunchedEffect
+        }
         if (index in 0 until messages.itemCount) {
             listState.scrollToItem(index + state.scheduledMessages.size)
             jumped = true
@@ -310,7 +312,6 @@ fun ConversationDetailsScreen(
                         ConversationBottomBar(
                             quoteDraft = quoteDraft,
                             state = state,
-                            listState = listState,
                             prefilledMessage = prefilledMessage,
                             onSaveDraft = { draft ->
                                 onHandleConversationSettingsActions(
@@ -453,6 +454,11 @@ fun ConversationDetailsScreen(
 
                         pagingLoadStates(messages)
                     }
+                }
+                if (!search.isActive) {
+                    com.sosauce.cinnamon.features.messaging.presentation.conversation.components.bottombar.ScrollToBottomCookie(
+                        listState, Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 6.dp)
+                    )
                 }
             }
 

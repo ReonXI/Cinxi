@@ -1,4 +1,4 @@
-# Cinxi Beta 1
+# Cinxi Beta 4
 
 This personal fork continues Cinnamon Privacy Alpha 2. The original GPL license and upstream credits are included. Changes were made with AI assistance.
 
@@ -8,6 +8,39 @@ This personal fork continues Cinnamon Privacy Alpha 2. The original GPL license 
 2. Extract this archive to a new folder. Open the Cinxi folder containing settings.gradle.kts in Android Studio.
 3. Sync using compile SDK 37.2. This release selects Android Gradle plugin 9.4.0 for the Studio version that reported that limit. The Gradle wrapper is unchanged.
 4. Use the same build variant and signing key as your working build. For a normal Android Studio debug build, use the same Windows user and PC, select your phone and press Shift + F10. The application ID remains com.sosauce.cinnamon.privacy with the usual .debug suffix for debug builds. If Android reports a signature mismatch, stop and locate the old signing key. Uninstalling can erase local data.
+
+## Beta 4 • 1.6.0-cinxi-beta.4 (37)
+
+For an unchanged Beta 3 project, extract the changes ZIP into the project root alongside settings.gradle.kts and replace matching files. For older releases, use the full source. Preserve your signing key and build variant.
+
+- **Contacts only** is the new Quick Settings tile name. Pausing it allows visible unsaved numbers through while keeping the hidden caller preference.
+- In Blocking & spam, **Hidden callers** defaults to Silence. Choose Allow to let calls ring or Decline to reject them. Cinxi needs the default phone role. Android can briefly ring before the silence request takes effect.
+- Appearance now defaults to **Cinxi**. Choose **System** to return to the previous palette.
+- **App icon counts** requests counts on new message and missed call notifications by default. Turn it off to stop supplying counts. If the launcher still shows badges, use the Android notification settings link. Dismiss existing notifications to clear old counts.
+
+## Beta 3 • 1.6.0-cinxi-beta.3 (36)
+
+Use the full source or overlay the changes archive at the project root of Beta 2. Keep the same signing key and variant. For an existing smooth installation, run `.\gradlew.bat :app:installSmooth` in PowerShell from the project root and open Cinxi. The package, permissions and databases are unchanged. This source update was made with AI assistance. It has not been built or tested on a device.
+
+- About Cinxi appears at the end of Settings. Tap it for [reonxi/cinxi](https://github.com/reonxi/cinxi). Thank you to sosauce for creating Cinnamon. Free Palestine.
+- The white receiver marks the launcher. The chat tail marks messages. A shushing hand indicates that Quiet callers is enabled with the screening role and no pause. The launcher uses two aliases targeting MainActivity. Some launchers may cache icons or move shortcuts. A timed pause that expires while Cinxi is stopped refreshes on the next launch or tile refresh. Android colors the tile. The supplied SVG backgrounds can be edited or hidden.
+- On Android 11 or later, turn on Settings → Messages → Floating messages. Check Android bubble settings, then open a one-to-one chat, open its details and enable the number. The default is off. Only new eligible SMS notifications request bubbles. Android controls whether and how to display them. No overlay or usage-access permission is required. Drag to Remove to dismiss any existing bubble. Turning off the setting prevents future requests.
+- The request is skipped for app lock, recognized OTPs, blocked or restricted numbers, detected fixed lines, short senders, archived, quarantined or deleted threads, a locked or sleeping device, Do Not Disturb, or multiple visible displays. The expanded activity requests FLAG_SECURE. Cinxi cannot reliably detect every game, capture or sharing session, or control what Android shows outside that window. Turn off floating messages and remove existing bubbles before recording, sharing or gaming. Normal notifications remain subject to system settings.
+
+### Device checks
+
+1. Confirm one launcher entry after upgrade. Compare both states using the tile, an indefinite pause and a timed pause. Check static shortcuts and default dialer and SMS roles.
+2. Check About Cinxi and the project link. Verify Settings search finds the credit and bubble switch.
+3. With a consenting contact, check ordinary SMS with bubbles off, on, then dismissed. Verify thread routing, reply, lock redaction, silent rules and notification delivery with bubble access denied.
+
+## Earlier Beta 2 • 1.6.0-cinxi-beta.2 (35)
+
+Use the full project or overlay the changes archive on Beta 1. Keep the same signing key and variant. For an existing smooth installation, use `.\gradlew.bat :app:installSmooth` in PowerShell from the project root. This AI-assisted update includes no APK, new permissions, launcher or tile artwork. Beta 1 instructions below are historical.
+
+- Contacts defaults to given name followed by uppercase family name. Change capitalization and order independently under Contacts. Cinxi refreshes its local display and sort fields in the background. Structured fields stay intact. Single unstructured names are left alone. Formatted vCard labels follow the display format.
+- Conversation replies use one compact row. Send still opens number and SIM selection for a single recipient. Hold Send to schedule. The down arrow floats over history. Messages includes an optional offline English phrase check for a few common typos. It leaves the draft unchanged and preserves multipart and group confirmations. Notification replies are outside this check.
+- Under Calls, dial tones and dial vibration default on independently. System audio and haptic settings still apply. In-call network tones remain separate. A red barred circle marks manual stops before connection recorded by Cinxi. Automatic blocks have a shield.
+- Device test before distribution. Toggle all four contact display combinations and check the editor retains the original spelling. Test fast dialing, zero hold, both SIMs and silent mode. On a test thread, try “kind retards”, keep editing and verify the draft. Check normal and scheduled sends with a consenting recipient. Compare a declined incoming call and a screened call.
 
 ## Beta 1 • 1.6.0-cinxi-beta.1 (34)
 

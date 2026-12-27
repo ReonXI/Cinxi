@@ -42,9 +42,10 @@ fun CinnamonTheme(
         CuteTheme.DARK, CuteTheme.AMOLED -> true
         else -> false
     }
-    val seedColor = rememberSeedColor(
-        isDark = isDark
-    )
+    val branded by com.sosauce.cinnamon.core.datastore.rememberPreference(
+        com.sosauce.cinnamon.core.datastore.PreferencesKeys.CINXI_PALETTE, true)
+    val seedColor = if (branded) androidx.compose.ui.graphics.Color(0xFF5463EF)
+        else rememberSeedColor(isDark = isDark)
 
     val state = rememberDynamicMaterialThemeState(
         seedColor = ChatColor.color ?: seedColor,

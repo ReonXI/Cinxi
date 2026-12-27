@@ -103,6 +103,15 @@ fun SettingsContacts(onNavigateToBlocked: () -> Unit) {
         if (home == "TN") LocalNumberReview()
     }
     SettingsGroup(title = stringResource(R.string.contacts)) {
+        var b2_caps by com.sosauce.cinnamon.core.datastore.rememberPreference(
+            com.sosauce.cinnamon.core.datastore.PreferencesKeys.B2_CAPS, true)
+        com.sosauce.nekobites.components.settings.SettingsSwitch(
+            title = stringResource(R.string.b2_caps), checked = b2_caps, onCheckedChange = { b2_caps = it })
+        var b2_order by com.sosauce.cinnamon.core.datastore.rememberPreference(
+            com.sosauce.cinnamon.core.datastore.PreferencesKeys.B2_ORDER, false)
+        com.sosauce.nekobites.components.settings.SettingsSwitch(
+            title = stringResource(R.string.b2_order), checked = b2_order, onCheckedChange = { b2_order = it })
+
         SettingsClickable(
             title = stringResource(R.string.manage_labels),
             icon = R.drawable.label,

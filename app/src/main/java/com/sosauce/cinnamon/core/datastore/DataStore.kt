@@ -30,6 +30,16 @@ private const val PREFERENCES_NAME = "settings"
 val Context.dataStore: DataStore<Preferences> by preferencesDataStore(PREFERENCES_NAME)
 
 data object PreferencesKeys {
+    val B2_CAPS = booleanPreferencesKey("b2_caps")
+    val B2_ORDER = booleanPreferencesKey("b2_order")
+    val HIDDEN_CALLS = intPreferencesKey("hidden_calls_mode")
+    val CINXI_PALETTE = booleanPreferencesKey("cinxi_periwinkle")
+    val ICON_COUNTS = booleanPreferencesKey("icon_counts")
+    val BUBBLES = booleanPreferencesKey("b3_bubbles")
+    val BUBBLE_NUMBERS = stringSetPreferencesKey("b3_bubble_numbers")
+    val B2_BEEP = booleanPreferencesKey("b2_beep")
+    val B2_TAP = booleanPreferencesKey("b2_tap")
+    val B2_TYPOS = booleanPreferencesKey("b2_typos")
     val TIMES = booleanPreferencesKey("always_times")
     val STARS = stringSetPreferencesKey("message_stars")
 

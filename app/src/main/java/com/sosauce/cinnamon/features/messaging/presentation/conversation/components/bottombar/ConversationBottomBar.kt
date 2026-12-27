@@ -137,7 +137,6 @@ import org.koin.core.parameter.parametersOf
 fun ConversationBottomBar(
     quoteDraft: androidx.compose.runtime.MutableState<String>,
     state: ConversationDetailsState,
-    listState: LazyListState,
     onSaveDraft: (String) -> Unit,
     prefilledMessage: String,
     onHandleConversationActions: (ConversationActions) -> Unit
@@ -165,7 +164,19 @@ fun ConversationBottomBar(
     var review by remember(state.threadId,bottomBarState.message,bottomBarState.attachments,bottomBarState.scheduledTime) {
         mutableStateOf<Pair<List<String>,Int?>?>(null)
     }
-    fun submit(raw: List<String>, sim: Int?, approved: Boolean = false) {
+    val checkTypos by com.sosauce.cinnamon.core.datastore.rememberPreference(
+        com.sosauce.cinnamon.core.datastore.PreferencesKeys.B2_TYPOS, true)
+    var typo by remember(state.threadId,bottomBarState.message,bottomBarState.attachments,bottomBarState.scheduledTime) {
+        mutableStateOf<Triple<List<String>, Int?, Pair<String,String>>?>(null)
+    }
+    fun submit(raw: List<String>, sim: Int?, approved: Boolean = false, reviewedText: Boolean = false) {
+        if (!approved && !reviewedText && checkTypos) {
+            possibleTypo(bottomBarState.message)?.let {
+                confirm = false
+                typo = Triple(raw, sim, it)
+                return
+            }
+        }
         val numbers = raw.distinctBy { com.sosauce.cinnamon.core.book.PrivateBook.numberKey(it).ifBlank { it } }
         if (!approved && com.sosauce.cinnamon.features.messaging.domain.requiresConfirmation(
             numbers.size,bottomBarState.attachments.size,android.telephony.SmsMessage.calculateLength(bottomBarState.message,false)[0],longMms)) {
@@ -186,6 +197,18 @@ fun ConversationBottomBar(
                 numbers,bottomBarState.message,bottomBarState.attachments,sim))
         }
         viewModel.resetState()
+    }
+    typo?.let { (numbers, sim, words) ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { typo = null },
+            title = { Text(stringResource(R.string.b2_check)) },
+            text = { Text(stringResource(R.string.b2_suggest, words.second, words.first)) },
+            confirmButton = { TextButton(onClick = { typo = null }) { Text(stringResource(R.string.b2_edit)) } },
+            dismissButton = { TextButton(onClick = {
+                typo = null
+                submit(numbers, sim, reviewedText = true)
+            }) { Text(stringResource(R.string.b2_send)) } }
+        )
     }
     review?.let { (numbers,sim) ->
         val parts = android.telephony.SmsMessage.calculateLength(bottomBarState.message,false)[0]
@@ -296,10 +319,6 @@ fun ConversationBottomBar(
         modifier = Modifier
             .fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer)
     ) {
-        ScrollToBottomCookie(
-            listState = listState,
-            modifier = Modifier.align(Alignment.End)
-        )
         val sibling = state.linkedThreads.firstOrNull { id ->
             id != state.threadId && siblingDrafts[id]?.isNotBlank() == true
         }
@@ -318,12 +337,6 @@ fun ConversationBottomBar(
             viewModel.textFieldState.setTextAndPlaceCursorAtEnd(restored)
             onSaveDraft(restored)
         }
-        if (state.participants.size == 1 && (bottomBarState.message.isNotBlank() || bottomBarState.attachments.isNotEmpty())) {
-            TextButton(onClick = { confirm = true }) {
-                Text(stringResource(R.string.ci9_to) + " · " + state.participants.first().displayName,
-                    maxLines = 1)
-            }
-        }
         ScheduledTimeBanner(
             scheduledTime = bottomBarState.scheduledTime,
             onRemoveScheduledTime = viewModel::removeScheduledTime
@@ -333,8 +346,6 @@ fun ConversationBottomBar(
             onRemoveAttachment = viewModel::removeAttachment
         )
 
-        val containerColor = MaterialTheme.colorScheme.surfaceContainer
-
         Column(
             modifier = Modifier
                 .imePadding()
@@ -342,7 +353,8 @@ fun ConversationBottomBar(
                 .padding(6.dp)
         ) {
             Row(
-                modifier = Modifier.animateContentSize(),
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 AttachmentPicker(
@@ -377,12 +389,15 @@ fun ConversationBottomBar(
 }
 
 @Composable
-private fun ScrollToBottomCookie(
+internal fun ScrollToBottomCookie(
     listState: LazyListState,
     modifier: Modifier = Modifier
 ) {
     val scope = rememberCoroutineScope()
-    val isScrolledUp by remember { computedStateOf { listState.firstVisibleItemIndex > 4 } }
+    val isScrolledUp by remember(listState) {
+        computedStateOf { listState.firstVisibleItemIndex > 1 ||
+            listState.firstVisibleItemScrollOffset > listState.layoutInfo.viewportSize.height }
+    }
 
     AnimatedVisibility(
         visible = isScrolledUp,
@@ -390,7 +405,6 @@ private fun ScrollToBottomCookie(
         exit = scaleOut(bouncySpec()) + fadeOut(),
         modifier = modifier
     ) {
-        val spin by rememberScrollSpin(listState)
         val interactionSource = remember { MutableInteractionSource() }
         val isPressed by interactionSource.collectIsPressedAsState()
         val scale by animateFloatAsState(if (isPressed) 0.95f else 1f, bouncySpec())
@@ -399,8 +413,7 @@ private fun ScrollToBottomCookie(
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .padding(bottom = 8.dp)
-                .size(56.dp)
+                .size(48.dp)
                 .graphicsLayer {
                     scaleX = scale
                     scaleY = scale
@@ -418,50 +431,17 @@ private fun ScrollToBottomCookie(
         ) {
             Box(
                 Modifier
-                    .matchParentSize()
-                    .graphicsLayer { rotationZ = spin }
+                    .size(36.dp)
                     .background(container, MaterialShapes.Circle.toShape())
             )
             Icon(
-                painter = painterResource(R.drawable.down),
+                painter = painterResource(R.drawable.down), modifier = Modifier.size(19.dp),
                 contentDescription = stringResource(R.string.scroll_to_bottom),
                 tint = contentColorFor(container)
             )
         }
     }
 }
-
-@Composable
-private fun rememberScrollSpin(listState: LazyListState): State<Float> {
-    val spin = remember { mutableFloatStateOf(0f) }
-    val density = LocalDensity.current.density
-
-    LaunchedEffect(listState) {
-        var anchorKey: Any? = null
-        var anchorOffset = 0
-        var lastFrameNanos = 0L
-        while (true) {
-            withFrameNanos { frameNanos ->
-                val visibleItems = listState.layoutInfo.visibleItemsInfo
-                val scrolledPx = visibleItems.firstOrNull { it.key == anchorKey }
-                    ?.let { it.offset - anchorOffset } ?: 0
-                val elapsedSeconds =
-                    if (lastFrameNanos == 0L) 0f else (frameNanos - lastFrameNanos) / 1_000_000_000f
-
-                spin.floatValue += scrolledPx / density * SPIN_DEGREES_PER_SCROLLED_DP +
-                        elapsedSeconds * IDLE_SPIN_DEGREES_PER_SECOND
-
-                anchorKey = visibleItems.firstOrNull()?.key
-                anchorOffset = visibleItems.firstOrNull()?.offset ?: 0
-                lastFrameNanos = frameNanos
-            }
-        }
-    }
-    return spin
-}
-
-private const val SPIN_DEGREES_PER_SCROLLED_DP = 1f
-private const val IDLE_SPIN_DEGREES_PER_SECOND = 9f
 
 @Composable
 private fun ColumnScope.ScheduledTimeBanner(
@@ -640,8 +620,8 @@ private fun MessageTextField(
         colors = TextFieldDefaults.colors(
             unfocusedIndicatorColor = Color.Transparent,
             focusedIndicatorColor = Color.Transparent,
-            unfocusedContainerColor = Color.Transparent,
-            focusedContainerColor = Color.Transparent
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest
         ),
         placeholder = {
             Text(
@@ -696,7 +676,7 @@ private fun SendButton(
                 )
             } else {
                 Icon(
-                    painter = painterResource(R.drawable.send_filled),
+                    painter = painterResource(R.drawable.send_filled), modifier = Modifier.size(20.dp),
                     contentDescription = stringResource(R.string.send_msg)
                 )
             }

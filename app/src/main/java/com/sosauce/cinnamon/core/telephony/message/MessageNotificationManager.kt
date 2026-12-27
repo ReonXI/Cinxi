@@ -1,6 +1,8 @@
 package com.sosauce.cinnamon.core.telephony.message
 
 import android.app.NotificationChannel
+import com.sosauce.cinnamon.core.datastore.PreferencesKeys
+import com.sosauce.cinnamon.core.datastore.dataStore
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
@@ -97,6 +99,7 @@ class MessageNotificationManager(
                 notificationManager.notify(
                     conversationId(threadId), threadId.toInt(),
                     messageNotificationBuilder(threadId, activeStyle, actions, isSms = true, messageId = 0)
+                        .countIncoming(0, false)
                         .setOnlyAlertOnce(true)
                         .build()
                 )
@@ -107,6 +110,13 @@ class MessageNotificationManager(
                 attachments = emptyList()
             )
         }
+    }
+
+    // Keep the count separate from both the preview limit and launcher visibility.
+    private fun NotificationCompat.Builder.countIncoming(count: Int, enabled: Boolean): NotificationCompat.Builder {
+        return addExtras(Bundle().apply { putInt(EXTRA_INCOMING_COUNT, count) })
+            .setNumber(if (enabled) count else 0)
+            .setBadgeIconType(if (enabled) NotificationCompat.BADGE_ICON_SMALL else NotificationCompat.BADGE_ICON_NONE)
     }
 
     private val notificationLocks = Array(16) { kotlinx.coroutines.sync.Mutex() }
@@ -156,21 +166,20 @@ class MessageNotificationManager(
         val appLockEnabled = userPreferences.appLockEnabled.first()
         val notificationActions = userPreferences.notificationActions.first()
 
+        val counts = try { context.dataStore.data.first()[PreferencesKeys.ICON_COUNTS] != false }
+            catch (_: java.io.IOException) { false }
+        val previousCount = threadIdAsNotif?.notification?.let { prior ->
+            if (prior.extras.containsKey(EXTRA_INCOMING_COUNT)) prior.extras.getInt(EXTRA_INCOMING_COUNT)
+            else if (prior.number > 0) prior.number
+            else NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(prior)?.messages?.size ?: 0
+        } ?: 0
+        val count = previousCount.coerceIn(0, Int.MAX_VALUE - 1) + 1
+
         // app lock disables certain things about message notif
         if (appLockEnabled) {
             val person = Person.Builder().setName(context.getString(R.string.app_name)).build()
             try { ShortcutManagerCompat.removeLongLivedShortcuts(context, listOf(conversationId(threadId))) }
             catch (_: RuntimeException) { /* No shortcut support */ }
-            val previousCount = threadIdAsNotif?.notification?.let { notification ->
-                if (notification.extras.getBoolean(EXTRA_CONTENT_HIDDEN)) {
-                    notification.number
-                } else {
-                    NotificationCompat.MessagingStyle
-                        .extractMessagingStyleFromNotification(notification)
-                        ?.messages?.size ?: 0
-                }
-            } ?: 0
-            val count = previousCount + 1
             val summary = NotificationCompat.MessagingStyle.Message(
                 context.resources.getQuantityString(
                     R.plurals.locked_notification_messages,
@@ -185,12 +194,12 @@ class MessageNotificationManager(
             notificationManager.notify(
                 conversationId(threadId), threadId.toInt(),
                 NotificationCompat.Builder(context, INCOMING_MESSAGES_CHANNEL_ID)
-                    .setSmallIcon(R.drawable.app_icon)
+                    .setSmallIcon(R.drawable.ci_bubble_off)
                     .setPriority(NotificationCompat.PRIORITY_MAX)
                     .setCategory(NotificationCompat.CATEGORY_MESSAGE)
                     .setVisibility(NotificationCompat.VISIBILITY_SECRET)
                     .setStyle(NotificationCompat.MessagingStyle(person).addMessage(summary))
-                    .setNumber(count)
+                    .countIncoming(count, counts)
                     .addExtras(contentHiddenExtra)
                     .setContentIntent(pendingIntent)
                     .setChannelId(channel ?: INCOMING_MESSAGES_CHANNEL_ID)
@@ -252,6 +261,9 @@ class MessageNotificationManager(
         val notificationStyle = NotificationCompat.MessagingStyle(person)
             .addMessage(receivedMessage)
         val otp = extractOtp(message)
+        val bubble = if (otp == null && isSms && !number.isNullOrBlank())
+            com.sosauce.cinnamon.app.FloatingMessages.metadata(context, threadId, number, intent)
+        else null
 
         // A hidden "x messages" notification has nothing worth appending to, start a new one
         threadIdAsNotif
@@ -270,6 +282,8 @@ class MessageNotificationManager(
             notificationManager.notify(
                 conversationId(threadId), threadId.toInt(),
                 messageNotificationBuilder(threadId, activeStyle ?: notificationStyle, notificationActions, otp, messageId, isSms)
+                .countIncoming(count, counts)
+                .setBubbleMetadata(bubble)
                     .setContentIntent(pendingIntent)
                     .setChannelId(channel ?: INCOMING_MESSAGES_CHANNEL_ID)
                     .setAutoCancel(true)
@@ -278,6 +292,8 @@ class MessageNotificationManager(
         } ?: notificationManager.notify(
             conversationId(threadId), threadId.toInt(),
             messageNotificationBuilder(threadId, notificationStyle, notificationActions, otp, messageId, isSms)
+                .countIncoming(count, counts)
+                .setBubbleMetadata(bubble)
                 .setContentIntent(pendingIntent)
                 .setChannelId(channel ?: INCOMING_MESSAGES_CHANNEL_ID)
                     .setAutoCancel(true)
@@ -300,7 +316,7 @@ class MessageNotificationManager(
         val builder = NotificationCompat.Builder(context, INCOMING_MESSAGES_CHANNEL_ID)
             .setContentIntent(threadOpen(threadId))
             .setChannelId(INCOMING_MESSAGES_CHANNEL_ID)
-            .setSmallIcon(R.drawable.app_icon)
+            .setSmallIcon(R.drawable.ci_bubble_off)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setShortcutId(conversationId(threadId))
@@ -398,12 +414,15 @@ class MessageNotificationManager(
     }
 
     fun hideThread(threadId: Long) {
-        clearThreadNotifications(threadId)
+        notificationManager.cancel(conversationId(threadId), threadId.toInt())
         try { ShortcutManagerCompat.removeLongLivedShortcuts(context, listOf(conversationId(threadId))) }
         catch (_: RuntimeException) { /* Optional launcher feature */ }
     }
 
-    fun clearThreadNotifications(threadId: Long) = notificationManager.cancel(conversationId(threadId), threadId.toInt())
+    fun clearThreadNotifications(threadId: Long) {
+        if (threadId !in com.sosauce.cinnamon.app.FloatingMessages.openThreads)
+            notificationManager.cancel(conversationId(threadId), threadId.toInt())
+    }
 
     fun openNotificationSettings(threadId: Long, conversationName: String) {
         val intent = Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
@@ -497,6 +516,7 @@ class MessageNotificationManager(
         private const val AVATAR_FOREGROUND = 0xFF5C1A2E.toInt()
 
         /** Marks notifications posted while the app lock hides message content */
+        private const val EXTRA_INCOMING_COUNT = "com.sosauce.cinnamon.INCOMING_COUNT"
         private const val EXTRA_CONTENT_HIDDEN = "com.sosauce.cinnamon.CONTENT_HIDDEN"
     }
 }

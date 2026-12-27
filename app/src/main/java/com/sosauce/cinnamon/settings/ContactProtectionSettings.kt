@@ -74,6 +74,7 @@ fun ContactProtectionSettings(onReport: () -> Unit) {
             )
         }
     }
+    HiddenCallerSetting()
     if (choose) BreakPicker({ choose = false }) { breakUntil = it; choose = false }
     if (enabled && !paused && Build.VERSION.SDK_INT >= 29) SettingsGroup(title = stringResource(R.string.calls)) {
         SettingsSwitch(title = stringResource(R.string.x16_unsaved),
@@ -161,8 +162,35 @@ private fun AddTile() {
             if (Build.VERSION.SDK_INT >= 33) try {
                 c.getSystemService(android.app.StatusBarManager::class.java).requestAddTileService(
                     android.content.ComponentName(c,com.sosauce.cinnamon.core.system.services.PrivacyTile::class.java),
-                    c.getString(R.string.privacy_tile),android.graphics.drawable.Icon.createWithResource(c,R.drawable.ci18_quiet),
+                    c.getString(R.string.privacy_tile),android.graphics.drawable.Icon.createWithResource(c,R.drawable.ci_tile_off),
                     c.mainExecutor) { if (it > 2) hint() }
             } catch (_: RuntimeException) { hint() } else hint()
         })
+}
+
+@Composable
+private fun HiddenCallerSetting() {
+    var mode by rememberPreference(PreferencesKeys.HIDDEN_CALLS, 1)
+    var choosing by remember { mutableStateOf(false) }
+    val names = listOf(R.string.b4_allow, R.string.b4_silent, R.string.b4_decline)
+    val hints = listOf(R.string.b4_ring, R.string.b4_default, R.string.b4_reject)
+    val current = mode.takeIf { it in names.indices } ?: 1
+    SettingsGroup(title = stringResource(R.string.b4_hidden)) {
+        SettingsClickable(title = stringResource(names[current]),
+            description = stringResource(hints[current]) + " " + stringResource(R.string.b4_hint),
+            onClick = { choosing = true })
+    }
+    if (choosing) AlertDialog(onDismissRequest = { choosing = false },
+        title = { Text(stringResource(R.string.b4_hidden)) },
+        text = {
+            androidx.compose.foundation.layout.Column {
+                names.forEachIndexed { index, label ->
+                    TextButton(onClick = { mode = index; choosing = false }) {
+                        RadioButton(selected = index == current, onClick = null)
+                        Text("  " + stringResource(label))
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { choosing = false }) { Text(stringResource(android.R.string.cancel)) } })
 }

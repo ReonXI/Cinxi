@@ -95,6 +95,15 @@ fun SettingsPhone() {
     }
 
     SettingsGroup(title = stringResource(R.string.phone)) {
+        var b2_beep by com.sosauce.cinnamon.core.datastore.rememberPreference(
+            com.sosauce.cinnamon.core.datastore.PreferencesKeys.B2_BEEP, true)
+        com.sosauce.nekobites.components.settings.SettingsSwitch(
+            title = stringResource(R.string.b2_beep), checked = b2_beep, onCheckedChange = { b2_beep = it })
+        var b2_tap by com.sosauce.cinnamon.core.datastore.rememberPreference(
+            com.sosauce.cinnamon.core.datastore.PreferencesKeys.B2_TAP, true)
+        com.sosauce.nekobites.components.settings.SettingsSwitch(
+            title = stringResource(R.string.b2_tap), checked = b2_tap, onCheckedChange = { b2_tap = it })
+
         CallConfirmationSetting()
         SettingsClickable(
             title = stringResource(R.string.speed_dial),

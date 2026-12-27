@@ -215,7 +215,8 @@ class InCallRepository(
      */
     private fun buildCallInfo(call: Call, id: String): CallInfo? {
         val details = call.details ?: return null
-        val number = details.number()
+        val restricted = details.handlePresentation == android.telecom.TelecomManager.PRESENTATION_RESTRICTED
+        val number = if (restricted) null else details.number()
         val state = call.compatState.toCallState()
         val contact = contacts[id]?.takeIf { it.number == number }
 
@@ -225,7 +226,7 @@ class InCallRepository(
             numberPresentation = details.handlePresentation,
             contactName = contact?.name,
             contactPhotoUri = contact?.photo,
-            carrierName = details.carrierName,
+            carrierName = if (restricted) null else details.carrierName,
             verifiedNumber = android.os.Build.VERSION.SDK_INT >= 30 &&
                 call.toCallDirection() == CallDirection.INCOMING &&
                 details.handlePresentation == android.telecom.TelecomManager.PRESENTATION_ALLOWED &&

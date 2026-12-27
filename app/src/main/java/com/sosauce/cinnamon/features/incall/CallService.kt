@@ -10,6 +10,9 @@ import android.telecom.CallEndpoint
 import android.telecom.CallEndpointException
 import android.telecom.InCallService
 import android.telecom.TelecomManager
+import com.sosauce.cinnamon.core.utils.QuietCalls
+import com.sosauce.cinnamon.core.datastore.PreferencesKeys
+import kotlinx.coroutines.delay
 import androidx.annotation.RequiresApi
 import com.sosauce.cinnamon.core.datastore.PreferencesKeys.INCOMING_CALL_FULLSCREEN
 import com.sosauce.cinnamon.core.datastore.dataStore
@@ -149,12 +152,15 @@ class CallService : InCallService(), KoinComponent, CallAudioController {
         }
         val key = primary.id to type
         if (key == notifiedKey) return
-        val details = inCallRepository.callFor(primary.id)?.details ?: return
+        val call = inCallRepository.callFor(primary.id) ?: return
+        val details = call.details ?: return
         notifiedKey = key
 
         flip.stop()
         notificationJob?.cancel()
         notificationJob = scope.launch {
+            val hiddenQuiet = type == NotificationType.INCOMING && applyHiddenPolicy(call)
+            ensureActive()
             // If the incoming call popup is disabled, show the notification only, not the full screen UI
             val useFullScreen = type != NotificationType.INCOMING || try {
                 applicationContext.dataStore.data.first()[INCOMING_CALL_FULLSCREEN] ?: true
@@ -167,7 +173,7 @@ class CallService : InCallService(), KoinComponent, CallAudioController {
                 } catch (_: java.io.IOException) { false })
                 flip.start()
             val notification = when (type) {
-                NotificationType.INCOMING -> callNotificationManager.createIncomingNotification(details, useFullScreen)
+                NotificationType.INCOMING -> callNotificationManager.createIncomingNotification(call.details ?: details, useFullScreen, hiddenQuiet)
                 NotificationType.OUTGOING -> callNotificationManager.createOutgoingNotification(details)
                 NotificationType.ONGOING -> callNotificationManager.createOngoingNotification(details)
             }
@@ -180,6 +186,56 @@ class CallService : InCallService(), KoinComponent, CallAudioController {
                 if (type != NotificationType.INCOMING) launchCallActivity()
             }
         }
+    }
+
+    // Telecom bypasses CallScreeningService for withheld calls. Only act on the
+    // same, still-ringing incoming call. A pause for visible numbers is independent.
+    private fun hiddenRinging(call: Call): Boolean {
+        if (call.compatState != Call.STATE_RINGING || call.toCallDirection() != CallDirection.INCOMING) return false
+        val d = call.details ?: return false
+        if (d.hasProperty(Call.Details.PROPERTY_EMERGENCY_CALLBACK_MODE) ||
+            d.hasProperty(Call.Details.PROPERTY_CONFERENCE) ||
+            (Build.VERSION.SDK_INT >= 29 && d.hasProperty(Call.Details.PROPERTY_NETWORK_IDENTIFIED_EMERGENCY_CALL))) return false
+        return when (d.handlePresentation) {
+            TelecomManager.PRESENTATION_RESTRICTED -> true
+            TelecomManager.PRESENTATION_UNKNOWN, TelecomManager.PRESENTATION_UNAVAILABLE,
+            TelecomManager.PRESENTATION_ALLOWED -> d.number().isNullOrBlank()
+            else -> false
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private suspend fun applyHiddenPolicy(call: Call): Boolean {
+        if (!hiddenRinging(call)) return false
+        val mode = try {
+            dataStore.data.first()[PreferencesKeys.HIDDEN_CALLS] ?: 1
+        } catch (_: java.io.IOException) { 1 }
+        if (!hiddenRinging(call)) return false
+        val start = call.details?.creationTimeMillis ?: return false
+        QuietCalls.noteHidden(start, mode != 0)
+        if (mode == 0) return false
+
+        // silenceRinger affects the system ringer. Do not mute a different call.
+        fun hush() {
+            if (hiddenRinging(call) && calls.any { it === call } &&
+                calls.none { it !== call && it.compatState == Call.STATE_RINGING }) {
+                try { getSystemService(TelecomManager::class.java)?.silenceRinger() }
+                catch (_: SecurityException) { /* Lost the dialer role. */ }
+            }
+        }
+        hush()
+        if (mode == 2 && hiddenRinging(call)) {
+            try { call.reject(false, null) } catch (_: RuntimeException) { /* Keep it quiet. */ }
+        }
+        // An initial request can arrive before Telecom starts its ringer.
+        scope.launch {
+            for (interval in listOf(65L, 150L, 350L, 700L)) {
+                delay(interval)
+                if (!hiddenRinging(call) || call.details?.creationTimeMillis != start) break
+                hush()
+            }
+        }
+        return true
     }
 
     private fun launchCallActivity() {

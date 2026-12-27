@@ -31,7 +31,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.koin.android.ext.android.inject
 
-class MainActivity : ComponentActivity() {
+open class MainActivity : ComponentActivity() {
 
     private val userPreferences by inject<UserPreferences>()
     private val appLockManager by inject<AppLockManager>()
@@ -134,6 +134,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        QuietBrand.refresh()
         com.sosauce.cinnamon.settings.SimWatch.refreshPermissions(this)
         com.sosauce.cinnamon.core.repository.SimCountry.update(this)
         appLockManager.onActivityResumed()

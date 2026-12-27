@@ -62,7 +62,8 @@ class CallingStateMapper(
             callState = primary.state.toUiState(),
             number = primary.number?.beautifyNumber().orEmpty(),
             callStartMillis = primary.creationTimeMillis,
-            displayName = primary.contactName ?: primary.carrierName,
+            displayName = if (primary.numberPresentation == android.telecom.TelecomManager.PRESENTATION_RESTRICTED)
+                context.getString(com.sosauce.cinnamon.R.string.private_number) else primary.contactName ?: primary.carrierName,
             networkName = primary.contactName == null && primary.carrierName != null && !isInConference,
             verifiedNumber = primary.verifiedNumber && !isInConference,
             isMuted = audio.isMuted,
@@ -77,7 +78,8 @@ class CallingStateMapper(
             otherCall = state.secondaryCall?.let { other ->
                 OtherCall(
                     number = other.number?.beautifyNumber().orEmpty(),
-                    displayName = other.contactName ?: other.carrierName,
+                    displayName = if (other.numberPresentation == android.telecom.TelecomManager.PRESENTATION_RESTRICTED)
+                        context.getString(com.sosauce.cinnamon.R.string.private_number) else other.contactName ?: other.carrierName,
                     isHolding = other.state == CallState.HOLDING,
                     timeSpentInCall = other.elapsedSeconds(now)
                 )

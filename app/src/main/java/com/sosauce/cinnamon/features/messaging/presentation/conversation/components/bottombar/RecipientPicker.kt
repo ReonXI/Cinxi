@@ -23,7 +23,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 
-private object LineTypes {
+internal object LineTypes {
     @Volatile private var table: Map<String,List<String>>? = null
     fun fixed(c: Context,number: String): Boolean {
         val key = PrivateBook.numberKey(number)

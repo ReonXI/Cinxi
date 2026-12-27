@@ -99,6 +99,7 @@ fun Dialpad(
 fun DialpadKeys(
     onKeyPressed: (Char) -> Unit
 ) {
+    val feedback = com.sosauce.cinnamon.core.ui.rememberDialFeedback(localAudio = false)
     val row1 = listOf('1', '2', '3')
     val row2 = listOf('4', '5', '6')
     val row3 = listOf('7', '8', '9')
@@ -116,6 +117,7 @@ fun DialpadKeys(
                 row.fastForEach { number ->
                     Button(
                         onClick = {
+                            feedback(number)
                             onKeyPressed(number)
                         },
                         shapes = ButtonDefaults.shapes(),

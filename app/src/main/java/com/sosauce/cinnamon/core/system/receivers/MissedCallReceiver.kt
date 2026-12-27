@@ -91,11 +91,12 @@ internal object MissedCalls {
         }
         if (!manager.areNotificationsEnabled()) return
         val rows = recent(c,count,number)
-        if (rows.firstOrNull()?.quiet == true || (rows.isEmpty() &&
+        if (rows.firstOrNull()?.quiet == true || (rows.isEmpty() && count == 1 &&
             com.sosauce.cinnamon.core.utils.QuietCalls.silent(number,System.currentTimeMillis(),false))) return
         if (number.isNotBlank() && ContactPrivacyLookup.blocked(c, number)) return
-        val locked = try { c.dataStore.data.first()[PreferencesKeys.APP_LOCK_ENABLED] == true }
-            catch (_: Exception) { true }
+        val options = try { c.dataStore.data.first() } catch (_: java.io.IOException) { null }
+        val locked = options == null || options[PreferencesKeys.APP_LOCK_ENABLED] == true
+        val counts = options != null && options[PreferencesKeys.ICON_COUNTS] != false
         val exact = rows.size == count
         val visible = rows.filterNot { it.quiet }
         val total = if (exact) visible.size else count
@@ -103,7 +104,7 @@ internal object MissedCalls {
         val groups = if (locked || !exact) emptyMap() else visible.groupBy { PrivateBook.numberKey(it.number) }
         val lookup = NumberLookup(c)
         fun label(n: String): String {
-            if (n.isBlank()) return c.getString(R.string.x16_unknown)
+            if (n.isBlank()) return c.getString(R.string.private_number)
             val name = runCatching { lookup.fetchContactDisplayName(n) }.getOrNull().orEmpty()
             return mixedText(displayNameOrPhone(name,n))
         }
@@ -145,6 +146,8 @@ internal object MissedCalls {
             }
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setCategory("missed_call")
+            .setNumber(if (counts) total else 0)
+            .setBadgeIconType(if (counts) NotificationCompat.BADGE_ICON_SMALL else NotificationCompat.BADGE_ICON_NONE)
             .setAutoCancel(true)
             .setContentIntent(PendingIntent.getActivity(c, token.hashCode(), open, flags))
             .setDeleteIntent(PendingIntent.getBroadcast(c, token.hashCode(), dismiss, flags))
@@ -178,5 +181,5 @@ internal object MissedCalls {
     }
 
     fun channel(c: Context) = NotificationChannel(CHANNEL, c.getString(R.string.ci15_channel),
-        NotificationManager.IMPORTANCE_DEFAULT).apply { group = CallNotificationManager.CALLS_GROUP }
+        NotificationManager.IMPORTANCE_DEFAULT).apply { group = CallNotificationManager.CALLS_GROUP; setShowBadge(true) }
 }

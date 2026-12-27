@@ -28,6 +28,7 @@ class CinnamonApplication : Application(), KoinStartup, SingletonImageLoader.Fac
 
     override fun onCreate() {
         super.onCreate()
+        QuietBrand.start(this)
         com.sosauce.cinnamon.core.repository.SimCountry.update(this)
         com.sosauce.cinnamon.settings.SimWatch.start(this)
 
@@ -61,6 +62,7 @@ class CinnamonApplication : Application(), KoinStartup, SingletonImageLoader.Fac
             importance
         ).apply {
             group = MessageNotificationManager.MESSAGES_GROUP
+            setShowBadge(true)
         }
         val callChannel = NotificationChannel(
             CallNotificationManager.CALLS_CHANNEL_ID,
@@ -68,6 +70,7 @@ class CinnamonApplication : Application(), KoinStartup, SingletonImageLoader.Fac
             importance
         ).apply {
             group = CallNotificationManager.CALLS_GROUP
+            setShowBadge(false)
             setSound(null, null)
         }
 

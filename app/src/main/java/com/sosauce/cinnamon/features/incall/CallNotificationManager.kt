@@ -71,10 +71,11 @@ class CallNotificationManager(
     @SuppressLint("MissingPermission")
     suspend fun createIncomingNotification(
         callDetails: Call.Details,
-        useFullScreen: Boolean = true
+        useFullScreen: Boolean = true,
+        hiddenQuiet: Boolean = false
     ): Notification {
         val person = callDetails.createPerson()
-        val quiet = android.os.Build.VERSION.SDK_INT >= 29 &&
+        val quiet = hiddenQuiet || android.os.Build.VERSION.SDK_INT >= 29 &&
             (callDetails.extras?.getBoolean(Call.EXTRA_SILENT_RINGING_REQUESTED) == true ||
                 com.sosauce.cinnamon.core.utils.QuietCalls.silent(callDetails.handle?.schemeSpecificPart.orEmpty(),callDetails.creationTimeMillis))
         if (quiet) return NotificationCompat.Builder(context, QUIET)
@@ -178,6 +179,8 @@ class CallNotificationManager(
     private suspend fun Call.Details.createPerson(): Person {
 
         val callerNumber = callerNumber()
+        if (handlePresentation == android.telecom.TelecomManager.PRESENTATION_RESTRICTED)
+            return Person.Builder().setName(context.getString(R.string.private_number)).build()
         if (callerNumber.isBlank() || handlePresentation != android.telecom.TelecomManager.PRESENTATION_ALLOWED)
             return Person.Builder().setName(context.getString(R.string.unknown)).build()
 

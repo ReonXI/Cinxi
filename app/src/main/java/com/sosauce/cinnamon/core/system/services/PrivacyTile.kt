@@ -14,31 +14,26 @@ class PrivacyTile : TileService() {
 
     override fun onStartListening() {
         super.onStartListening()
+        com.sosauce.cinnamon.app.QuietBrand.refresh()
         watch?.cancel()
         watch = scope.launch {
             dataStore.data.collectLatest { prefs ->
-                val enabled = prefs[Keys.FILTER_ENABLED] != false && prefs[Keys.CONTACTS_ONLY_CALLS] != false && prefs[Keys.CALL_BREAK] != -1L
-                val remaining = maxOf(prefs[Keys.CALL_BREAK] ?: 0L, prefs[Keys.FILTER_PAUSE] ?: 0L) - System.currentTimeMillis()
-                val available = prefs[Keys.FILTER_ENABLED] != false &&
-                    (prefs[Keys.FILTER_PAUSE] ?: 0L) <= System.currentTimeMillis() &&
-                    android.os.Build.VERSION.SDK_INT >= 29 &&
-                    getSystemService(android.app.role.RoleManager::class.java)?.isRoleHeld(android.app.role.RoleManager.ROLE_CALL_SCREENING) == true
-                if (!available) {
-                    qsTile?.apply { state = Tile.STATE_UNAVAILABLE; updateTile() }
-                    return@collectLatest
-                }
-                render(enabled && remaining <= 0)
-                if (enabled && remaining in 1..31536000000L) {
-                    delay(remaining)
-                    render(true)
+                while (true) {
+                    val status = com.sosauce.cinnamon.app.QuietBrand.read(this@PrivacyTile, prefs)
+                    render(status.active, status.available)
+                    if (status.waitMs == 0L) break
+                    delay(status.waitMs)
                 }
             }
         }
     }
 
-    private fun render(active: Boolean) {
+    private fun render(active: Boolean, available: Boolean) {
         qsTile?.apply {
-            state = if (active) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
+            label = getString(com.sosauce.cinnamon.R.string.privacy_tile)
+            icon = android.graphics.drawable.Icon.createWithResource(this@PrivacyTile,
+                if (active) com.sosauce.cinnamon.R.drawable.ci_tile_on else com.sosauce.cinnamon.R.drawable.ci_tile_off)
+            state = if (!available) Tile.STATE_UNAVAILABLE else if (active) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
             updateTile()
         }
     }

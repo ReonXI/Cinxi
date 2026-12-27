@@ -1,6 +1,7 @@
 package com.sosauce.cinnamon.settings
 
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.background
 import androidx.annotation.StringRes
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.size
@@ -37,6 +38,11 @@ import com.sosauce.nekobites.components.settings.SettingsSwitch
 @Composable
 fun SettingsLookAndFeel(onNavigateToGlobalChatTheme: () -> Unit) {
 
+    val host = androidx.compose.ui.platform.LocalContext.current
+    var branded by com.sosauce.cinnamon.core.datastore.rememberPreference(
+        com.sosauce.cinnamon.core.datastore.PreferencesKeys.CINXI_PALETTE, true)
+    var counts by com.sosauce.cinnamon.core.datastore.rememberPreference(
+        com.sosauce.cinnamon.core.datastore.PreferencesKeys.ICON_COUNTS, true)
     var theme by rememberAppTheme()
     val isSystemDark = isSystemInDarkTheme()
     val anyDark = anyDarkColorScheme()
@@ -89,6 +95,35 @@ fun SettingsLookAndFeel(onNavigateToGlobalChatTheme: () -> Unit) {
                     )
                 }
             }
+        }
+        SettingsPicker(title = stringResource(R.string.b4_palette)) {
+            items(listOf(true, false), key = { it.toString() }) { useBrand ->
+                val swatch = if (useBrand) Color(0xFF5463EF)
+                    else if (isSystemDark) anyDark.primary else anyLight.primary
+                SelectableTile(
+                    selected = branded == useBrand, onClick = { branded = useBrand },
+                    label = stringResource(if (useBrand) R.string.b4_icon else R.string.b4_device),
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                ) {
+                    androidx.compose.foundation.layout.Box(
+                        Modifier.size(28.dp).background(swatch, androidx.compose.foundation.shape.CircleShape))
+                }
+            }
+        }
+        SettingsSwitch(title = stringResource(R.string.b4_badge),
+            description = stringResource(R.string.b4_badge_hint), checked = counts,
+            onCheckedChange = { counts = it })
+        SettingsItem(onClick = {
+            runCatching {
+                host.startActivity(android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,host.packageName))
+            }.onFailure {
+                host.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    android.net.Uri.parse("package:" + host.packageName)))
+            }
+        }) {
+            SettingsRow(title = stringResource(R.string.b4_system),
+                description = stringResource(R.string.b4_system_hint), icon = R.drawable.notification_settings)
         }
         SettingsItem(onClick = onNavigateToGlobalChatTheme) {
             SettingsRow(

@@ -38,8 +38,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -93,6 +91,7 @@ private fun AddCallPaneContent(
     onCallNumber: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val feedback = com.sosauce.cinnamon.core.ui.rememberDialFeedback()
     val dialpadLayout = listOf(
         listOf("1", "2", "3"),
         listOf("4", "5", "6"),
@@ -200,10 +199,10 @@ private fun AddCallPaneContent(
                         ) {
                             rowKeys.fastForEach { number ->
                                 val letters = t9Map[number] ?: ""
-                                val onLongClick = remember {
+                                val onLongClick = remember(feedback, number) {
                                     when {
                                         letters == "+" -> {
-                                            { textFieldState.edit { insert(selection.start, "+") } }
+                                            { feedback('0'); textFieldState.edit { insert(selection.start, "+") } }
                                         }
                                         else -> null
                                     }
@@ -211,6 +210,7 @@ private fun AddCallPaneContent(
 
                                 LongClickButton(
                                     onClick = {
+                                        feedback(number.single())
                                         textFieldState.edit {
                                             insert(textFieldState.text.length, number)
                                         }

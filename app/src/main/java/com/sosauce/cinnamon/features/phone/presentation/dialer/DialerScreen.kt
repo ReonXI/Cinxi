@@ -40,8 +40,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -79,6 +77,7 @@ fun DialerScreen(
     onNavigateUp: () -> Unit,
     onHandleDialerAction: (DialerAction) -> Unit
 ) {
+    val feedback = com.sosauce.cinnamon.core.ui.rememberDialFeedback()
     val dialpadLayout = listOf(
         listOf("1", "2", "3"),
         listOf("4", "5", "6"),
@@ -97,7 +96,7 @@ fun DialerScreen(
         "0" to "+"
     )
     val focusRequester = rememberFocusRequester()
-    val haptic = LocalHapticFeedback.current
+    
     var numberPickerContact by remember { mutableStateOf<CuteContact?>(null) }
 
     numberPickerContact?.let { contact ->
@@ -195,16 +194,16 @@ fun DialerScreen(
                             rowKeys.fastForEach { number ->
                                 val letters = t9Map[number] ?: ""
                                 val speedDialNumber = number.toIntOrNull()?.let { state.speedDials[it] }
-                                val onLongClick = remember(speedDialNumber) {
+                                val onLongClick = remember(speedDialNumber, feedback, number) {
                                     when {
                                         letters == "+" -> {
-                                            { textFieldState.edit { insert(selection.start, "+") } }
+                                            { feedback('0'); textFieldState.edit { insert(selection.start, "+") } }
                                         }
 
                                         speedDialNumber != null -> {
                                             {
+                                                feedback(number.single())
                                                 if (textFieldState.text.isEmpty()) {
-                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                     onHandleDialerAction(DialerAction.CallNumber(speedDialNumber))
                                                 } else {
                                                     textFieldState.edit {
@@ -220,6 +219,7 @@ fun DialerScreen(
 
                                 LongClickButton(
                                     onClick = {
+                                        feedback(number.single())
                                         textFieldState.edit {
                                             insert(textFieldState.text.length, number)
                                         }

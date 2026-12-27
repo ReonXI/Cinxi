@@ -26,12 +26,12 @@ fun AppIcon(
             .padding(15.dp)
             .background(
                 shape = SquircleShape(smoothing = CornerSmoothing.Full),
-                color = Color(0xFF174C60)
+                color = Color(0xFF5463EF)
             ),
         contentAlignment = Alignment.Center
     ) {
         Icon(
-            painter = painterResource(R.drawable.app_icon),
+            painter = painterResource(R.drawable.ci_launcher_off),
             contentDescription = null,
             modifier = Modifier.size(size / 2),
             tint = Color(0xFFFFFFFF)

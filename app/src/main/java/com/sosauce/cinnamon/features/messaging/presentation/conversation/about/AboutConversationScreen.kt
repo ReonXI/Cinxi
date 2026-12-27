@@ -275,6 +275,9 @@ fun AboutConversationScreen(
                                 }
                                 Spacer(Modifier.height(25.dp))
                             }
+                            if (soloParticipant != null && !soloParticipant.isBlocked) {
+                                com.sosauce.cinnamon.app.BubbleChoice(soloParticipant.rawNumber)
+                            }
                             val moreActions = buildList {
                                 add(
                                     Action(

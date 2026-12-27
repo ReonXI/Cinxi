@@ -73,13 +73,7 @@
             android:exported="true"
             android:theme="@style/Theme.CuteSplash"
             android:windowSoftInputMode="adjustResize">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
 
-                <category android:name="android.intent.category.LAUNCHER" />
-                <category android:name="android.intent.category.APP_MESSAGING" />
-                <category android:name="android.intent.category.APP_CONTACTS" />
-            </intent-filter>
 
 
             <intent-filter android:label="@string/x18_notes">
@@ -119,10 +113,45 @@
                 <data android:scheme="tel" />
             </intent-filter>
 
+        </activity>
+
+        <activity-alias android:name=".app.RegularLauncher"
+            android:targetActivity=".app.MainActivity"
+            android:enabled="true" android:exported="true"
+            android:icon="@mipmap/ic_launcher">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.APP_MESSAGING" />
+                <category android:name="android.intent.category.APP_CONTACTS" />
+            </intent-filter>
             <meta-data
                 android:name="android.app.shortcuts"
                 android:resource="@xml/shortcuts" />
-        </activity>
+        </activity-alias>
+
+        <activity-alias android:name=".app.QuietLauncher"
+            android:targetActivity=".app.MainActivity"
+            android:enabled="false" android:exported="true"
+            android:icon="@mipmap/ci_quiet">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.APP_MESSAGING" />
+                <category android:name="android.intent.category.APP_CONTACTS" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
+
+        <activity android:name=".app.BubbleActivity"
+            android:theme="@style/Theme.CuteSplash"
+            android:resizeableActivity="true" android:allowEmbedded="true"
+            android:documentLaunchMode="always" android:excludeFromRecents="true"
+            android:exported="false" android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".features.contacts.presentation.ContactPickerActivity"
@@ -289,7 +318,7 @@
         <receiver android:name=".features.incall.CallReceiver" />
 
         <service android:name=".core.system.services.PrivacyTile"
-            android:label="@string/privacy_tile" android:icon="@drawable/ci18_quiet"
+            android:label="@string/privacy_tile" android:icon="@drawable/ci_tile_off"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE" android:exported="true">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />

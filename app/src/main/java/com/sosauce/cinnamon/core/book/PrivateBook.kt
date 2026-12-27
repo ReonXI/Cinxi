@@ -1,6 +1,10 @@
 package com.sosauce.cinnamon.core.book
 
 import android.content.*
+import com.sosauce.cinnamon.core.datastore.PreferencesKeys
+import com.sosauce.cinnamon.core.datastore.dataStore
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
@@ -177,6 +181,10 @@ private fun SQLiteDatabase.addField(row: ContentValues, combine: Boolean = false
 private fun SQLiteDatabase.rebuild() {
     val ids = mutableListOf<String>()
     rows("SELECT id FROM dirty") { ids.add(it.getString(0)) }
+    if (ids.isEmpty()) return
+    val format = scalar("SELECT v FROM meta WHERE k='nameFormat2'") ?: "caps"
+    val caps = "caps" in format
+    val familyFirst = "first" in format
     for (id in ids) {
         var name = ""
         var fallback = ""
@@ -193,7 +201,13 @@ private fun SQLiteDatabase.rebuild() {
                         c.getString(it)?.trim()?.takeIf(String::isNotEmpty)
                     }.joinToString(" ")
                     val phonetic = parts(9,10,11)
-                    val ordinary = value.ifBlank { parts(4,2,5,3,6) }
+                    val family = parts(3)
+                    val ordinary = if (family.isBlank()) value.ifBlank { parts(4,2,5,6) } else {
+                        val label = if (caps) family.uppercase() else family
+                        val given = parts(2,5)
+                        val core = if (familyFirst) listOf(label, given) else listOf(given, label)
+                        (listOf(parts(4)) + core + parts(6)).filter(String::isNotBlank).joinToString(" ")
+                    }
                     name = if (phonetic.isNotBlank() && ordinary.none(Char::isLetter)) phonetic else ordinary
                 }
                 PHOTO -> photo = "content://${PrivateBook.authority}/photo/${c.getLong(7)}"
@@ -313,7 +327,33 @@ class BookProvider : ContentProvider() {
     @Volatile private var retryAt = 0L
     override fun onCreate(): Boolean {
         store = Store(app)
+        // Keep only the derived display/sort fields in sync. Never edit structured names.
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            app.dataStore.data.map { prefs ->
+                (if (prefs[PreferencesKeys.B2_CAPS] != false) "caps" else "natural") +
+                    (if (prefs[PreferencesKeys.B2_ORDER] == true) "-first" else "-last")
+            }.distinctUntilChanged().catch { android.util.Log.w("Cinxi","Name settings unavailable") }
+                .collect { format ->
+                    try { updateFormat(format) }
+                    catch (_: android.database.SQLException) {
+                        android.util.Log.w("Cinxi","Could not refresh name display")
+                    }
+                }
+        }
         return true
+    }
+
+    @Synchronized private fun updateFormat(format: String) {
+        val db = store.writableDatabase
+        if (db.scalar("SELECT v FROM meta WHERE k='nameFormat2'") == format) return
+        db.beginTransaction()
+        try {
+            db.execSQL("INSERT OR REPLACE INTO meta VALUES('nameFormat2',?)", arrayOf(format))
+            db.execSQL("INSERT OR IGNORE INTO dirty SELECT raw_contact_id FROM items WHERE mimetype=? AND trim(coalesce(data3,''))<>''", arrayOf(NAME))
+            db.rebuild()
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+        changed()
     }
 
     @Synchronized private fun initialize(db: SQLiteDatabase) {

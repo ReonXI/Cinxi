@@ -7,6 +7,11 @@ internal object QuietCalls {
     private data class Decision(val key: String, val start: Long, val quiet: Boolean)
     private val decisions = ArrayDeque<Decision>()
     private fun key(value: String) = value.filter { it.isDigit() || it in "*#" }
+    @Synchronized fun noteHidden(start: Long, quiet: Boolean) {
+        if (start <= 0L) return
+        while (decisions.size >= 32) decisions.removeFirst()
+        decisions.addLast(Decision("",start,quiet))
+    }
     @Synchronized fun note(number: String, start: Long, quiet: Boolean) {
         val id = key(number)
         if (id.isEmpty()) return

@@ -143,3 +143,61 @@ for destination in ['Phone','Contacts','Messages','Navigation','LookAndFeel','Pr
     assert home.count('backStack.add(SettingsScreens.'+destination+')') == 1
 assert 'onClick = onReport' in home
 print('Beta 1 settings routes and directory checks passed.',len(numbers),'unique full Tunisian numbers.')
+
+# Beta 2. Exercise the literal typo patterns against synthetic messages.
+rules=re.findall(r'Regex\("""(.*?)""", RegexOption.IGNORE_CASE\) to "(\w+)"',single('TypoCheck'))
+assert len(rules)==4
+for sample,expected in [('Kind retards, A','regards'),('PUBIC transport','public'),
+    ('night shit starts at 8','shift'),('cover my shit tomorrow','shift'),
+    ('shit',None),('pubic hair',None),('kind regards',None),('night shift',None),
+    ('n3aytlek ghodwa',None),('public holiday',None),('a shitty morning',None)]:
+    assert next((word for pattern,word in rules if re.search(pattern,sample,re.I)),None)==expected
+bar=single('ConversationBottomBar')
+assert 'R.string.ci9_to' not in bar and 'RecipientPicker(' in bar
+assert 'rememberScrollSpin' not in bar and 'ScrollToBottomCookie(' in single('ConversationDetailsScreen')
+assert bar.index('possibleTypo(')<bar.index('requiresConfirmation(')<bar.index('ConversationActions.ScheduleMessage(')
+assert 'reviewedText = true' in bar
+for key in ('B2_TAP','B2_BEEP'):
+    assert key in single('SettingsPhone') and key in single('DialFeedback')
+assert 'CallType.USER_ENDED -> R.drawable.block' in single('CallLogItem')
+assert 'CallType.BLOCKED -> R.drawable.ic_screened' in single('CallLogItem')
+print('Beta 2 phrase, review ordering, dial settings and call icon checks passed.')
+
+# Beta 3 source and resource checks.
+ns='{http://schemas.android.com/apk/res/android}'
+app=ET.parse(main/'AndroidManifest.xml').getroot().find('application')
+aliases=app.findall('activity-alias')
+assert len(aliases)==2 and sum(x.get(ns+'enabled')=='true' for x in aliases)==1
+for alias in aliases:
+    assert alias.get(ns+'targetActivity')=='.app.MainActivity'
+    assert any(x.get(ns+'name')=='android.intent.category.LAUNCHER' for x in alias.iter('category'))
+    assert alias.find('meta-data').get(ns+'resource')=='@xml/shortcuts'
+    assert (res/'mipmap-anydpi-v26'/(alias.get(ns+'icon').split('/')[-1]+'.xml')).exists()
+bubble,=[x for x in app.findall('activity') if x.get(ns+'name')=='.app.BubbleActivity']
+assert bubble.get(ns+'exported')=='false' and bubble.get(ns+'resizeableActivity')=='true'
+for kind in ('launcher','bubble','tile'):
+    for mode in ('on','off'):
+        icon=ET.parse(res/'drawable'/f'ci_{kind}_{mode}.xml').getroot()
+        parts={p.get(ns+'name') for p in icon.iter('path')}
+        assert ('shush' in parts)==(mode=='on') and ('receiver' in parts)==(kind=='launcher')
+assert 'https://github.com/reonxi/cinxi' in single('SettingsScreen')
+assert manager.index('if (appLockEnabled)')<manager.index('FloatingMessages.metadata')
+assert manager.count('.setBubbleMetadata(bubble)')==2
+for guard in ('FLAG_SECURE','Keys.BIN_THREADS','Keys.QUARANTINE','INTERRUPTION_FILTER_ALL','isKeyguardLocked','LineTypes.fixed','isRestricted','setAutoExpandBubble(false)'):
+    assert guard in single('FloatingMessages')
+print('Beta 3 icon pairs, launcher aliases, credit link and bubble guards checked.')
+
+# Beta 4 source invariants
+assert 'HIDDEN_CALLS' not in tile and 'R.string.privacy_tile' in tile
+assert 'rememberPreference(PreferencesKeys.HIDDEN_CALLS, 1)' in single('ContactProtectionSettings')
+service = single('CallService')
+hidden = service.split('private fun hiddenRinging')[1].split('private fun launchCallActivity')[0]
+for marker in ('PRESENTATION_RESTRICTED', 'PROPERTY_EMERGENCY_CALLBACK_MODE', 'Call.STATE_RINGING', 'PreferencesKeys.HIDDEN_CALLS] ?: 1', 'if (mode == 0) return false', 'silenceRinger()', 'mode == 2 && hiddenRinging(call)'):
+    assert marker in hidden
+assert 'CALL_BREAK' not in hidden and 'FILTER_PAUSE' not in hidden
+assert 'hiddenQuiet ||' in single('CallNotificationManager')
+assert 'CINXI_PALETTE, true' in single('Theme') and 'rememberSeedColor(isDark = isDark)' in single('Theme')
+assert 'ICON_COUNTS, true' in single('SettingsLookAndFeel')
+assert manager.count('.countIncoming(count, counts)') == 3 and 'EXTRA_INCOMING_COUNT' in manager
+assert '.setNumber(if (counts) total else 0)' in single('MissedCallReceiver')
+print('Beta 4 tile independence, hidden call guards, palette and notification count paths checked.')
