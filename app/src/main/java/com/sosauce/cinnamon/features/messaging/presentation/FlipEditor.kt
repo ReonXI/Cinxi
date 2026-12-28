@@ -61,6 +61,10 @@ private data class Book(val pages: List<Frame> = listOf(emptyList()),val wobble:
     }
 }
 private fun Book.playable() = pages.count { frame -> frame.any { it.isNotEmpty() } } >= 2
+internal fun hasNoteDrawing(file: File): Boolean = file.isFile && runCatching {
+    readBook(file).pages.any { frame -> frame.any { stroke -> stroke.isNotEmpty() } }
+}.getOrDefault(true)
+
 private fun readBook(file: File): Book {
     if (!file.exists()) return Book()
     require(file.length() <= 1000000)

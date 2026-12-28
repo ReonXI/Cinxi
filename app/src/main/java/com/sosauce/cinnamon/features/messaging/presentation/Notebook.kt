@@ -75,7 +75,15 @@ private data class Note(val dir: File,val time: Long,val body: String,val file: 
     val font: Int = 16,val scale: Float = 1f,val cuts: List<Float> = emptyList(),val inverse: Boolean = false,
     val link: String = "",val runs:List<TypeRun> = emptyList(),
     val title:String="",val photoPos:Placement=Placement(),val scrap:Placement?=null,
-    val sound:Placement=Placement(zoom=.45f)) {
+    val sound:Placement=Placement(zoom=.45f),
+    // Derived when loading the grid. Never persist this flag in the archive.
+    val recordingOnly:Boolean=false) {
+    fun forWall(): Note {
+        if (title.isNotBlank() || body.isNotBlank() || file.isNotBlank() || link.isNotBlank() ||
+            File(dir,"voice").length() <= 0L || File(dir,"photo").isFile || File(dir,"cover").isFile)
+            return this
+        return copy(recordingOnly = !hasNoteDrawing(File(dir,"ink")) && !hasNoteDrawing(File(dir,"overlay")))
+    }
     val id get() = dir.name
     val audio get() = File(dir,"file")
     fun save() {
@@ -223,7 +231,7 @@ internal fun Notebook(initial: String,back: () -> Unit) {
                     root.mkdirs()
                     block()
                     root.listFiles().orEmpty().filter { it.isDirectory && !it.name.startsWith(".") }
-                        .mapNotNull { runCatching { readNote(it) }.getOrNull() }
+                        .mapNotNull { runCatching { readNote(it).forWall() }.getOrNull() }
                         .sortedWith(compareByDescending<Note> { it.pin }.thenByDescending { it.time })
                 }
                 success()
@@ -423,7 +431,7 @@ internal fun Notebook(initial: String,back: () -> Unit) {
                                 if (note.body.isNotBlank()) Text(note.body,Modifier.padding(top = 6.dp),maxLines = 4,
                                     overflow = TextOverflow.Ellipsis,style = MaterialTheme.typography.bodyMedium)
                                 if (note.file.isNotBlank()) Text(note.file,maxLines = 1,overflow = TextOverflow.Ellipsis,style = MaterialTheme.typography.labelMedium)
-                                if (File(note.dir,"voice").isFile) NotePreview(note,wallPlayer==note.id,true) {
+                                if (note.recordingOnly) NotePreview(note,wallPlayer==note.id,true) {
                                     wallPlayer=if(it) note.id else ""
                                 }
                                 Row(verticalAlignment = Alignment.CenterVertically) {

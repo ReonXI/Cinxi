@@ -1,6 +1,6 @@
 <!-- Cinxi contributions are subject to the Cinxi notice in LICENSE. -->
 <p align="center">
-  <img src="docs/icons/cinxi.svg" width="104" height="104" alt="Cinxi cat wearing a telephone receiver">
+  <img src="icons/cinxi.svg" width="104" height="104" alt="Cinxi cat wearing a telephone receiver">
 </p>
 
 <h1 align="center">Cinxi</h1>
@@ -16,15 +16,15 @@
 
 <table>
 <tr>
-  <td><img src="docs/icons/quiet.svg" width="52" alt="Shushing cat"></td>
+  <td><img src="icons/quiet.svg" width="52" alt="Shushing cat"></td>
   <td><strong>Quiet calls</strong><br>Silence unfamiliar callers from Quick Settings. Manage anonymous calls separately and see which SIM received a call.</td>
 </tr>
 <tr>
-  <td><img src="docs/icons/messages.svg" width="52" alt="Cat in a chat bubble"></td>
+  <td><img src="icons/messages.svg" width="52" alt="Cat in a chat bubble"></td>
   <td><strong>Messages and Notes</strong><br>Search conversations, keep private notes on your device, and link a voice recording to a word, picture or sketch.</td>
 </tr>
 <tr>
-  <td><img src="docs/icons/screening.svg" width="52" alt="Cinxi with call screening enabled"></td>
+  <td><img src="icons/screening.svg" width="52" alt="Cinxi with call screening enabled"></td>
   <td><strong>Contacts</strong><br>Check number formats offline, keep former numbers and anniversaries, and preserve read-only conversations for contacts in memory.</td>
 </tr>
 </table>

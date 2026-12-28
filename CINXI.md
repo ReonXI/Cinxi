@@ -11,7 +11,7 @@ This personal fork continues Cinnamon Privacy Alpha 2. The original GPL license 
 
 ## Beta 19 • 1.6.0-cinxi-beta.19 (52)
 
-Apply the changes ZIP at the Beta 18 project root, or open the complete source separately. Settings → About Cinxi includes offline license notices and a link to project releases. Verify any store listing with the project before installing. The README uses exports of the bundled Cinxi Android icons.
+Apply the changes ZIP at the Beta 18 project root, or open the complete source separately. Settings → About Cinxi includes offline license notices and a link to project releases. Verify any store listing with the project before installing. The README uses SVGs in the repository’s `icons/` folder. Keep that folder next to `README.md` when pushing to GitHub. Android uses the separate resources in `app/src/main/res/`.
 
 ## Beta 18 • 1.6.0-cinxi-beta.18 (51)
 

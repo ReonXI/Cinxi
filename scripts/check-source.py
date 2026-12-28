@@ -388,7 +388,7 @@ for doc,asset in [('LICENSE','cinxi.txt'),('THIRD_PARTY_PHONE.txt','phone.txt')]
 assert (assets/'sketchbook.txt').is_file()
 readme=(root/'README.md').read_text()
 for icon,android in [('cinxi','launcher_off'),('quiet','tile_on'),('messages','bubble_off'),('screening','launcher_on')]:
-    path=f'docs/icons/{icon}.svg'
+    path=f'icons/{icon}.svg'
     assert path in readme
     svg=ET.parse(root/path).findall('{http://www.w3.org/2000/svg}path')
     vector=ET.parse(res/f'drawable/ci_{android}.xml').findall('path')
