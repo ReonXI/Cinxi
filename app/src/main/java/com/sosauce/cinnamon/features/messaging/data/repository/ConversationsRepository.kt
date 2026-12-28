@@ -617,6 +617,7 @@ class ConversationsRepository(
     suspend fun deleteThreads(threadIds: List<Long>) = withContext(Dispatchers.IO) {
 
 
+        if (!com.sosauce.cinnamon.core.book.MemoryThreads.allow(context,threadIds)) return@withContext
         val placeholders = threadIds.joinToString(", ") { "?" }
         val stringThreadIds = threadIds.fastMap { it.toString() }.toTypedArray()
 

@@ -32,8 +32,8 @@ internal fun rememberTabCounts(inCalls: Boolean): Pair<Int,Int> {
                 val columns = mutableListOf(CallLog.Calls.DATE)
                 if (android.os.Build.VERSION.SDK_INT >= 31) columns.add(CallLog.Calls.MISSED_REASON)
                 resolver.query(CallLog.Calls.CONTENT_URI,columns.toTypedArray(),
-                    "type=? AND new=1 AND date>?",arrayOf(CallLog.Calls.MISSED_TYPE.toString(),
-                        prefs.getLong("calls",0L).toString()),null)?.use { cursor ->
+                    "type=? AND new=1 AND (is_read=0 OR is_read IS NULL) AND date>?",arrayOf(CallLog.Calls.MISSED_TYPE.toString(),
+                        maxOf(prefs.getLong("calls",0L),System.currentTimeMillis()-android.os.SystemClock.elapsedRealtime()).toString()),null)?.use { cursor ->
                     var count = 0
                     while (count < 100 && cursor.moveToNext()) {
                         if (marks(cursor.getLong(0)) != null) continue

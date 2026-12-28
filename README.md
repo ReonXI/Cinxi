@@ -1,117 +1,54 @@
-# Cinxi Beta 9
-
-Open this folder in Android Studio. Read [the Cinxi upgrade guide](CINXI.md) before updating your phone. The [earlier fork notes](PRIVACY-FORK.md) describe the inherited privacy settings.
-
-## Upstream Cinnamon documentation
-
-The links below refer to the original project.
-
-<p align=center><image src="https://i.ibb.co/JwshXQrr/cinnamon-logo.png" height="200" style="border-radius: 50%;" /></p>
-<h1 align="center">Cinnamon</h1>
-<p align="center">Cinnamon is a 3 in 1 messages/contacts/dialer app aiming to combine communication experiences into one cohesive, beautiful and functional design!</p>
-
- <p align="center">
- <a href="https://github.com/sosauce/Cinnamon/releases">
-   <image src="https://i.ibb.co/q0mdc4Z/get-it-on-github.png" height="80"/>
-     <!--
- </a>
-  <a href="https://apt.izzysoft.de/fdroid/index/apk/chocola">
-   <image src="https://gitlab.com/IzzyOnDroid/repo/-/raw/master/assets/IzzyOnDroid.png" height="80"/>
- </a>
-<!--
-   <a href="https://f-droid.org/en/packages/chocola/">
-   <image src="https://f-droid.org/badge/get-it-on.png" height="80"/>
- </a> 
-<p align="center">I recommend installing from GitHub, as it guarantees access to the latest update.</p>
-</p> -->
-
-
+<!-- Cinxi contributions are subject to the Cinxi notice in LICENSE. -->
 <p align="center">
-  <img height="512" alt="1" src="https://github.com/user-attachments/assets/207846a9-82af-47fe-b450-edaa70363a4d" />
-  <img height="512" alt="2" src="https://github.com/user-attachments/assets/b7272f6d-5914-4d93-951b-332555b1169f" />
-  <img height="512" alt="3" src="https://github.com/user-attachments/assets/d5a728c6-f03d-46a9-8832-1da4d19926be" />
-  <img height="512" alt="4" src="https://github.com/user-attachments/assets/f765f2ef-af8c-4fad-935f-703eb39874ac" />
-  <img height="512" alt="5" src="https://github.com/user-attachments/assets/d3228487-3beb-4b16-8064-6edbd78fb759" />
-  <img height="512" alt="6" src="https://github.com/user-attachments/assets/c873ecd2-c596-4591-961d-701b5132d52b" />
-  <img height="512" alt="7" src="https://github.com/user-attachments/assets/cb9d41b1-f7b0-45b7-a526-4a2298a53a88" />
+  <img src="docs/icons/cinxi.svg" width="104" height="104" alt="Cinxi cat wearing a telephone receiver">
 </p>
 
-
-  
-<h1>👀 Overview</h1>
-
-- Unified UI/UX for a fluid and gorgeous experience among the 3 modules!
-- Send and receive SMS & MMS, manage contacts and full dialer capabilities!
-- Schedule messages!
-- Pin chats!
-- Per chat customization: Wallpaper & color!
-- Manage & edit contacts!
-- Support for contact posters!
-- Device level blocking!
-- T9 dialing!
-- Voicemail support!
-- Backup & restore eveything: Messages, contacts and call logs!
-- Multi-sim support along side separation of choice to choose default sim for messages and calls!
-
----
-
-## 🔒 Privacy & Permissions
-
-Cinnamon is built so your data stays on **your** device. Period.
-
-- Cinxi adds Internet permission for optional public business icons. The lookup is off by default. See CINXI.md for privacy details.
-- 📱 **Official Android APIs only.** Messages and calls go through the standard Android APIs, nothing sketchy.
-- 🔐 **PIN lock.** Lock the app so nobody else can snoop. (Incoming calls do not require the pin to answer)
-- 🔓 **Open source.** Read the code yourself, it's all here.
-- 🔁 **Reproducible builds.** Verify that the APK matches the source.
-
-### Permissions
-
-All permission are available in [`AndroidManifest.xml`](https://github.com/sosauce/Cinnamon/blob/main/app/src/main/AndroidManifest.xml). Questions? Hit me up! ⬇️
-
----
-<h1>💬 Contact Me</h1>
-
-[Discord server](https://discord.gg/c6aCu4yjbu) | [Email](mailto:sosauce_dev@protonmail.com)
-
----
-<h1>❤️ Support</h1>
-
-If you wish to support me, you can see how to do so on my [website](https://sosauce.github.io/support/)
-
----
-<h1>⚠️ Copyright</h1>
-
-<p>Copyright (c)2026 sosauce
-
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
-
-This program is distributed in the hope that it will be useful,
-but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-GNU General Public License for more details.
-
-The above copyright notice, this permission notice, and its license shall be included in all copies or substantial portions of the Software.
-
-You can find a copy of the GNU General Public License v3 [here](https://www.gnu.org/licenses/)</p>
-
-
----
-To get started with contributing, please check the [get started readme](https://github.com/sosauce/CuteMusic/blob/main/GET_STARTED.md)
-
----
-
-#### You can find the SHA-256 [here](https://sosauce.vercel.app/projects)
-
----
-
+<h1 align="center">Cinxi</h1>
+<p align="center">Calls, messages, contacts and private notes on Android.</p>
 <p align="center">
-Enjoying Cinnamon ? Then please consider giving a ⭐️ to support a teen develop the experiences you love most ❤️
-<img width="636" height="700" alt="_" src="https://github.com/user-attachments/assets/59610b54-34d5-47d8-a28f-ad1373073795" />
-
-
-
+  <a href="https://github.com/reonxi/cinxi/releases">Releases</a> ·
+  <a href="CINXI.md">Setup and upgrades</a> ·
+  <a href="https://github.com/reonxi/cinxi/issues">Report an issue</a> ·
+  <a href="LICENSE">GPLv3</a>
 </p>
+
+## What you can do
+
+<table>
+<tr>
+  <td><img src="docs/icons/quiet.svg" width="52" alt="Shushing cat"></td>
+  <td><strong>Quiet calls</strong><br>Silence unfamiliar callers from Quick Settings. Manage anonymous calls separately and see which SIM received a call.</td>
+</tr>
+<tr>
+  <td><img src="docs/icons/messages.svg" width="52" alt="Cat in a chat bubble"></td>
+  <td><strong>Messages and Notes</strong><br>Search conversations, keep private notes on your device, and link a voice recording to a word, picture or sketch.</td>
+</tr>
+<tr>
+  <td><img src="docs/icons/screening.svg" width="52" alt="Cinxi with call screening enabled"></td>
+  <td><strong>Contacts</strong><br>Check number formats offline, keep former numbers and anniversaries, and preserve read-only conversations for contacts in memory.</td>
+</tr>
+</table>
+
+## Installing Cinxi
+
+**Check the publisher first.** Start at [reonxi/cinxi](https://github.com/reonxi/cinxi). Verify any Google Play or other store listing against links published there before granting phone or SMS access. Anyone can copy an icon or an About screen.
+
+For an update, keep your signing key and build variant consistent. Back up your private contacts and Notes before changing installations. See the [upgrade guide](CINXI.md) for details.
+
+## Forks and distribution
+
+Cinxi is developed by **reonxi** with AI assistance, building on **Cinnamon by sosauce**. Thank you to sosauce and the upstream contributors.
+
+The [GNU GPLv3 and Cinxi notice](LICENSE) explain how to share and modify this project. Preserve applicable credits and notices, identify modifications and dates, and provide the corresponding source for distributed builds as the GPL requires.
+
+Please give independent forks their own name, icon, application ID and signing key. Identify your publisher and link to your own source. Do not pass off a renamed copy as wholly original or present a third-party build as an official Cinxi release. This repository grants no trademark permission to imply endorsement.
+
+AI agents working here must follow [AGENTS.md](AGENTS.md). Publishing on behalf of Cinxi requires explicit approval from reonxi for the release and destination.
+
+## Report a problem
+
+Open a [GitHub issue](https://github.com/reonxi/cinxi/issues) with the app version, Android version and steps to reproduce. Remove phone numbers, messages and recordings from screenshots and logs first.
+
+[Phone metadata](THIRD_PARTY_PHONE.txt) · [Sketchbook Compose](app/src/main/assets/licenses/sketchbook.txt) · [Earlier privacy notes](PRIVACY-FORK.md)
+
+Free Palestine 🇵🇸

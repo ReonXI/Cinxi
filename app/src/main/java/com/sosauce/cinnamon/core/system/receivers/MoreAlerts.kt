@@ -60,6 +60,8 @@ class CarrierVoicemailReceiver : BroadcastReceiver() {
                 manager.cancel(tag,1603)
                 return@enqueue
             }
+            // Unknown counts can be legitimate for live carrier events, but are not proof of new mail on refresh.
+            if (refresh && count < 0) return@enqueue
             if (!manager.areNotificationsEnabled()) return@enqueue
             val label = try { handle?.let { c.getSystemService(TelecomManager::class.java)?.getPhoneAccount(it)?.label } }
                 catch (_: SecurityException) { null }

@@ -104,6 +104,10 @@ fun SettingsPhone() {
         com.sosauce.nekobites.components.settings.SettingsSwitch(
             title = stringResource(R.string.b2_tap), checked = b2_tap, onCheckedChange = { b2_tap = it })
 
+        var special by com.sosauce.cinnamon.core.datastore.rememberPreference(
+            com.sosauce.cinnamon.core.datastore.PreferencesKeys.SPECIAL_DIAL,true)
+        SettingsSwitch(title = stringResource(R.string.ten_special),description = stringResource(R.string.ten_specialhint),
+            checked = special,onCheckedChange = { special = it })
         CallConfirmationSetting()
         SettingsClickable(
             title = stringResource(R.string.speed_dial),

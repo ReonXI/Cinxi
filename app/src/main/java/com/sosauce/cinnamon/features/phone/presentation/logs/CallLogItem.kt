@@ -416,8 +416,8 @@ fun CallLogItem(
                                 }
                             },
                             modifier = Modifier.weight(1f),
-                            maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum")
+                            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum")
                         )
                     }
                     Spacer(Modifier.width(6.dp))

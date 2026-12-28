@@ -71,6 +71,7 @@ class UserPreferences(
     val binnedThreads = context.dataStore.data.map { it[PreferencesKeys.BIN_THREADS].orEmpty() }.distinctUntilChanged()
 
     suspend fun binThreads(ids: List<Long>) {
+        if (!kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.sosauce.cinnamon.core.book.MemoryThreads.allow(context,ids) }) return
         context.dataStore.edit {
             it[PreferencesKeys.BIN_THREADS] = it[PreferencesKeys.BIN_THREADS].orEmpty() + ids.map(Long::toString)
         }

@@ -69,6 +69,8 @@ import com.sosauce.nekobites.components.NoXFound
 
 @Composable
 fun DialerScreen(
+    openGames: Boolean,
+    consumeGames: () -> Unit,
     tabScroll: androidx.compose.foundation.lazy.LazyListState,
     state: DialerState,
     contacts: LazyPagingItems<ContactsListItem>,
@@ -121,15 +123,46 @@ fun DialerScreen(
         }
     }
     val entered = textFieldState.text.toString()
-    val dial = if (entered == voiceNumber.value) com.sosauce.cinnamon.features.incall.ServiceDial(entered)
+    val special = specialEnabled()
+    val game = androidx.compose.runtime.remember { mutableStateOf<Int?>(null) }
+    androidx.compose.runtime.LaunchedEffect(openGames) {
+        if (openGames) {
+            game.value = -1
+            consumeGames()
+        }
+    }
+    val target = com.sosauce.cinnamon.features.incall.sequenceTarget(entered)
+    val reserved = special != false && com.sosauce.cinnamon.features.incall.sequenceTarget(entered,true) != null
+    androidx.compose.runtime.LaunchedEffect(entered,special) {
+        if (special == true && target != null && textFieldState.text.toString() == entered) {
+            textFieldState.edit { replace(0,length,"") }
+            game.value = target
+        }
+    }
+    val pad = game.value?.let { mode ->
+        com.sosauce.cinnamon.settings.rememberPadGame(mode,feedback) { game.value = it }
+    }
+    androidx.activity.compose.BackHandler(enabled = pad != null) { game.value = null }
+    val invalidHint = numberHint(if (pad == null && special == true && entered != voiceNumber.value) entered else "")
+    val dial = if (reserved) com.sosauce.cinnamon.features.incall.ServiceDial(entered,incomplete = true)
+        else if (entered == voiceNumber.value) com.sosauce.cinnamon.features.incall.ServiceDial(entered)
         else com.sosauce.cinnamon.features.incall.serviceDial(entered,guardDial.value)
     com.sosauce.cinnamon.features.phone.presentation.dialer.AdaptiveDialer(
-        enabled = textFieldState.text.isNotBlank() && !dial.incomplete,
+        mascot = if (special == true) entered else null,
+        invalidNumber = invalidHint,
+        gameActions = if (pad == null) null else {
+            { com.sosauce.cinnamon.settings.GameActions(pad,{ game.value = null },{ game.value = -1 }) }
+        },
+        enabled = pad == null && textFieldState.text.isNotBlank() && !dial.incomplete,
         callIcon = R.drawable.call,
         callLabel = if (dial.service) R.string.b6_send else R.string.call,
-        onCall = { onHandleDialerAction(DialerAction.CallNumber(textFieldState.text.toString())) },
+        onCall = { if (game.value == null) onHandleDialerAction(DialerAction.CallNumber(textFieldState.text.toString())) },
         navigation = { com.sosauce.cinnamon.core.ui.components.ScreenSelection(onNavigate, {}) },
-        input = {
+        input = entry@{
+            if (pad != null) {
+                com.sosauce.cinnamon.settings.GameStatus(pad)
+                return@entry
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -138,13 +171,10 @@ fun DialerScreen(
                 DisableSoftKeyboard {
                     TextField(
                         state = textFieldState,
-                        suffix = if (dial.incomplete && !dial.value.endsWith('#')) {
-                            { Text("#",color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)) }
+                        suffix = if (dial.service && !entered.trim().endsWith('#') &&
+                            ((dial.value.endsWith('#') && !dial.incomplete) || dial.incomplete)) {
+                            { Text("#",color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.52f)) }
                         } else null,
-                        outputTransformation = androidx.compose.foundation.text.input.OutputTransformation {
-                            if (dial.service && !dial.incomplete && dial.value.endsWith('#') &&
-                                !textFieldState.text.toString().trim().endsWith('#')) append("#")
-                        },
                         textStyle = MaterialTheme.typography.titleLarge.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr),
                         lineLimits = TextFieldLineLimits.SingleLine,
                         shape = RoundedCornerShape(50.dp),
@@ -175,7 +205,7 @@ fun DialerScreen(
                         },
                         trailingIcon = {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                if (textFieldState.text.isNotBlank()) {
+                                if (!reserved && textFieldState.text.isNotBlank()) {
                                     com.sosauce.cinnamon.features.contacts.presentation.NumberSim(
                                         textFieldState.text.toString(), compact = true
                                     )
@@ -197,76 +227,102 @@ fun DialerScreen(
             }
         },
         keys = { keyHeight ->
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    dialpadLayout.fastForEach { rowKeys ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            rowKeys.fastForEach { number ->
-                                val letters = t9Map[number] ?: ""
-                                val speedDialNumber = number.toIntOrNull()?.let { state.speedDials[it] }
-                                val onLongClick = remember(speedDialNumber, feedback, number) {
-                                    when {
-                                        letters == "+" -> {
-                                            { feedback('0'); textFieldState.edit { insert(selection.start, "+") } }
-                                        }
+            androidx.compose.runtime.key(pad) {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        dialpadLayout.fastForEach { rowKeys ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                rowKeys.fastForEach { number ->
+                                    val digit = number.toIntOrNull() ?: if (number == "*") -2 else -3
+                                    val lit = pad != null && digit in 1..9 && (pad.target == digit || (pad.menu && digit <= 3))
+                                    val fill = when {
+                                        pad?.wrong == digit -> MaterialTheme.colorScheme.errorContainer
+                                        lit -> androidx.compose.ui.graphics.Color(0xFF9082FF)
+                                        else -> MaterialTheme.colorScheme.surfaceContainerHighest
+                                    }
+                                    val letters = t9Map[number] ?: ""
+                                    val speedDialNumber = number.toIntOrNull()?.let { state.speedDials[it] }
+                                    val onLongClick = remember(speedDialNumber, feedback, number) {
+                                        when {
+                                            letters == "+" -> {
+                                                { feedback('0'); textFieldState.edit { insert(selection.start, "+") } }
+                                            }
 
-                                        speedDialNumber != null -> {
-                                            {
-                                                feedback(number.single())
-                                                if (textFieldState.text.isEmpty()) {
-                                                    onHandleDialerAction(DialerAction.CallNumber(speedDialNumber))
-                                                } else {
-                                                    textFieldState.edit {
-                                                        insert(textFieldState.text.length, number)
+                                            speedDialNumber != null -> {
+                                                {
+                                                    feedback(number.single())
+                                                    if (textFieldState.text.isEmpty()) {
+                                                        onHandleDialerAction(DialerAction.CallNumber(speedDialNumber))
+                                                    } else {
+                                                        textFieldState.edit {
+                                                            insert(textFieldState.text.length, number)
+                                                        }
                                                     }
                                                 }
                                             }
-                                        }
 
-                                        else -> null
+                                            else -> null
+                                        }
                                     }
-                                }
 
-                                LongClickButton(
-                                    onClick = {
-                                        feedback(number.single())
-                                        textFieldState.edit {
-                                            insert(textFieldState.text.length, number)
+                                    LongClickButton(
+                                        onClick = tap@{
+                                            if (pad != null) {
+                                                if (!pad.showing && (pad.menu || pad.running)) {
+                                                    feedback(number.single())
+                                                    pad.press(digit)
+                                                }
+                                                return@tap
+                                            }
+                                            if (game.value != null) return@tap
+                                            feedback(number.single())
+                                            val shortcut = if (special == true && number == "#")
+                                                com.sosauce.cinnamon.features.incall.sequenceTarget(textFieldState.text.toString() + "#")
+                                                else null
+                                            if (shortcut != null) {
+                                                textFieldState.edit { replace(0,length,"") }
+                                                game.value = shortcut
+                                            } else textFieldState.edit {
+                                                insert(length, number)
+                                            }
+                                        },
+                                        onLongClick = if (pad == null) onLongClick else null,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = keyHeight),
+                                        contentPadding = androidx.compose.foundation.layout.PaddingValues(2.dp),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = fill,
+                                            contentColor = if (lit) Color(0xFF160D39) else contentColorFor(fill)
+                                        )
+                                    ) {
+                                        if (lit && pad?.mode == 1) {
+                                            Icon(painterResource(R.drawable.ci_bubble_off),stringResource(R.string.ten_lit_key,number),
+                                                Modifier.size(34.dp))
+                                        } else Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                            Text(
+                                                text = number,
+                                                style = MaterialTheme.typography.titleLargeEmphasized.copy(
+                                                    fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"
+                                                )
+                                            )
+                                            if (letters.isNotEmpty()) Text(
+                                                text = letters,
+                                                style = MaterialTheme.typography.labelSmallEmphasized.copy(
+                                                    letterSpacing = 0.08.em,
+                                                    color = if (lit) Color(0xFF160D39) else if (pad?.wrong == digit) contentColorFor(fill) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    fontWeight = FontWeight.SemiBold
+                                                )
+                                            )
                                         }
-                                    },
-                                    onLongClick = onLongClick,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .heightIn(min = keyHeight),
-                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(2.dp),
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                        contentColor = contentColorFor(MaterialTheme.colorScheme.surfaceContainerHighest)
-                                    )
-                                ) {
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Text(
-                                            text = number,
-                                            style = MaterialTheme.typography.titleLargeEmphasized.copy(
-                                                fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"
-                                            )
-                                        )
-                                        if (letters.isNotEmpty()) Text(
-                                            text = letters,
-                                            style = MaterialTheme.typography.labelSmallEmphasized.copy(
-                                                letterSpacing = 0.08.em,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                fontWeight = FontWeight.SemiBold
-                                            )
-                                        )
                                     }
                                 }
                             }
@@ -275,7 +331,11 @@ fun DialerScreen(
                 }
             }
         },
-        results = {
+        results = info@{
+            if (pad != null) {
+                com.sosauce.cinnamon.settings.GameInfo(pad) { game.value = it }
+                return@info
+            }
             val resultListState = tabScroll
             val digits = textFieldState.text.toString()
             var lastQuery by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(digits) }
@@ -315,14 +375,14 @@ fun DialerScreen(
                                 )
                             } else {
                                 val number = textFieldState.text.toString()
-                                CuteListItem(
+                                if (!reserved) CuteListItem(
                                     modifier = Modifier.animateItem(),
                                     backgroundColor = MaterialTheme.colorScheme.surfaceContainer,
                                     onClick = {
                                         onNavigate(
                                             Screen.ContactEditor(
                                                 rawContactId = null,
-                                                prefilledNumber = number
+                                                prefilledNumber = if (dial.service) dial.value else number
                                             )
                                         )
                                     },
@@ -346,7 +406,7 @@ fun DialerScreen(
                                     }
                                 ) {
                                     Text(
-                                        text = stringResource(R.string.add_contact),
+                                        text = stringResource(if (dial.service) R.string.ten_savecode else R.string.add_contact),
                                         style = MaterialTheme.typography.bodyLargeEmphasized
                                     )
                                     Text(

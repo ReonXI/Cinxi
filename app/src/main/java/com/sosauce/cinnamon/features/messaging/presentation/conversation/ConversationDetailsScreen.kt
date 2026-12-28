@@ -203,6 +203,7 @@ fun ConversationDetailsScreen(
         }
     }
 
+    if (MemoryHistory(state,messages,onNavigateUp)) return
     val scheduledCount = state.scheduledMessages.size
     val totalCount = scheduledCount + messages.itemCount
 

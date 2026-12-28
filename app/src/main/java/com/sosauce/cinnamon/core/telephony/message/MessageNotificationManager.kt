@@ -154,6 +154,18 @@ class MessageNotificationManager(
             return
         }
 
+        if (messageId > 0) {
+            val base = if (isSms) android.provider.Telephony.Sms.CONTENT_URI else android.provider.Telephony.Mms.CONTENT_URI
+            val row = android.content.ContentUris.withAppendedId(base,messageId)
+            val pending = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.query(row,arrayOf("thread_id","read"),null,null,null)?.use {
+                        it.moveToFirst() && it.getLong(0) == threadId && it.getInt(1) == 0
+                    }
+                }.getOrNull()
+            }
+            if (pending == false) return
+        }
         val privateChat = privateThread(threadId)
         val channel = if (privateChat) null else try {
             com.sosauce.cinnamon.settings.PriorityAlerts.match(context,number.orEmpty(),message) {
@@ -169,7 +181,12 @@ class MessageNotificationManager(
         val pendingIntent = threadOpen(threadId)
 
         val appLockEnabled = userPreferences.appLockEnabled.first() || privateChat
-        val notificationActions = userPreferences.notificationActions.first()
+        val memorial = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { com.sosauce.cinnamon.core.book.MemoryThreads.owners(context)
+                .containsKey(com.sosauce.cinnamon.core.book.PrivateBook.numberKey(number.orEmpty())) }.getOrDefault(true)
+        }
+        val actions = userPreferences.notificationActions.first()
+        val notificationActions = if (memorial) actions - NotificationAction.DELETE - NotificationAction.REPLY else actions
 
         val counts = try { context.dataStore.data.first()[PreferencesKeys.ICON_COUNTS] != false }
             catch (_: java.io.IOException) { false }

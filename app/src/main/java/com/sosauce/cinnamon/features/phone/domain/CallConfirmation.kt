@@ -26,7 +26,7 @@ enum class CallConfirmationMode(val key: String) {
 }
 
 class CallConfirmation {
-    class Prompt(val number: String, val simLabel: String?) {
+    class Prompt(val number: String, val simLabel: String?,val trustKey: String? = null) {
         internal val answer = CompletableDeferred<Unit>()
 
         fun confirm() { answer.complete(Unit) }
@@ -44,8 +44,8 @@ class CallConfirmation {
         return true
     }
 
-    internal suspend fun awaitConfirmation(number: String, simLabel: String?) {
-        val request = Prompt(number, simLabel)
+    internal suspend fun awaitConfirmation(number: String, simLabel: String?,trustKey: String? = null) {
+        val request = Prompt(number, simLabel,trustKey)
         _prompt.value = request
         request.answer.await()
     }

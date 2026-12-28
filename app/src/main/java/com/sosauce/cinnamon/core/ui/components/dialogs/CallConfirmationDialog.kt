@@ -56,6 +56,7 @@ fun CallConfirmationDialog(confirmation: CallConfirmation) {
     val prompt = confirmation.prompt.collectAsStateWithLifecycle().value ?: return
     if (state != Lifecycle.State.RESUMED) return
 
+    val trust = androidx.compose.runtime.remember(prompt) { androidx.compose.runtime.mutableStateOf(false) }
     val lookup = koinInject<NumberLookup>()
     val contact by produceState<Pair<String?, String?>?>(null, prompt) {
         value = try {
@@ -86,6 +87,11 @@ fun CallConfirmationDialog(confirmation: CallConfirmation) {
             ) {
                 if (service) Text(stringResource(R.string.b6_risk))
                 if (service || name != null) Text(number, style = MaterialTheme.typography.bodyLarge)
+                if (prompt.trustKey != null) androidx.compose.foundation.layout.Row(
+                    verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.Checkbox(checked = trust.value,onCheckedChange = { trust.value = it })
+                    Text(stringResource(R.string.ten_trust),style = MaterialTheme.typography.bodyMedium)
+                }
                 prompt.simLabel?.let { Text(it, style = MaterialTheme.typography.labelLarge) }
             }
         },
@@ -97,7 +103,12 @@ fun CallConfirmationDialog(confirmation: CallConfirmation) {
         confirmButton = {
             TextButton(
                 onClick = {
-                    if (!lock.isLocked.value && lifecycle.currentState == Lifecycle.State.RESUMED) prompt.confirm()
+                    if (!lock.isLocked.value && lifecycle.currentState == Lifecycle.State.RESUMED) {
+                        if (trust.value) prompt.trustKey?.let { key ->
+                            activity?.getSharedPreferences("code_trust",0)?.edit()?.putBoolean(key,true)?.apply()
+                        }
+                        prompt.confirm()
+                    }
                 },
                 shapes = ButtonDefaults.shapes()
             ) {

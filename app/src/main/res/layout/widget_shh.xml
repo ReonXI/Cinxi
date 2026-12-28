@@ -1,0 +1,3 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:background="@drawable/widget_panel" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal">
+    <ImageButton android:id="@+id/widget_shh" android:layout_weight="1" android:layout_width="0dp" android:layout_height="match_parent" android:padding="12dp" android:scaleType="fitCenter" android:background="@android:color/transparent" android:tint="#D4CBFF" android:contentDescription="@string/ten_wshh" android:src="@drawable/ci_tile_off"/>
+</LinearLayout>

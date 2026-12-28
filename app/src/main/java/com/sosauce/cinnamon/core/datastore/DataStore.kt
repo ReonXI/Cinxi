@@ -42,6 +42,7 @@ data object PreferencesKeys {
     val B2_TYPOS = booleanPreferencesKey("b2_typos")
     val TIMES = booleanPreferencesKey("always_times")
     val PRIVATE_CHATS = stringSetPreferencesKey("private_notification_threads")
+    val SPECIAL_DIAL = booleanPreferencesKey("special_dial_sequences")
     val GUARD_DIAL = booleanPreferencesKey("guard_incomplete_dial")
     val SMART_SMS = stringSetPreferencesKey("cinxi_sms_peers")
     val EMOTES = stringSetPreferencesKey("emote_peers")

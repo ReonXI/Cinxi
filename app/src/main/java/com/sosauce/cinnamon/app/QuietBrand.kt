@@ -35,7 +35,8 @@ internal object QuietBrand {
                 .collectLatest { prefs ->
                     while (true) {
                         val status = read(context, prefs)
-                        try { select(context, status.active) }
+                        try { select(context, status.active)
+                            ShhWidget.refresh(context,status,prefs[Keys.APP_LOCK_ENABLED] == true) }
                         catch (_: RuntimeException) { android.util.Log.w("Cinxi", "Launcher icon unavailable") }
                         if (status.waitMs == 0L) break
                         delay(status.waitMs)

@@ -136,6 +136,7 @@ fun Nav(
     val tabOwner = checkNotNull(androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner.current)
     val contactScroll = androidx.compose.foundation.lazy.rememberLazyListState()
     val callScroll = androidx.compose.foundation.lazy.rememberLazyListState()
+    val requestGames = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     val dialScroll = androidx.compose.foundation.lazy.rememberLazyListState()
     val backStack = rememberNavBackStack(initialTab.tabToScreen())
 
@@ -495,6 +496,8 @@ fun Nav(
                     }
 
                     DialerScreen(
+                        openGames = requestGames.value && key.prefilledNumber.isEmpty(),
+                        consumeGames = { requestGames.value = false },
                         tabScroll = if (key.prefilledNumber.isEmpty()) dialScroll else androidx.compose.foundation.lazy.rememberLazyListState(),
                         state = state,
                         contacts = contacts,
@@ -622,6 +625,10 @@ fun Nav(
                 }
                 entry<Screen.Settings> {
                     SettingsScreen(
+                        onGames = {
+                            requestGames.value = true
+                            backStack.navigate(Screen.Dialer())
+                        },
                         onReport = { backStack.navigate(Screen.BlockReport) },
                         onNavigateUp = backStack::navigateBack,
                         onNavigateToGlobalChatTheme = {

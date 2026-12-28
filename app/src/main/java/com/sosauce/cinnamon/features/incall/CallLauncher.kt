@@ -51,6 +51,12 @@ class CallLauncher(
         if (confirmation != null && !confirmation.begin()) return LaunchCallResult.Failed
         return try {
             val entered = number.trim()
+            if (sequenceTarget(entered,implied = true) != null) {
+                val reserved = try {
+                    context.dataStore.data.first()[com.sosauce.cinnamon.core.datastore.PreferencesKeys.SPECIAL_DIAL] != false
+                } catch (_: java.io.IOException) { true }
+                if (reserved) return LaunchCallResult.Failed
+            }
             val voicemail = if (entered.startsWith('*') || entered.startsWith('#')) {
                 runCatching { (forcedHandle?.let { simsRepository.subIdFor(it) }?.let { telephonyManager.createForSubscriptionId(it) }
                     ?: telephonyManager).voiceMailNumber == entered }.getOrDefault(false)
@@ -97,7 +103,14 @@ class CallLauncher(
             if (dial.service) {
                 val guard = confirmation ?: return LaunchCallResult.Failed
                 val label = phoneAccountHandle?.let { simsRepository.displayLabel(it) }
-                guard.awaitConfirmation(number, label)
+                // Never infer trust from a contact, an external intent or a parameterized payment.
+                val key = if (trigger == CallTrigger.EXPLICIT && phoneAccountHandle != null &&
+                    number.matches(Regex("""\*[0-9]{2,6}#"""))) {
+                    simsRepository.subIdFor(phoneAccountHandle)?.takeIf { it >= 0 }?.let { "$it|$number" }
+                } else null
+                if (key == null) guard.awaitConfirmation(number, label)
+                else if (!context.getSharedPreferences("code_trust",0).getBoolean(key,false))
+                    guard.awaitConfirmation(number,label,key)
                 if (telecomManager.isInCall || (phoneAccountHandle != null &&
                     phoneAccountHandle !in telecomManager.callCapablePhoneAccounts.orEmpty())) return LaunchCallResult.Failed
                 val wasMmi = if (phoneAccountHandle != null) {

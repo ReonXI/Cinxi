@@ -92,6 +92,10 @@ fun ContactDetailsScreen(
     val channels = rememberChannels(state.contact.id)
     val personal = channels?.owner == true
     val memory = channels?.memory == true
+    var voiceDetails by remember(state.contact.id) { mutableStateOf(false) }
+    var memoryRequest by remember(state.contact.id) { mutableStateOf(false) }
+    var dates by remember(state.contact.id) { mutableStateOf(false) }
+    if (dates) ContactDates(state.contact.id) { dates = false }
     var organize by remember(state.contact.id) { mutableStateOf(false) }
     val phonetic = listOfNotNull(state.details.phoneticGiven,state.details.phoneticMiddle,
         state.details.phoneticFamily).filter(String::isNotBlank).joinToString(" ").trim()
@@ -253,30 +257,34 @@ fun ContactDetailsScreen(
                                 .padding(top = iconSize / 2 + 12.dp)
                                 .padding(horizontal = 10.dp)
                         ) {
+                            Row(verticalAlignment=Alignment.CenterVertically) {
                             Text(
+                                modifier=Modifier.weight(1f,fill=false),
                                 text = com.sosauce.cinnamon.core.utils.mixedText(com.sosauce.cinnamon.core.utils.displayNameOrPhone(title, state.contact.phoneNumbers.firstOrNull()?.number.orEmpty())),
                                 maxLines = 2,
                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                 style = MaterialTheme.typography.headlineLargeEmphasized
                             )
+                            if (memory) MemoryBadge { voiceDetails = !voiceDetails }
+                            }
                             ServiceLabel(state.contact.displayName, state.contact.id, state.contact.phoneNumbers.firstOrNull { com.sosauce.cinnamon.core.utils.directoryMatch(it.number) }?.number, profile = true)
                             if (phonetic.isNotBlank() && !phonetic.equals(title.trim(),true))
                                 Text(phonetic,style = MaterialTheme.typography.bodyMedium)
                             state.details.company?.takeUnless { it.isBlank() || it.equals(title,true) }?.let {
                                 DetailsChip(icon = R.drawable.company,text = it)
                             }
-                            if (!memory) Spacer(Modifier.height(12.dp))
+                            Spacer(Modifier.height(12.dp))
+                            if (channels != null && memory) MemoryPanel(title,channels.retained,state.contact.thumbnail,voiceDetails) { onNavigate(Screen.ConversationDetails(it)) }
                             if (channels != null && !memory && !personal) ContactActionsRow(
                                 state = state,
                                 onNavigate = onNavigate,
                                 onHandleContactDetailsAction = onHandleContactDetailsAction,
                                 onPlayFavoriteAnimation = {}
                             )
-                            Spacer(Modifier.height(if (memory) 6.dp else 16.dp))
-                            if (memory) Text(stringResource(R.string.ci10_memory),style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.primary)
+                            Spacer(Modifier.height(16.dp))
                             ContactInfos(
+                                keptNumbers = if (memory) channels?.saved.orEmpty() else null,
                                 state = state,
                                 onHandleContactDetailsAction = onHandleContactDetailsAction,
                                 onNavigate = onNavigate
@@ -294,6 +302,15 @@ fun ContactDetailsScreen(
                                         Column(Modifier.verticalScroll(rememberScrollState())) {
                                             if (state.labels.isNotEmpty()) Text(state.labels.joinToString(" · "),
                                                 style = MaterialTheme.typography.bodyMedium,modifier = Modifier.padding(12.dp))
+                                            if (channels != null && !personal && !memory)
+                                                ContactOption(R.drawable.favorite_filled,R.string.ci10_remember) {
+                                                    organize = false
+                                                    memoryRequest = true
+                                                }
+                                            ContactOption(R.drawable.event,R.string.add_event) {
+                                                organize = false
+                                                dates = true
+                                            }
                                             ContactExtras(state.contact)
                                             PlacementAndPoster(state.contact.id,state.settings.poster)
                                         }
@@ -302,8 +319,8 @@ fun ContactDetailsScreen(
                                             Text(stringResource(android.R.string.ok))
                                         }
                                     })
-                                if (channels != null && memory) MemoryPanel(title,channels.retained,state.contact.thumbnail)
-                                if (channels != null) ContactChannels(state.contact.id,channels) {
+
+                                if (channels != null) ContactChannels(state.contact.id,channels,memoryRequest,{ memoryRequest = false }) {
                                     onNavigate(Screen.ContactEditor(rawContactId = state.contact.id))
                                 }
                                 if (channels != null && !memory && !personal) {

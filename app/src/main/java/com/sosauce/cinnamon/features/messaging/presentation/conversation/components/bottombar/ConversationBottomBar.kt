@@ -409,7 +409,7 @@ internal fun ConversationBottomBar(
                 )
 
 
-                SendButton(
+                if (bottomBarState.message.isNotBlank() || bottomBarState.attachments.isNotEmpty()) SendButton(
                     isScheduled = bottomBarState.scheduledTime != null,
                     enabled = (bottomBarState.message.isNotEmpty() && bottomBarState.message.isNotBlank()) || bottomBarState.attachments.isNotEmpty(),
                     onLongClick = {

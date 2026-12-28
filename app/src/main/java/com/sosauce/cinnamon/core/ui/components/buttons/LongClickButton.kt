@@ -47,7 +47,7 @@ fun LongClickButton(
     val duration = if (isPressed) 70 else 155
     val corners by animateDpAsState(if (isPressed) 16.dp else 28.dp, tween(duration), label = "Key radius")
     val fill by animateColorAsState(
-        if (isPressed) lerp(colors.containerColor, MaterialTheme.colorScheme.primary, .09f)
+        if (isPressed) lerp(colors.containerColor, androidx.compose.ui.graphics.Color(0xFF9082FF), .19f)
         else colors.containerColor, tween(duration), label = "Key surface"
     )
 
@@ -58,7 +58,7 @@ fun LongClickButton(
             .background(fill)
             .combinedClickable(
                 interactionSource = interactionSource,
-                indication = ripple(),
+                indication = ripple(color = androidx.compose.ui.graphics.Color(0xFF9082FF)),
                 onClick = onClick,
                 onLongClick = onLongClick
             )

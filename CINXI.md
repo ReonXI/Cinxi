@@ -1,4 +1,4 @@
-# Cinxi Beta 9
+# Cinxi Beta 19
 
 This personal fork continues Cinnamon Privacy Alpha 2. The original GPL license and upstream credits are included. Changes were made with AI assistance.
 
@@ -9,9 +9,101 @@ This personal fork continues Cinnamon Privacy Alpha 2. The original GPL license 
 3. Sync using compile SDK 37.2. This release selects Android Gradle plugin 9.4.0 for the Studio version that reported that limit. The Gradle wrapper is unchanged.
 4. Use the same build variant and signing key as your working build. For a normal Android Studio debug build, use the same Windows user and PC, select your phone and press Shift + F10. The application ID remains com.sosauce.cinnamon.privacy with the usual .debug suffix for debug builds. If Android reports a signature mismatch, stop and locate the old signing key. Uninstalling can erase local data.
 
-## Beta 9 • 1.6.0-cinxi-beta.9 (42)
+## Beta 19 • 1.6.0-cinxi-beta.19 (52)
 
-Apply the changes ZIP over Beta 8 at the project root beside settings.gradle.kts, or open the full source separately. Sync Gradle and keep your existing variant and signing key. If Studio targets an inactive launcher, choose Specified Activity and enter `com.sosauce.cinnamon.app.MainActivity`.
+Apply the changes ZIP at the Beta 18 project root, or open the complete source separately. Settings → About Cinxi includes offline license notices and a link to project releases. Verify any store listing with the project before installing. The README uses exports of the bundled Cinxi Android icons.
+
+## Beta 18 • 1.6.0-cinxi-beta.18 (51)
+
+Back up Notes first. Apply the changes ZIP over Beta 17 or open the complete source separately.
+
+- Use + for the editor. Type and send to save directly. The microphone on an empty wall composer creates a separate voice card. Tap the speaker on the card to play. Files are available in the Notes overflow menu.
+- In a note, start recording and tap the text area to type. The waveform follows microphone levels. Tap the check by the timer to finish. Hold the keyboard icon for formatting.
+- Drag a recording to a word, pen stroke or picture. Release when the hint shows the intended target. Tap the target to listen. Unlink audio in the overflow menu to recover the speaker. Each note supports one recording and one link.
+- Tap a photo, then tap scissors and trace a closed shape. Hold scissors to place corners manually and use the check to confirm. Hold a piece to resize or delete it. One split per photo is supported. Restore the picture before making a different cut.
+- Check on your phone that the recording continues with the keyboard open, that playback works after reopening and that both halves of a cut survive a save and restore.
+
+## Beta 17 • 1.6.0-cinxi-beta.17 (50)
+
+Apply the changes ZIP in the Beta 16 project root or open the full source separately. Export Notes first. Earlier versions do not preserve the new layout fields.
+
+- Hold the flower beside a memorial contact to show or hide voicemail controls.
+- Tap T to type. Hold T for fonts, bullets, colours and headings. Tap T again to close formatting. While the keyboard is open, T moves up by the title. Hide the keyboard and hold T to find Move text. Drag that control to move the text block.
+- Select letters to style them, or choose a style for the next letters you type. Headings apply to paragraphs. Press Enter on an empty bullet to end the list.
+- Tap a photo and drag its corner to resize. Use scissors to trace a shape or switch to Corners for straight edges. Split keeps the two pieces. Other piece switches between them. Restore photo rejoins them. One split per photo is supported.
+- Drag the speaker to reposition a recording. Each note supports one voice clip linked to one target at a time. Select a word and hold T to link it. In pen mode, tap a stroke to link it. Tap a linked item to play. Editing the linked word can remove the link.
+- On a phone, verify the title and placement after reopening, try different colours within one word, and check that Play only appears after drawing a second frame. Check a backup round trip before relying on an export.
+
+## Beta 16 • 1.6.0-cinxi-beta.16 (49)
+
+Apply the changes ZIP at the Beta 15 project root, or open the full source separately. Back up Notes and contacts before updating.
+
+- On a memorial contact, the flower opens voicemail options. Call starts local playback. Messages opens existing one-to-one history in read-only mode. Cinxi blocks deletion of those threads, including mixed selections. Other SMS apps can still change the system history.
+- Open Organize contact → Add event. Saved anniversaries and other dates appear under About regardless of labels.
+- In Notes, tap the pen to draw or hold it for brushes and colours. Use T for text formatting. Wobbly strokes move independently. Add another frame to see Play.
+- Phone check: open Calls and read pending messages. Restart and unlock. Check that old alerts stay cleared, then try one new missed call and SMS. Cinxi skips pre-boot missed calls even if unread. It needs access to a current call log entry to post an alert. If a generic alert returns, hold it to identify its source.
+
+## Beta 15 • 1.6.0-cinxi-beta.15 (48)
+
+Apply the changes ZIP over a clean Beta 14 project root or open the full source separately. Keep the same signing key and build variant. Export Notes first. A Beta 15 archive with the new photo entry requires Beta 15 to restore.
+
+### Notes and wall
+
+- Use the pen above the grid for the wall. Open a note to draw directly in unused space. Toggle the lower pen to draw across text and pictures. Toggle it off to type. Scroll from the right edge.
+- Tap a stroke, then drag it or pull the corner. Tap the same stroke twice to select the frame. Drag the short bar above text to reposition it. Tap that bar for text sizing.
+- The palette has pen, marker, fine, wobbly ink and a stroke eraser. Add a frame with + after drawing. The frame toolbar scrolls sideways. Tap the duration to change speed. Use the note menu to edit existing frames.
+- Insert a photo, tap it and choose Cut. Tap three or more points around the part you want. Invert swaps the kept side. The mask lives in the note. The source image stays intact and is included in backups. Do not rely on a cut for redaction.
+- Select a stroke, photo or text handle and use the microphone to link one local recording. Tap the checkmark to stop. Tap the linked element to play or use the speaker. The menu can also load audio. Each note supports one recording, one inserted picture, an attachment and a separate cover.
+- Back saves the open note. Leaving the frame tools first returns to the page. Save before clearing the app or restarting. Use the card menu to choose a cover.
+
+### Checks on your phone
+
+1. Reopen an older drawing, move and resize a stroke, mix Arabic and Latin text, record, play and reopen. Verify crops, animation speed and ZIP restore on a spare copy.
+2. Check that deleting back to the game prefix leaves the cat still. Timed games deduct two seconds and one point for mistakes. A wrong key ends the memory round.
+3. Drag the waveform sides to trim and the lower line to fade. Loop centers the end/start join. Half speed affects playback only. Check the published ringtone at normal speed.
+4. Check the voicemail layout, private local playback for a memorial contact, optional tile setup and SMS composer with blank text and an attachment.
+
+These are manual follow-up checks. The source package has no APK.
+
+## Beta 14 • 1.6.0-cinxi-beta.14 (47)
+
+Apply the changes ZIP to the Beta 13 project root or open the full source separately. Keep the same signing key and build variant.
+
+### Playing on the dial pad
+
+The game selector opens on the normal dial pad. Tap a game or press 1, 2 or 3 to begin immediately. The keys light up for play. Calls, SIM selection, typing and speed-dial holds are unavailable during a game. Tap the stationary cat beside the controls or use Android Back to return to dialing, including mid-round. In Shhh! the moving cat on the keypad is the target. About still opens the selector with three taps on the icon.
+
+The dialer cat briefly shushes after a wrong move. During ordinary dialing it can also hint at an invalid Tunisian prefix or excessive length. This is a local format check and never decides whether a number is reachable. The launcher and the in-call keypad are unchanged.
+
+On-device checks to perform before release include exiting during sequence playback, holding a speed-dial key during a round, and checking that the first ordinary digit entered after exit appears alone when starting with an empty field.
+
+### Special dial sequences
+
+Open Settings → Phone → Special dial sequences to turn local shortcuts on or off. They start enabled. When off, these strings follow ordinary service-code handling and may reach the network if you confirm them. Never send a code to test whether the setting is off.
+
+Type `*#24694#` in the normal dialer to choose a game. Insert `*1`, `*2` or `*3` before the final hash for Bingus Says, Shhh! or Number Rush. Only a typed final hash or a complete entered sequence opens a shortcut. With shortcuts on, the call action is blocked for the matching forms with or without that hash. The in-call tone keypad has no game triggers. Triple-tap the cat in About Cinxi for another way in.
+
+### Notes
+
+The wall is the background behind your cards. Use the pen in the header to draw on it, then tap the checkmark. Wall strokes save automatically. Tap the pen in the lower bar for a new sketch or tap a card to edit it. A typed draft and attachment carry into the new page.
+
+Sketch adds handwriting inside the page. Markup draws over the whole page. Use the scroll toggle in markup to reach lower content. Drag the handle above text to reposition it. The microphone uses your recorder, and the picture button adds an optional cover. Choose an existing audio clip from the overflow menu. A page holds a single text block, one voice clip, an optional cover and the original attachment. The most recent recording replaces the previous voice clip when saved.
+
+Tap + at the bottom after drawing a frame. The Play icon appears beside the numbered frames. Each drawing supports up to three frames. Done returns to the page. Tap Save to commit the page. Export a separate Notes ZIP before updating. Older versions cannot import archives with new media layers.
+
+### Beta 10 features
+
+### Try these first
+
+- In a new Tunisian contact, enter 111 and check for five remaining digits. Try an invalid prefix, an extra digit and the same valid number with +216 or 00216. The editor uses the home country for national input and the explicit prefix for international input. Validation checks numbering plans offline. It cannot check ownership or whether a subscriber is active.
+- The private address book automatically normalizes valid local Tunisian numbers on upgrade. Existing collisions and conflicting international forms stay separate. Review any old malformed entries when editing them. Export a backup before upgrading.
+- Save a service code. The faint # is a suggestion. Trust is optional for exact simple codes on a known SIM. Parameterized codes still require confirmation. A carrier can charge for a service. Reset trusted codes in protection settings.
+- Use Organize contact for memorial protection. Playback uses media volume, two synthesized rings and a saved clip when available. No call goes out. Check with a test card first.
+- In the ringtone editor, adjust the start, end and fade with plus and minus. Tap the step to change precision. Zoom toward either edge and tap a suggested join to try it. Preview before saving. Matching compares a short opening sample with the final two seconds and can miss a musical loop. Android controls per-SIM exceptions.
+- Try the optional Cinxi shortcuts and Shh home widgets. The shortcuts open Dial, Contacts and Note to Self. Shh needs the call screening role. When app lock is on, open Cinxi to change the setting.
+- Check the cat icon on cold start and in About. Test light, dark, AMOLED and system colours, voicemail search, call labels and the guide on your device.
+
+### Previous Beta 9 features
 
 - Hold the Messages tab to mark all received messages read, including archived and private chats. Hold Calls to clear missed calls. Confirm the action before it changes Android’s shared data. The + button floats over the list.
 - Automatic website previews are off by default. Hold an eligible message and pick Load preview for this visit. To opt in globally, use Settings → Messages → Website previews and review the privacy warning. Explicitly saved preferences are respected. A preview request can reveal your IP and access time to the site.
@@ -289,7 +381,6 @@ If upgrading from Alpha 8, back up contacts and messages first. Copy the content
 - Hold Send on a text message to choose a time. Confirm the number and SIM when scheduling. Android background work can run late. Confirm the SIM remains available. A carrier failure is different from a missing delivery report. Failed SMS text appears under Restore draft. Recovery never automatically resends or replaces newer text. Discard or restore saved copies as needed. A multipart SMS may have delivered some parts. Check before resending. Attachments are not included in text recovery.
 - In Messages, the folder icon opens Archived, Spam and Bin. Spam contains Blocked and Quarantine. Tap the magnifier for inline search. Hold it for global search. Try from:"My Bank" contains:"your balance" after:2026-12-01 before:2027-01-01 or date:2026-12-23. Use ISO dates. Before and after exclude the named day. The filters narrow matching conversations. Opening one shows its full timeline.
 - Open Settings → Messages → Priority alerts. Match an exact name, sender ID or number, a text fragment or both. Vibration wins a tie. Use Customize selected alert to choose the sound or vibration in Android. Rules share one channel per mode. Android notification controls and Do Not Disturb still apply. Spam, silence and hidden-thread rules run first. A sender match does not authenticate a bank.
-- In Phone → Ringtone editor, select up to 30 seconds. Release the fade slider to hear the join, tap Check loop to repeat it, or play the whole clip once. Preview uses media volume.
 
 This source update has standalone Kotlin checks and simulated database checks. It needs Android Studio compilation and testing on your own device before daily use.
 
@@ -308,7 +399,6 @@ For an existing Alpha 7 project, back up your contacts as VCF first. Extract the
 ### Verify on ColorOS
 
 - In Settings, search for a setting and open the matching section. Enable Birthday reminders under Contacts if wanted. Background checks run roughly every six hours during the day for today and tomorrow, with at most one notification per day.
-- In Phone, review the default sound, ringer mode and volume. On Android 10+ choose an audio file, trim 1–45 seconds, set the crossfade to zero or up to three seconds, preview the loop, then save it. The rendered WAV is in Ringtones/Cinxi. Grant Modify system settings only to apply it directly. Otherwise pick it in phone settings.
 - Preview uses media volume even in silent mode. Android controls ringing. SIM choices, contact overrides and Do Not Disturb may change the result. A ringtone preference stored solely on a Cinxi card cannot force Android to use it.
 - Test incoming calls while unlocked and locked. Android chooses the banner or full-screen notification. Check notification and full-screen permissions, default phone and SMS roles, and caller ID and spam screening. Test a known and unknown caller separately.
 - In Calls, open a saved contact and edit it. Recheck the entry after saving. The app caches contact lookups and invalidates them on edits. Backup shows app, data and cache sizes. Recheck frame times in Diagnostics on your own phone.
@@ -320,7 +410,6 @@ For an existing Alpha 7 project, back up your contacts as VCF first. Extract the
 For an existing Alpha 5, 6 or 7 checkout with the cumulative repair archive, extract the changes archive at the root next to settings.gradle.kts. Keep .git, local.properties and your existing signing configuration. Use the full archive for a fresh checkout.
 
 - Settings → Contacts displays the home SIM country. Cinxi checks the default voice SIM, then the default SMS SIM, then a single country shared by active SIMs. If Android hides the list, it can use the default SIM country. Without a reliable result, the region stays unknown. Opening or resuming Cinxi refreshes this value. Roaming does not change it. No GPS or IP lookup is used.
-- Tunisian local formatting and the bulk +216 conversion tool require a Tunisian home SIM. Other home regions use Android international formatting for recognized new local numbers. Existing contacts remain unchanged until edited.
 - The fixed +972 and 00972 rule precedes exceptions and pauses. For incoming calls grant Caller ID and spam screening plus Contacts access. For SMS and MMS select Cinxi as default SMS app. Matching messages delivered to Cinxi are retained without alerts in Blocked. The rule needs a visible international prefix. It cannot infer a withheld or spoofed identity.
 - Tap the magnifying glass in Calls, Contacts or Messages to search across them. The results are limited previews. Message content follows your search preference. Archived, blocked, quarantined and binned threads are excluded. A call match opens the dialer.
 - Settings → Privacy → Conversation bin holds whole conversations until restored or permanently erased. New messages in them remain hidden and silent. Restoring respects existing archive and block rules. This is a local folder, so other apps can still access the messages and clearing app data removes folder assignments. Individual message and contact deletion bypass the bin.
@@ -330,7 +419,6 @@ For an existing Alpha 5, 6 or 7 checkout with the cumulative repair archive, ext
 ## Alpha 6 history
 
 - Tunisia is the home numbering plan. A local number or +216 / 00216 number displays as 22 123 456. No home flag or country label is added. The full address remains available in the editor. Copying an ordinary local contact or call number includes +216. Dialing, SMS routing and the original text of messages are unchanged.
-- Newly entered ordinary eight-digit local numbers are saved with +216. Include a foreign prefix when entering foreign numbers. Existing unedited rows, short codes, USSD, extensions, imports and backups are left alone. To convert existing rows, go to Settings → Contacts → Review numbers for +216. Review up to 100 selected rows at a time and confirm. Only choose known local lines. Back up first because edits can sync to your contact accounts.
 - The ≈ mark estimates the originally assigned carrier based on the prefix. Check the conversation header, contact details or a call. It cannot identify a ported line or a named SMS gateway. Some uncertain ranges have no label. Reference sources include the ITU Tunisia numbering plan https://www.itu.int/dms_pub/itu-t/oth/02/02/T02020000D50002PDFF.pdf and the INT numbering dossier https://www.intt.tn/fr/index.php?rub=265&srub=372.
 - Foreign + and 00 numbers use offline numbering metadata and localized region names. Flags refer to the numbering plan, never real-time location or sender authentication. Special, ambiguous and unrecognized numbers can remain numeric. +972 has no flag or country name. No additional network permission or service is used. See THIRD_PARTY_PHONE.txt.
 - The changes archive is relative to your Alpha 5 project root. Keep .git and any local build settings. This release has not been compiled or tested on a device here.

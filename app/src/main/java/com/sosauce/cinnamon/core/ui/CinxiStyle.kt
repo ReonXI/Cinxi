@@ -6,6 +6,7 @@ import androidx.compose.material3.Shapes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -54,10 +55,36 @@ internal fun CinxiStyle(dark: Boolean, black: Boolean, branded: Boolean, useAcce
             large = RoundedCornerShape(24.dp), extraLarge = RoundedCornerShape(32.dp))
     }
     // Keep the same composition when entering and leaving a custom-colored chat.
+    val source = if (branded && useAccent) colors else base
+    val safe = remember(source,black) {
+        fun text(bg: Color,fg: Color): Color {
+            val a = bg.luminance()
+            val b = fg.luminance()
+            if ((maxOf(a,b)+0.05f)/(minOf(a,b)+0.05f) >= 4.5f) return fg
+            return if (a > .179f) Color.Black else Color.White
+        }
+        val surface = if (black) Color.Black else source.surface
+        val background = if (black) Color.Black else source.background
+        val low = if (black) Color(0xFF0C0C10) else source.surfaceContainerLow
+        val mid = if (black) androidx.compose.ui.graphics.lerp(Color(0xFF151519),source.surfaceContainer,.25f) else source.surfaceContainer
+        val high = if (black) androidx.compose.ui.graphics.lerp(Color(0xFF202027),source.surfaceContainerHigh,.25f) else source.surfaceContainerHigh
+        source.copy(surface = surface,background = background,onBackground = text(background,source.onBackground),
+            onSurface = text(surface,source.onSurface),onSurfaceVariant = text(mid,source.onSurfaceVariant),
+            surfaceContainerLow = low,surfaceContainer = mid,surfaceContainerHigh = high,
+            surfaceContainerHighest = if (black) androidx.compose.ui.graphics.lerp(high,Color.White,.07f) else source.surfaceContainerHighest,
+            onPrimary = text(source.primary,source.onPrimary),onSecondary = text(source.secondary,source.onSecondary),
+            onPrimaryContainer = text(source.primaryContainer,source.onPrimaryContainer),
+            onSecondaryContainer = text(source.secondaryContainer,source.onSecondaryContainer),
+            onTertiaryContainer = text(source.tertiaryContainer,source.onTertiaryContainer))
+    }
     MaterialTheme(
-        colorScheme = if (branded && useAccent) colors else base,
+        colorScheme = safe,
         shapes = if (branded) corners else MaterialTheme.shapes,
         typography = if (branded) lettering else type,
-        content = content
+        content = {
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides safe.onSurface) {
+                content()
+            }
+        }
     )
 }

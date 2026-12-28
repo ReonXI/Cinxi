@@ -85,7 +85,7 @@ class ContactsImportRepository(
         onProgress: suspend (done: Int, total: Int) -> Unit = { _, _ -> }
     ): ImportResult = withContext(Dispatchers.IO) {
         val knownPhones =
-            if (strategy == ImportStrategy.SKIP_EXISTING) existingNormalizedPhones() else emptySet()
+            if (strategy == ImportStrategy.SKIP_EXISTING) existingNormalizedPhones().toMutableSet() else mutableSetOf<String>()
         val knownEmails =
             if (strategy == ImportStrategy.SKIP_EXISTING) existingEmails() else emptySet()
 
@@ -104,6 +104,7 @@ class ContactsImportRepository(
             } else {
                 val ok = contactsRepository.createOrEditContact(edit)
                 if (!ok) error(context.getString(R.string.backup_failed))
+                edit.phoneNumbers.mapTo(knownPhones) { normalizePhone(it.number) }
                 imported++
             }
             if (items.isNotEmpty()) onProgress(index + 1, items.size)
@@ -155,9 +156,7 @@ class ContactsImportRepository(
     }
 
     private fun normalizePhone(number: String): String {
-        val trimmed = number.trim()
-        val prefix = if (trimmed.startsWith("+")) "+" else ""
-        return prefix + trimmed.filter { it.isDigit() }
+        return com.sosauce.cinnamon.core.book.PrivateBook.numberKey(com.sosauce.cinnamon.core.utils.savedNumber(number))
     }
 
     private fun VCard.toRawContactEdit(): RawContactEdit {

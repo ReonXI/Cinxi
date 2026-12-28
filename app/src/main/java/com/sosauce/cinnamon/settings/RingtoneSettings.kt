@@ -64,6 +64,8 @@ internal fun RingtoneSettings() {
     var fade by remember { mutableIntStateOf(350) }
     var pending by remember { mutableStateOf<Uri?>(null) }
 
+    var slow by remember { mutableStateOf(false) }
+    var join by remember { mutableStateOf(false) }
     fun stop() {
         player?.release()
         player = null
@@ -84,7 +86,10 @@ internal fun RingtoneSettings() {
         try {
             p.setDataSource(context,uri)
             p.isLooping = loop
-            p.setOnPreparedListener { if (player === it) it.start() }
+            p.setOnPreparedListener { if (player === it) {
+                runCatching { it.playbackParams = android.media.PlaybackParams().setSpeed(if (slow) .5f else 1f); it.start() }
+                    .onFailure { stop(); fail() }
+            } }
             p.setOnCompletionListener { if (player === it) stop() }
             p.setOnErrorListener { failed,_,_ ->
                 if (player === failed) { stop(); fail() }
@@ -118,14 +123,16 @@ internal fun RingtoneSettings() {
         pending = null
         if (uri != null && Settings.System.canWrite(context)) setDefault(uri)
     }
+    fun load(uri: Uri,ms: Int) {
+        invalidate()
+        duration = ms
+        start = 0
+        length = minOf(25000,ms)
+        fade = 350
+        chosen = uri
+    }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) runTask {
-            duration = withContext(Dispatchers.IO) { ToneAudio.duration(context,uri) }
-            start = 0
-            length = minOf(25000,duration)
-            fade = 350
-            chosen = uri
-        }
+        if (uri != null) runTask { load(uri,withContext(Dispatchers.IO) { ToneAudio.duration(context,uri) }) }
     }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { refresh++ }
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { stop() }
@@ -141,18 +148,18 @@ internal fun RingtoneSettings() {
                 try { context.startActivity(Intent(Settings.ACTION_SOUND_SETTINGS)) }
                 catch (_: android.content.ActivityNotFoundException) { fail() }
             })
-        SettingsClickable(title = stringResource(if (player == null) R.string.ci8_hear else R.string.ci8_stop),
-            description = stringResource(R.string.ci8_sound_hint), onClick = {
-                if (player != null) stop() else runTask {
-                    val uri = withContext(Dispatchers.IO) { RingtoneManager.getActualDefaultRingtoneUri(context,RING) }
-                    refresh++
-                    if (uri != null) play(uri,false)
-                    else Toast.makeText(context,R.string.ci8_silent,Toast.LENGTH_SHORT).show()
-                }
-            })
         if (Build.VERSION.SDK_INT >= 29) SettingsClickable(title = stringResource(R.string.ci8_tone),
-            icon = R.drawable.music,description = stringResource(R.string.ci8_tone_hint),
-            onClick = { if (!busy) { invalidate(); picker.launch(arrayOf("audio/*")) } })
+            icon = R.drawable.music,description = "",
+            onClick = { if (!busy) runTask {
+                val currentTone = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val uri = requireNotNull(RingtoneManager.getActualDefaultRingtoneUri(context,RING))
+                        uri to ToneAudio.duration(context,uri)
+                    }.getOrNull()
+                }
+                if (currentTone == null) picker.launch(arrayOf("audio/*"))
+                else load(currentTone.first,currentTone.second)
+            } })
     }
     val source = chosen ?: return
     fun listen(join: Boolean) {
@@ -164,33 +171,36 @@ internal fun RingtoneSettings() {
             val clip = if (join) seam ?: withContext(Dispatchers.IO) {
                 ToneAudio.seam(file)
             }.also { seam = it } else file
-            play(Uri.fromFile(clip),false)
+            play(Uri.fromFile(clip),join)
         }
     }
     fun close() { if (!busy) { invalidate(); chosen = null } }
     AlertDialog(onDismissRequest = { close() }, title = { Text(stringResource(R.string.ci8_tone)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text(stringResource(R.string.ci8_range,start/1000f,(start+length)/1000f))
-                if (duration > 1000) Slider(value = start.toFloat(),enabled = !busy,
-                    valueRange = 0f..(duration-1000).toFloat(),onValueChange = {
-                        invalidate()
-                        start = it.toInt()
-                        length = minOf(length,duration-start)
-                    })
-                val cap = minOf(30000,duration-start)
-                Text(stringResource(R.string.ci8_length,length/1000f))
-                if (cap > 1000) Slider(value = length.toFloat(),enabled = !busy,
-                    valueRange = 1000f..cap.toFloat(),onValueChange = { invalidate(); length = it.toInt() })
-                val maxFade = minOf(3000,length/3)
-                Text(stringResource(R.string.ci8_fade,fade.coerceAtMost(maxFade)))
-                Slider(value = fade.coerceAtMost(maxFade).toFloat(),enabled = !busy,
-                    valueRange = 0f..maxFade.toFloat(),onValueChange = { invalidate(); fade = it.toInt() }, onValueChangeFinished = { listen(true) })
+                TextButton(enabled = !busy,onClick = { stop(); picker.launch(arrayOf("audio/*")) }) { Text(stringResource(R.string.ten_edit)) }
+                LoopView(source,start,length,duration,fade,!busy,join) { a,b,f ->
+                    invalidate()
+                    start = a
+                    length = b-a
+                    fade = f.coerceIn(0,minOf(3000,length/3))
+                }
                 if (busy) LinearProgressIndicator()
-                Text(stringResource(R.string.ci9_loop_hint),style = MaterialTheme.typography.bodySmall)
-                TextButton(enabled = !busy,onClick = { listen(true) }) { Text(stringResource(R.string.ci9_loop)) }
-                TextButton(enabled = !busy,onClick = { if (player == null) listen(false) else stop() }) {
-                    Text(stringResource(if (player == null) R.string.ci9_full else R.string.ci8_stop))
+                Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    FilledIconButton(enabled = !busy,onClick = { if (player == null) listen(join) else stop() }) {
+                        if (player == null) Icon(androidx.compose.ui.res.painterResource(R.drawable.play),stringResource(R.string.ten_play))
+                        else Text("■")
+                    }
+                    FilterChip(selected = slow,enabled = !busy,onClick = {
+                        slow = !slow
+                        player?.let { p -> runCatching { p.playbackParams = p.playbackParams.setSpeed(if (slow) .5f else 1f) }.onFailure { stop() } }
+                    },label = { Text(if (slow) "0.5×" else "1×") })
+                    FilterChip(selected = join,enabled = !busy,onClick = {
+                        val active = player != null
+                        join = !join
+                        if (active) listen(join)
+                    },label = { Text(stringResource(R.string.ten_repeatjoin)) })
                 }
                 val file = preview
                 if (file != null && rendered == null) Button(enabled = !busy,onClick = {
@@ -198,6 +208,7 @@ internal fun RingtoneSettings() {
                     runTask { rendered = withContext(Dispatchers.IO) { ToneAudio.publish(context,file) } }
                 }) { Text(stringResource(R.string.ci8_publish)) }
                 rendered?.let { uri ->
+                    Text(stringResource(R.string.ten_simhint),style = MaterialTheme.typography.bodySmall)
                     Text(stringResource(R.string.ci8_grant),style = MaterialTheme.typography.bodySmall)
                     Button(enabled = !busy,onClick = {
                         stop()
@@ -207,7 +218,7 @@ internal fun RingtoneSettings() {
                             try { access.launch(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS,Uri.parse("package:" + context.packageName))) }
                             catch (_: android.content.ActivityNotFoundException) { pending = null; fail() }
                         }
-                    }) { Text(stringResource(R.string.ci8_default)) }
+                    }) { Text(stringResource(R.string.ten_defaulttone)) }
                 }
             }
         }, confirmButton = { TextButton(enabled = !busy,onClick = { close() }) { Text(stringResource(android.R.string.ok)) } })

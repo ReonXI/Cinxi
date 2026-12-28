@@ -48,6 +48,7 @@ exifinterface = "1.4.2"
 
 
 [libraries]
+libphonenumber = { module = "com.googlecode.libphonenumber:libphonenumber", version = "9.0.20" }
 sketchbook = { module = "io.getstream:sketchbook", version.ref = "sketchbook" }
 androidx-paging-compose = { module = "androidx.paging:paging-compose", version.ref = "pagingCompose" }
 androidx-biometric = { module = "androidx.biometric:biometric", version.ref = "biometric" }

@@ -79,6 +79,11 @@ fun ContactProtectionSettings(onReport: () -> Unit) {
     SettingsGroup(title = stringResource(R.string.b7_codes)) {
         SettingsSwitch(title = stringResource(R.string.b7_guard),description = stringResource(R.string.b7_guard_hint),
             checked = guardDial,onCheckedChange = { guardDial = it })
+        SettingsClickable(title = stringResource(R.string.ten_cleartrust),description = stringResource(R.string.ten_trusthint),
+            onClick = {
+                context.getSharedPreferences("code_trust",0).edit().clear().apply()
+                android.widget.Toast.makeText(context,R.string.ten_cleared,android.widget.Toast.LENGTH_SHORT).show()
+            })
     }
     if (choose) BreakPicker({ choose = false }) { breakUntil = it; choose = false }
     if (enabled && !paused && Build.VERSION.SDK_INT >= 29) SettingsGroup(title = stringResource(R.string.calls)) {
@@ -159,7 +164,7 @@ private fun BreakPicker(close: () -> Unit, apply: (Long) -> Unit) {
 }
 
 @Composable
-private fun AddTile() {
+internal fun AddTile() {
     val c = LocalContext.current
     SettingsClickable(title = stringResource(R.string.x16_tile), description = stringResource(R.string.x16_tile_hint),
         onClick = {

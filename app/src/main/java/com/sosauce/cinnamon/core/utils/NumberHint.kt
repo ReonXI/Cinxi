@@ -23,11 +23,6 @@ fun notificationTitle(name: String, address: String, context: Context): String {
     return if (title == info.text) "$title · $country" else "${info.flag} $title · $country"
 }
 
-// Only for newly entered lines in the editor. Do not rewrite USSD or short codes.
-fun savedNumber(input: String): String {
-    val home = HomeCountry.iso
-    if (home.isEmpty() || home == "TN") return internationalContact(input)
-    if (input.any { !it.isDigit() && !it.isWhitespace() && it !in "().-" } ||
-        input.count(Char::isDigit) !in 7..15 || input.trim().startsWith("00")) return input
-    return android.telephony.PhoneNumberUtils.formatNumberToE164(input, home) ?: input
-}
+fun savedNumber(input: String): String = try {
+    com.sosauce.cinnamon.features.contacts.presentation.editor.checkLine(input,HomeCountry.iso).canonical ?: input
+} catch (_: RuntimeException) { input }

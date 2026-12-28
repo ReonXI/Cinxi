@@ -13,6 +13,8 @@ internal object CallingPlans {
 
     private val plans by lazy { table().lineSequence().filter { it.isNotBlank() }.map { Plan(it) }.groupBy { it.code } }
 
+    fun lengths(code: String) = plans[code].orEmpty().flatMap { it.lengths }.distinct().sorted()
+
     fun parse(digits: String): Pair<String, String>? {
         if (digits.length !in 4..15) return null
         // These Caribbean territories share overlapping ranges. Avoid guessing.

@@ -34,7 +34,7 @@ internal fun SimNamesEditor() {
     var selected by remember { mutableStateOf<Int?>(null) }
     if (cards.isNotEmpty()) SettingsGroup(title = stringResource(R.string.x18_nickname)) {
         cards.forEach { card ->
-            SettingsClickable(title = card.name,description = card.carrierName,icon = R.drawable.sim_card,
+            SettingsClickable(title = card.name,description = card.carrierName.takeUnless { it == card.name }.orEmpty(),icon = R.drawable.sim_card,
                 onClick = { selected = card.subId })
         }
     }

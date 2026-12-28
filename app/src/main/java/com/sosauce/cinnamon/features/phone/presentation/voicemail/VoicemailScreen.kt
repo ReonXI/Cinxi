@@ -3,6 +3,8 @@
 package com.sosauce.cinnamon.features.phone.presentation.voicemail
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.layout.*
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.safeDrawing
@@ -34,7 +36,6 @@ import com.sosauce.cinnamon.app.navigation.Screen
 import com.sosauce.cinnamon.core.ui.barsContentTransform
 import com.sosauce.cinnamon.core.ui.components.SelectedBarSurface
 import com.sosauce.cinnamon.core.ui.components.buttons.CuteNavigationButton
-import com.sosauce.cinnamon.core.ui.components.searchbars.SimpleSearchbar
 import com.sosauce.cinnamon.core.utils.selfAlignHorizontally
 import com.sosauce.cinnamon.features.phone.domain.CuteVoicemail
 import com.sosauce.nekobites.components.LoadingBox
@@ -84,7 +85,7 @@ fun VoicemailScreen(
     }
     Scaffold(
         contentWindowInsets = WindowInsets.safeDrawing,
-        bottomBar = {
+        topBar = {
             AnimatedContent(
                 targetState = sweetSelectState.isInSelectionMode,
                 transitionSpec = { barsContentTransform }
@@ -114,15 +115,20 @@ fun VoicemailScreen(
                         }
                     }
                 } else {
-                    SimpleSearchbar(
-                        modifier = Modifier.selfAlignHorizontally(),
-                        textFieldState = textFieldState,
-                        navigationButton = {
-                            CuteNavigationButton(
-                                onNavigateUp = onNavigateUp
-                            )
+                    Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 14.dp,vertical = 8.dp),
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        androidx.compose.material3.IconButton(onClick = onNavigateUp) {
+                            Icon(painterResource(R.drawable.back),androidx.compose.ui.res.stringResource(R.string.back))
                         }
-                    )
+                        Spacer(Modifier.width(8.dp))
+                        androidx.compose.material3.TextField(state = textFieldState,modifier = Modifier.weight(1f),
+                            placeholder = { androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(R.string.ten_search)) },
+                            shape = androidx.compose.foundation.shape.CircleShape,
+                            lineLimits = androidx.compose.foundation.text.input.TextFieldLineLimits.SingleLine,
+                            colors = androidx.compose.material3.TextFieldDefaults.colors(
+                                focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+                                unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent))
+                    }
                 }
             }
         }
@@ -177,11 +183,21 @@ fun VoicemailScreen(
                     }
                 } else {
                     item {
-                        NoXFound(
-                            headlineText = R.string.no_voicemail_found,
-                            bodyText = R.string.no_voicemail_found_desc,
-                            icon = R.drawable.voicemail
-                        )
+                        Column(Modifier.fillMaxWidth().padding(horizontal=24.dp,vertical=32.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Icon(painterResource(R.drawable.voicemail),null,Modifier.size(46.dp),tint=MaterialTheme.colorScheme.primary)
+                            androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(R.string.no_voicemail_found),
+                                style=MaterialTheme.typography.titleLarge)
+                            if (textFieldState.text.isBlank()) {
+                                androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(R.string.ten_vminfo))
+                                androidx.compose.material3.TextButton(onClick = {
+                                    try { context.startActivity(android.content.Intent("android.telephony.action.CONFIGURE_VOICEMAIL")) }
+                                    catch (_: RuntimeException) {
+                                        runCatching { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_WIRELESS_SETTINGS)) }
+                                    }
+                                }) { androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(R.string.ten_vmsetup)) }
+                            }
+                        }
                     }
                 }
             }

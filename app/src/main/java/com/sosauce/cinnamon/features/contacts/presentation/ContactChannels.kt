@@ -1,6 +1,7 @@
 package com.sosauce.cinnamon.features.contacts.presentation
 
 import android.content.ContentUris
+import com.sosauce.cinnamon.features.contacts.domain.ContactPhone
 import android.content.ContentValues
 import android.content.Intent
 import android.net.Uri
@@ -22,7 +23,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-internal data class Channels(val memory: Boolean,val owner: Boolean,val retained: List<String>,val chat: List<String>)
+internal data class Channels(val memory: Boolean,val owner: Boolean,val retained: List<String>,val chat: List<String>,val saved: List<ContactPhone>)
 
 @Composable
 internal fun rememberChannels(id: Long): Channels? {
@@ -39,17 +40,19 @@ internal fun rememberChannels(id: Long): Channels? {
                     ?.use { it.moveToFirst() && it.getLong(0) == id } == true
                 val retained = mutableListOf<String>()
                 val active = mutableListOf<String>()
-                resolver.query(PrivateBook.data,arrayOf("data1","historic"),
+                val saved = mutableListOf<ContactPhone>()
+                resolver.query(PrivateBook.data,arrayOf("data1","historic","data2","data3","is_primary"),
                     "contact_id=? AND mimetype=?",arrayOf(id.toString(),android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE),
                     "is_primary DESC")?.use { c ->
                     while (c.moveToNext()) {
                         val n = c.getString(0) ?: continue
+                        if (memorial) saved.add(ContactPhone(n,c.getInt(2),c.getInt(4)!=0,customLabel=c.getString(3)))
                         if (memorial || c.getInt(1) == 1) retained.add(n)
                         else if (!owner && PrivateBook.numberKey(n).matches(Regex("[+][0-9]{7,15}")) &&
                             !PrivateBook.isRestricted(context,n,true)) active.add(n)
                     }
                 }
-                Channels(memorial,owner,retained,active)
+                Channels(memorial,owner,retained,active,saved)
             }
         }
     } }
@@ -57,20 +60,19 @@ internal fun rememberChannels(id: Long): Channels? {
 }
 
 @Composable
-internal fun ContactChannels(id: Long,info: Channels,edit: () -> Unit) {
+internal fun ContactChannels(id: Long,info: Channels,request: Boolean,handled: () -> Unit,edit: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var choice by remember(id) { mutableStateOf(0) }
     var busy by remember { mutableStateOf(false) }
+    LaunchedEffect(request) { if (request) { choice = 3; handled() } }
     var expanded by remember(id) { mutableStateOf(false) }
-    if (info.retained.isNotEmpty()) {
+    if (!info.memory && info.retained.isNotEmpty()) {
         Surface(shape = MaterialTheme.shapes.large,color = MaterialTheme.colorScheme.surfaceContainer,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 3.dp)) {
             Column(Modifier.padding(16.dp),verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(stringResource(if (info.memory) R.string.ci10_numbers else R.string.ci8_former),
-                    style = MaterialTheme.typography.labelLarge,color = MaterialTheme.colorScheme.primary)
                 TextButton(onClick = { expanded = !expanded }) {
-                    Text(stringResource(if (expanded) R.string.b6_hide else R.string.b6_show) + " (" + info.retained.size + ")")
+                    Text(stringResource(R.string.ci8_former) + " (" + info.retained.size + ")" + if (expanded) "  ⌃" else "  ⌄")
                 }
                 if (expanded) info.retained.forEach { Text(displayPhone(it)) }
             }
@@ -96,7 +98,6 @@ internal fun ContactChannels(id: Long,info: Channels,edit: () -> Unit) {
     if (!info.memory) {
         if (info.chat.isNotEmpty()) ContactOption(R.drawable.message_rounded,R.string.ci8_wa) { openChat(info.chat.first()) }
         ContactOption(R.drawable.security,R.string.ci10_privacy) { choice = 2 }
-        if (!info.owner) ContactOption(R.drawable.favorite_filled,R.string.ci10_remember) { choice = 3 }
     }
     if (info.memory) ContactOption(R.drawable.lock_filled,R.string.ci10_restore) { choice = 3 }
     if (choice == 0) return

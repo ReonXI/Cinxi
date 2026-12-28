@@ -21,8 +21,8 @@ private fun callHeading(context: Context, time: Long): String {
     return when {
         day == now -> context.getString(com.sosauce.cinnamon.R.string.b5_today)
         day == now.minusDays(1) -> context.getString(com.sosauce.cinnamon.R.string.b5_yesterday)
-        day < now && day >= week -> context.getString(com.sosauce.cinnamon.R.string.b5_week) + " · " + weekday
-        day < week && day >= week.minusWeeks(1) -> context.getString(com.sosauce.cinnamon.R.string.b5_last) + " · " + weekday
+        day < now && day >= week -> weekday
+        day < week && day >= week.minusWeeks(1) -> context.getString(com.sosauce.cinnamon.R.string.ten_last,weekday)
         else -> DateUtils.formatDateTime(context, time, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH)
     }
 }

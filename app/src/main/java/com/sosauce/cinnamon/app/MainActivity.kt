@@ -71,10 +71,11 @@ open class MainActivity : ComponentActivity() {
                             if (PermissionUtils.hasContactsReadPermission(this@MainActivity)) {
                                 contentResolver.query(com.sosauce.cinnamon.core.book.PrivateBook.status,
                                     null,null,null,null)?.close()
+                                com.sosauce.cinnamon.settings.normalizeLocalBook(this@MainActivity)
                             }
                         }
                         showSetup = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                            !PermissionUtils.isDefaultSmsApp(this@MainActivity) && !userPreferences.setupCompleted.first()
+                            (!PermissionUtils.isDefaultSmsApp(this@MainActivity) || !PermissionUtils.isDefaultDialerApp(this@MainActivity)) && !userPreferences.setupCompleted.first()
                         }
                     }
                     var tour by remember { mutableStateOf(intent.action == Intent.ACTION_MAIN &&

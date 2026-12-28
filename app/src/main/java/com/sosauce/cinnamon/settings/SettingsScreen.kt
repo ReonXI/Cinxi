@@ -3,6 +3,11 @@
 package com.sosauce.cinnamon.settings
 
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.remember
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
@@ -53,7 +58,6 @@ import androidx.navigation3.ui.NavDisplay
 import com.sosauce.cinnamon.R
 import com.sosauce.cinnamon.app.navigation.SettingsScreens
 import com.sosauce.cinnamon.app.navigation.navigateBack
-import com.sosauce.cinnamon.core.ui.components.buttons.CuteNavigationButton
 import com.sosauce.cinnamon.core.ui.navBackTransition
 import com.sosauce.cinnamon.core.ui.navForwardTransition
 import com.sosauce.cinnamon.BuildConfig
@@ -66,6 +70,7 @@ import com.sosauce.nekobites.components.settings.SettingsPage
 
 @Composable
 fun SettingsScreen(
+    onGames: () -> Unit,
     onReport: () -> Unit,
     onNavigateUp: () -> Unit,
     onNavigateToGlobalChatTheme: () -> Unit
@@ -75,9 +80,7 @@ fun SettingsScreen(
         if (backStack.size == 1) onNavigateUp() else backStack.navigateBack()
     }
 
-    Scaffold(
-        bottomBar = { CuteNavigationButton(onNavigateUp = goBack) }
-    ) { paddingValues ->
+    Scaffold { paddingValues ->
         NavDisplay(
             backStack = backStack,
             onBack = goBack,
@@ -91,6 +94,7 @@ fun SettingsScreen(
             entryProvider = entryProvider {
                 entry<SettingsScreens.Settings> {
                     SettingsHome(
+                        onGames = onGames,
                         onReport = onReport,
                         backStack = backStack,
                         contentPadding = paddingValues
@@ -172,6 +176,7 @@ private fun ScrollPage(
 
 @Composable
 private fun SettingsHome(
+    onGames: () -> Unit,
     onReport: () -> Unit,
     backStack: NavBackStack<NavKey>,
     contentPadding: PaddingValues
@@ -211,7 +216,7 @@ private fun SettingsHome(
             name = stringResource(R.string.contacts),
             description = stringResource(R.string.contacts_settings_desc),
             onClick = { backStack.add(SettingsScreens.Contacts) }
-        ).takeIf { matches(R.string.b2_caps, R.string.b2_order, R.string.contacts, R.string.contacts_settings_desc, R.string.ci8_book, R.string.contacts, R.string.manage_labels, R.string.blocked_contacts_numbers, R.string.ci7_country, R.string.ci6_review, R.string.ci8_book, R.string.ci8_former, R.string.ci8_wa, R.string.ci6_review, R.string.ci8_storage_search, R.string.ci8_birthdays) },
+        ).takeIf { matches(R.string.b2_caps, R.string.b2_order, R.string.contacts, R.string.contacts_settings_desc, R.string.ci8_book, R.string.contacts, R.string.manage_labels, R.string.blocked_contacts_numbers, R.string.ci7_country, R.string.ci8_book, R.string.ci8_former, R.string.ci8_wa, R.string.ci8_storage_search, R.string.ci8_birthdays) },
         PreferenceLink(
             section = R.string.beta_personal, icon = R.drawable.navigation,
             name = stringResource(R.string.navigation),
@@ -272,7 +277,7 @@ private fun SettingsHome(
                     Icon(painterResource(R.drawable.cancel_filled),stringResource(R.string.clear_search))
                 }
             })
-        val about = matches(R.string.b6_issue, R.string.b3_about, R.string.cinxi_developer, R.string.cinxi_repo_label, R.string.b3_thanks, R.string.b3_free, R.string.b3_link)
+        val about = matches(R.string.cinxi_legal, R.string.cinxi_releases, R.string.cinxi_verify, R.string.b6_issue, R.string.b3_about, R.string.cinxi_developer, R.string.cinxi_repo_label, R.string.b3_thanks, R.string.b3_free, R.string.b3_link)
         if (entries.isEmpty() && !about) {
             Text(stringResource(R.string.ci7_no), Modifier.padding(16.dp),
                 color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
@@ -292,16 +297,62 @@ private fun SettingsHome(
                 }
             }
         }
+        var taps by remember { androidx.compose.runtime.mutableIntStateOf(0) }
         if (about) {
+            // See the Cinxi notice in LICENSE for the About additions.
+            var showLegal by remember { androidx.compose.runtime.mutableStateOf(false) }
+            if (showLegal) {
+                val legal by androidx.compose.runtime.produceState<String?>(null,local) {
+                    value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        listOf("cinxi.txt","phone.txt","sketchbook.txt").joinToString("\n\n") { name ->
+                            local.assets.open("licenses/$name").bufferedReader().use { it.readText() }
+                        }
+                    }
+                }
+                androidx.compose.material3.AlertDialog(
+                    onDismissRequest = { showLegal = false },
+                    title = { Text(stringResource(R.string.cinxi_legal)) },
+                    text = {
+                        Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                            Text(stringResource(R.string.cinxi_origin))
+                            Text(stringResource(R.string.cinxi_no_warranty))
+                            legal?.let { Text(it,style=MaterialTheme.typography.bodySmall) }
+                                ?: androidx.compose.material3.LinearProgressIndicator()
+                        }
+                    },
+                    confirmButton = {
+                        androidx.compose.material3.TextButton(onClick={ showLegal=false }) {
+                            Text(stringResource(R.string.cinxi_close_legal))
+                        }
+                    }
+                )
+            }
             Spacer(Modifier.height(24.dp))
             Surface(
                 modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp),
                 color = colors.surfaceContainer
             ) {
-                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val pulse = remember { androidx.compose.animation.core.Animatable(1f) }
+                androidx.compose.runtime.LaunchedEffect(taps) {
+                    if (taps == 0) pulse.snapTo(1f) else {
+                        pulse.snapTo(.84f)
+                        pulse.animateTo(1f)
+                        kotlinx.coroutines.delay(1100)
+                        taps = 0
+                    }
+                }
+                Column(Modifier.drawBehind {
+                    val d = 105.dp.toPx()
+                    val x = size.width-d*.92f
+                    val y = size.height-d*.84f
+                    drawArc(Color(0x24389C63),18f,144f,true,Offset(x,y),Size(d,d))
+                    drawArc(Color(0x25F04059),18f,144f,true,Offset(x+d*.07f,y+d*.07f),Size(d*.86f,d*.86f))
+                    for (i in -1..1) drawCircle(colors.onSurface.copy(alpha=.16f),2.dp.toPx(),
+                        Offset(x+d*(.5f+i*.15f),y+d*(if (i==0) .78f else .71f)))
+                }.padding(18.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(painterResource(R.drawable.ci_launcher_off),null,
-                            Modifier.size(42.dp).background(androidx.compose.ui.graphics.Color(0xFF9082FF),
+                            Modifier.size(46.dp).graphicsLayer { scaleX = pulse.value; scaleY = pulse.value }.clickable { if (++taps >= 3) { taps = 0; onGames() } }.background(androidx.compose.ui.graphics.Color(0xFF9082FF),
                                 RoundedCornerShape(12.dp)).padding(4.dp),tint = androidx.compose.ui.graphics.Color.White)
                         Column(Modifier.padding(start = 12.dp).weight(1f)) {
                             Text(stringResource(R.string.b3_about),style = MaterialTheme.typography.titleMedium)
@@ -312,14 +363,16 @@ private fun SettingsHome(
                     Text(stringResource(R.string.cinxi_developer),style = MaterialTheme.typography.bodyMedium)
                     Text(stringResource(R.string.b3_thanks),style = MaterialTheme.typography.bodyMedium,
                         color = colors.onSurfaceVariant)
-                    androidx.compose.material3.TextButton(onClick = {
+                    Text(stringResource(R.string.b6_issue),color=colors.primary,style=MaterialTheme.typography.labelLarge,
+                        modifier=Modifier.clickable(onClick = {
                         try {
                             local.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
                                 android.net.Uri.parse("https://github.com/reonxi/cinxi/issues")))
                         } catch (_: android.content.ActivityNotFoundException) {
                             android.widget.Toast.makeText(local,R.string.b3_no_browser,android.widget.Toast.LENGTH_SHORT).show()
                         }
-                    }) { Text(stringResource(R.string.b6_issue)) }
+                    }).padding(vertical=6.dp))
+                    Text(stringResource(R.string.ten_report),style = MaterialTheme.typography.bodySmall,color = colors.onSurfaceVariant)
                     Text(stringResource(R.string.cinxi_repo_label),style = MaterialTheme.typography.bodyMedium,
                         color = colors.onSurfaceVariant)
                     Text(stringResource(R.string.b3_link),style = MaterialTheme.typography.labelLarge,
@@ -332,6 +385,19 @@ private fun SettingsHome(
                             }
                         }),
                         color = colors.primary)
+                    Text(stringResource(R.string.cinxi_verify),style=MaterialTheme.typography.bodySmall,
+                        color=colors.onSurfaceVariant)
+                    Text(stringResource(R.string.cinxi_releases),style=MaterialTheme.typography.labelLarge,
+                        color=colors.primary,modifier=Modifier.clickable {
+                            try {
+                                local.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
+                                    android.net.Uri.parse("https://github.com/reonxi/cinxi/releases")))
+                            } catch (_: android.content.ActivityNotFoundException) {
+                                android.widget.Toast.makeText(local,R.string.b3_no_browser,android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                        }.padding(vertical=8.dp))
+                    Text(stringResource(R.string.cinxi_legal),style=MaterialTheme.typography.labelLarge,
+                        color=colors.primary,modifier=Modifier.clickable { showLegal=true }.padding(vertical=8.dp))
                     Text(stringResource(R.string.b3_free),style = MaterialTheme.typography.titleSmall)
                 }
             }

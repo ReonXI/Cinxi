@@ -1,5 +1,6 @@
 package com.sosauce.cinnamon.features.contacts.presentation
 
+import androidx.compose.foundation.combinedClickable
 import kotlinx.coroutines.flow.collect
 import android.content.ContentUris
 import android.content.Context
@@ -83,7 +84,7 @@ private fun recordings(c: Context, numbers: List<String>): List<Clip> {
 }
 
 @Composable
-internal fun MemoryPanel(name: String, numbers: List<String>, photo: Uri? = null) {
+internal fun MemoryPanel(name: String, numbers: List<String>, photo: Uri? = null,details: Boolean,showHistory: (Long)->Unit) {
     val c = LocalContext.current
     val scope = rememberCoroutineScope()
     val clips by produceState<List<Clip>?>(null,numbers) {
@@ -113,11 +114,40 @@ internal fun MemoryPanel(name: String, numbers: List<String>, photo: Uri? = null
             Toast.makeText(c,if (success) R.string.x16_saved else R.string.x16_no_audio,Toast.LENGTH_LONG).show()
         }
     }
-    Surface(modifier = Modifier.fillMaxWidth().padding(8.dp),shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.tertiaryContainer) {
-        Column(Modifier.padding(18.dp),verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.x16_memory_hint),style = MaterialTheme.typography.bodyMedium)
-            Button(enabled = clips != null, onClick = { active = true }) { Text(stringResource(R.string.x16_memcall)) }
+    var choices by remember(numbers) { mutableStateOf<Map<Long,String>>(emptyMap()) }
+    var loading by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        FilledTonalIconButton(enabled = clips != null,onClick = { active = true },modifier = Modifier.weight(1f).height(56.dp)) {
+            Icon(painterResource(R.drawable.call),stringResource(R.string.x16_memcall))
+        }
+        FilledTonalIconButton(enabled = !loading,modifier = Modifier.weight(1f).height(56.dp),onClick = {
+            loading = true
+            scope.launch {
+                try {
+                    val threads = withContext(Dispatchers.IO) {
+                        com.sosauce.cinnamon.core.book.MemoryThreads.existing(c,numbers.map(PrivateBook::numberKey).toSet())
+                    }
+                    when (threads.size) {
+                        0 -> Toast.makeText(c,R.string.ten_nohistory,Toast.LENGTH_SHORT).show()
+                        1 -> showHistory(threads.keys.first())
+                        else -> choices = threads
+                    }
+                } catch (e: CancellationException) { throw e } catch (_: Exception) {
+                    Toast.makeText(c,R.string.unknown_error,Toast.LENGTH_SHORT).show()
+                } finally { loading = false }
+            }
+        }) { Icon(painterResource(R.drawable.messages_filled),stringResource(R.string.messages)) }
+    }
+    if (choices.isNotEmpty()) AlertDialog(onDismissRequest={ choices=emptyMap() },title={ Text(stringResource(R.string.messages)) },
+        text={ Column(Modifier.verticalScroll(rememberScrollState())) {
+            choices.forEach { (id,n) -> TextButton(onClick={ choices=emptyMap(); showHistory(id) }) {
+                Text(com.sosauce.cinnamon.core.utils.displayPhone(n))
+            } }
+        } },confirmButton={ TextButton(onClick={ choices=emptyMap() }) { Text(stringResource(R.string.cancel)) } })
+    if (details) Surface(modifier = Modifier.fillMaxWidth().padding(8.dp),shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainer) {
+        Column(Modifier.padding(16.dp),verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.ten_offline),style = MaterialTheme.typography.labelSmall)
             if (clips == null) LinearProgressIndicator()
             else if (clip == null) Text(stringResource(R.string.x16_no_audio))
             else {
@@ -157,15 +187,35 @@ private fun MemoryCall(name: String, clip: Clip?, photo: Uri?, end: () -> Unit) 
         if (audio == null || audio.mode != AudioManager.MODE_NORMAL) { end(); return@LaunchedEffect }
         delay(700)
         connecting = false
-        val tone = if (audio.ringerMode == AudioManager.RINGER_MODE_NORMAL)
-            runCatching { ToneGenerator(AudioManager.STREAM_MUSIC,20) }.getOrNull() else null
+        // Tunisian ringback. A short envelope avoids clicks at both ends.
+        val samples = ShortArray(19200) { i ->
+            val edge = minOf(i,19199-i,160) / 160.0
+            (7400 * edge * kotlin.math.sin(2 * Math.PI * 425 * i / 16000)).toInt().toShort()
+        }
+        val tone = runCatching {
+            android.media.AudioTrack.Builder()
+                .setAudioAttributes(android.media.AudioAttributes.Builder()
+                    .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+                .setAudioFormat(android.media.AudioFormat.Builder().setSampleRate(16000)
+                    .setChannelMask(android.media.AudioFormat.CHANNEL_OUT_MONO)
+                    .setEncoding(android.media.AudioFormat.ENCODING_PCM_16BIT).build())
+                .setTransferMode(android.media.AudioTrack.MODE_STATIC)
+                .setBufferSizeInBytes(samples.size*2).build()
+        }.getOrNull()
         try {
-            repeat(3) {
+            if (tone != null) tone.write(samples,0,samples.size)
+            repeat(2) { ring ->
                 if (audio.mode != AudioManager.MODE_NORMAL) { end(); return@LaunchedEffect }
-                tone?.startTone(ToneGenerator.TONE_SUP_RINGTONE,1250)
-                delay(3750)
+                tone?.play()
+                delay(1200)
+                tone?.stop()
+                if (ring == 0) { tone?.reloadStaticData(); delay(4600) }
             }
-        } finally { tone?.release() }
+            delay(380)
+        } catch (e: IllegalStateException) { end(); return@LaunchedEffect }
+        finally { tone?.release() }
+        if (audio.mode != AudioManager.MODE_NORMAL) { end(); return@LaunchedEffect }
         ringing = false
         playing = clip != null
         if (!playing) { delay(600); end(); return@LaunchedEffect }
@@ -198,7 +248,6 @@ private fun MemoryCall(name: String, clip: Clip?, photo: Uri?, end: () -> Unit) 
                 com.sosauce.cinnamon.core.ui.components.DefaultContactIcon(
                     firstLetter = name.firstOrNull(),contactPfp = photo,size = 112.dp)
                 Text(name,style = MaterialTheme.typography.headlineLarge)
-                Text(stringResource(R.string.ci10_memory),color = MaterialTheme.colorScheme.primary)
                 Text(when {
                     connecting -> stringResource(R.string.x18_connect)
                     ringing -> stringResource(R.string.x16_ringing)
@@ -212,5 +261,14 @@ private fun MemoryCall(name: String, clip: Clip?, photo: Uri?, end: () -> Unit) 
                 }
             }
         }
+    }
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+internal fun MemoryBadge(toggle: () -> Unit) {
+    Box(Modifier.size(44.dp).combinedClickable(onLongClickLabel=stringResource(R.string.x16_voice),
+        onLongClick=toggle,onClick={}),contentAlignment=Alignment.Center) {
+        Icon(painterResource(R.drawable.memory_flower),stringResource(R.string.ci10_memory),tint=MaterialTheme.colorScheme.primary)
     }
 }

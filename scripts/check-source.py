@@ -53,7 +53,7 @@ utils = src / 'core/utils'
 plans = (utils / 'CallingPlans.kt').read_text()
 assert 'package com.sosauce.cinnamon.core.utils' in plans
 assert 'object CallingPlans' in plans and 'fun parse(' in plans
-assert 'fun LocalNumberReview(' in (src / 'settings/LocalNumberReview.kt').read_text()
+assert 'fun normalizeLocalBook(' in (src / 'settings/LocalNumberReview.kt').read_text()
 print('Number display and contact settings dependencies present.')
 
 # Telecom delegates missed calls separately from ringing and ongoing calls.
@@ -104,7 +104,7 @@ assert 'it[PreferencesKeys.SIM_ALERT] != false' in sim
 assert 'data.first()[PreferencesKeys.SIM_ALERT] == false' in sim
 assert 'if (!access) return@collectLatest' in sim
 guide=(src/'settings/Discover.kt').read_text()
-assert guide.count('    Topic(')==5 and 'HorizontalPager(' in guide
+assert guide.count('    Topic(')==6 and 'HorizontalPager(' in guide
 report=(src/'settings/BlockReport.kt').read_text()
 assert 'Role.RadioButton' in report and 'selectableGroup()' in report
 assert 'putBoolean("notify",enabled).putBoolean("bursts",burstOnly)' in report
@@ -275,3 +275,123 @@ assert 'BirthdayChip(state)' in detail8 and 'if (favorite) 7L else 2L' in single
 assert single('SettingsBackup').count('showContactsDialog = true') == 1
 assert single('SettingsBackup').count('contactsImportPicker.launch') == 1
 print('Beta 9 tab actions, chat drawings, previews, calendar, floating buttons and VCF paths checked.')
+
+# Beta 10
+lines = single('LineChecks')
+assert 'PhoneNumberUtil.PhoneNumberFormat.E164' in lines and 'isValidNumber' in lines
+assert 'missing(8-local.length)' in lines and 'ten_duplicate' in lines and 'ten_exists' in lines
+assert 'normalizeLocalBook' in single('MainActivity')
+assert 'ci_launcher_off_adaptive' in (res/'drawable/icon_splash.xml').read_text()
+assert (res/'drawable/app_icon.xml').read_bytes()==(res/'drawable/ci_launcher_off.xml').read_bytes()
+assert 'LoopView(' in single('RingtoneSettings') and 'Slider(' not in single('RingtoneSettings')
+assert 'book.pages.size < 3' in single('FlipEditor')
+assert 'CallLauncher' not in single('MiniGames') and 'ACTION_CALL' not in single('MiniGames')
+assert 'APP_LOCK_ENABLED' in single('QuickWidget')
+print('Beta 10 number checks, branding, ringtone editor, sketch limits, game and widget wiring checked.')
+
+# Beta 11. Check the actual dispatch table and both reservation points.
+routes = single("SpecialSequence")
+targets = dict(re.findall(r'"([*#0-9]+)" -> (-?[0-9]+)',routes))
+assert targets == {"*#24694":"-1","*#24694*1":"0","*#24694*2":"1","*#24694*3":"2"}
+assert "if (!implied && !code.endsWith('#')) return null" in routes
+dial = single('DialerScreen')
+assert 'if (special == true && number == "#")' in dial
+assert dial.index('sequenceTarget(entered,true)') < dial.index('serviceDial(entered')
+assert 'if (!reserved && textFieldState.text.isNotBlank())' in dial
+dispatch = single('CallLauncher')
+assert dispatch.index('sequenceTarget(entered,implied = true)') < dispatch.index('if (reserved) return') < dispatch.index('serviceDial(number,guardDial)') < dispatch.index('telecomManager.handleMmi(')
+assert 'SPECIAL_DIAL] != false' in dispatch and 'SPECIAL_DIAL,true' in single("SettingsPhone")
+assert 'FlipEditor' not in single('MiniGames') and 'R.string.ten_games' not in single('SettingsScreen')
+assert '++taps >= 3' in single('SettingsScreen')
+assert 'editPage(null,true)' in notes and 'editPage(note)' in notes
+assert 'onion' not in single('FlipEditor').split('private fun readBook')[0]
+assert 'delay(book.interval.toLong())' in single('FlipEditor')
+print("Beta 11 shortcut table, guard ordering, triple tap and Notes wiring checked.")
+
+# Beta 12
+games = single("MiniGames")
+assert "AlertDialog" not in games and "LongClickButton(" not in games
+assert dial.count("LongClickButton(") == 1
+assert "onLongClick = if (pad == null) onLongClick else null" in dial
+assert dial.index("pad.press(digit)") < dial.index("return@tap") < dial.index("val shortcut =")
+assert "if (gameActions != null) gameActions() else" in single("AdaptiveDialer")
+assert "IconButton(onClick = close" in games and "pad.wrong != -1" in games
+assert "ci_bubble_on else R.drawable.ci_bubble_off" in single("DialCat")
+assert "requestGames.value = true" in single("Navigation")
+assert "onGames()" in single("SettingsScreen")
+assert "DialCat" not in single("Dialpad")
+print("Beta 12 shared keypad, exit, speed dial guard, cat and About route checked.")
+
+# Beta 13
+ink = single('FlipEditor')
+assert 'FlipEditor(wall,wall = true' in notes and 'NoteInk(wall,' not in notes
+assert 'InkLayer(wall,' in notes and 'ten_wall_tab' not in notes and 'if (searching)' in notes
+assert 'if (wall) persist(adjusted)' in ink and 'inkQueue.submit' in ink
+assert 'book.pages + listOf(emptyList<List<Offset>>())' in ink
+assert 'onLongClick' not in ink and 'ten_next' in ink and 'ten_play' in ink
+assert 'expandLegacyWall(ratio)' in ink and 'orderedArchive' in notes
+print('Beta 13 wall, saved aspect ratio, archive order and frame controls checked.')
+
+# Beta 14
+assert 'if (!menu) start()' in games and 'pad.press(digit)' in dial
+assert 'LazyVerticalGrid' in notes and 'MixedPage(page' in notes
+assert 'note|file|ink|cover|voice|overlay|photo' in notes
+assert 'listOf("note","file","ink","cover","voice","overlay","photo")' in notes
+assert 'changed.save()' in notes and 'rollback.renameTo(live)' in notes
+assert 'inkHeight + 8f' in notes and 'detectDragGestures' in notes
+assert 'under = if (sheet == "overlay")' in notes and 'under?.invoke()' in ink
+assert 'if (book.pages.size > 1) Surface' in ink and 'overlay.animated || legacyInk.animated' in notes
+print('Beta 14 game entry, note layers, rollback, layout and archive wiring checked.')
+
+# Beta 15
+assert 'RECORD_SOUND_ACTION' not in notes and 'MediaRecorder()' in single('NoteMedia')
+assert 'overlay.Draw(' in notes and 'appendFrame = append' in notes
+assert 'clipPath(outline' in single('NoteMedia') and 'voice.delete()' in notes
+assert 'page.adjust(pick' in ink and 'hitAt(start)' in ink and 'optJSONArray("styles")' in ink
+assert 'ten_pick_game' not in games and 'deadline -= 2000L' in games
+assert 'if (!added) return@LaunchedEffect' in single('DialCat')
+assert 'detectDragGestures' in single('LoopView') and 'setSpeed' in single('RingtoneSettings')
+assert 'CuteNavigationButton(' not in single('VoicemailScreen')
+print('Beta 15 note, game, ringtone and voicemail source wiring checked.')
+
+assert 'MemoryThreads.allow(' in single('MessagesRepository')
+assert 'MemoryThreads.allowRow(' in single('MessagesRepository')
+assert 'lastPosted' in single('MissedCallReceiver')
+assert 'val animated get() = book?.playable() == true' in single('FlipEditor')
+print('Beta 16 memorial, alert and animation checks passed')
+
+assert "pages.count { frame -> frame.any { it.isNotEmpty() } } >= 2" in ink
+assert "if (book.playable()) IconButton" in ink
+assert "if((!ime || recording) && !cutting)" in notes and "title=title,photoPos=main" in notes
+assert "onLongClick=toggle" in memory and "menuOpen" not in memory
+assert "continueList" in notes and "trackWord" in notes
+assert "pieceMask" in single("NoteMedia") and "scrap=main" in notes
+print("Beta 17 Notes, cutting, gesture and playback wiring checked.")
+
+for field in ("photoPos", "scrap", "sound", "title", "typeRuns", "link"):
+    assert '.put("' + field + '"' in notes
+    assert '"' + field + '"' in notes.split('private fun readNote',1)[1].split('private fun archive',1)[0]
+
+media = single("NoteMedia")
+assert "VoiceButton(quickVoice" in notes and "NotePreview(note,wallPlayer==note.id" in notes
+assert "maxAmplitude" in media and "elapsedRealtime()" in media
+assert "hover=hitAt(it)" in notes and "link=hover" in notes and "wordRange(text)" in notes
+assert "R.string.ten_invert" not in notes and "R.string.ten_trim17" not in notes
+assert "onLongClick={ startCut(true) }" in notes and "finish={ split(it) }" in notes
+assert "PathEffect.dashPathEffect" in media and "pieceMask" in media
+print("Beta 18 quick voice, recording meter, drag targets and two-piece cuts wired.")
+
+# Keep the offline notices and README artwork synchronized with their sources.
+assets=main/'assets/licenses'
+for doc,asset in [('LICENSE','cinxi.txt'),('THIRD_PARTY_PHONE.txt','phone.txt')]:
+    assert (root/doc).read_text()==(assets/asset).read_text()
+assert (assets/'sketchbook.txt').is_file()
+readme=(root/'README.md').read_text()
+for icon,android in [('cinxi','launcher_off'),('quiet','tile_on'),('messages','bubble_off'),('screening','launcher_on')]:
+    path=f'docs/icons/{icon}.svg'
+    assert path in readme
+    svg=ET.parse(root/path).findall('{http://www.w3.org/2000/svg}path')
+    vector=ET.parse(res/f'drawable/ci_{android}.xml').findall('path')
+    assert svg and [p.get('d') for p in svg]==[p.get('{http://schemas.android.com/apk/res/android}pathData') for p in vector]
+assert 'github.com/reonxi/cinxi/releases' in single('SettingsScreen')
+print('Beta 19 offline license copies, README icons and release link checked.')

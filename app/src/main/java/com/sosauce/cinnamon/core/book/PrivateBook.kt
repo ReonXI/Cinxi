@@ -154,7 +154,9 @@ private fun ContentValues.normalize() {
                 put("is_primary",0)
                 put("is_super_primary",0)
             }
-            val canonical = PrivateBook.numberKey(value)
+            val canonical = com.sosauce.cinnamon.core.utils.savedNumber(value).let {
+                if (it.startsWith("+") && it.drop(1).all(Char::isDigit)) it else PrivateBook.numberKey(value)
+            }
             put("match_key", canonical)
             put("data4", canonical)
             if (canonical.startsWith("+") && canonical.drop(1).all(Char::isDigit)) put("data1", canonical)

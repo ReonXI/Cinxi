@@ -28,7 +28,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.UUID
 
-// Telecom owns the count. Never infer missed calls from disconnects or poll the call log.
+// Telecom triggers updates. Only count unread rows from this boot that the user has not seen.
 class MissedCallReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != TelecomManager.ACTION_SHOW_MISSED_CALLS_NOTIFICATION) return
@@ -90,18 +90,23 @@ internal object MissedCalls {
             return
         }
         if (!manager.areNotificationsEnabled()) return
-        val rows = recent(c,count,number)
-        if (rows.firstOrNull()?.quiet == true || (rows.isEmpty() && count == 1 &&
-            com.sosauce.cinnamon.core.utils.QuietCalls.silent(number,System.currentTimeMillis(),false))) return
-        if (number.isNotBlank() && ContactPrivacyLookup.blocked(c, number)) return
+        if (!PermissionUtils.hasCallLogReadPermission(c)) return
+        var rows = recent(c,count,number)
+        // Some phones deliver the broadcast before the provider commits the new row.
+        if (rows.isEmpty()) {
+            delay(400)
+            rows = recent(c,count,number)
+        }
+        val latest = rows.firstOrNull() ?: return
+        if (latest.quiet || latest.date <= prefs.getLong("lastPosted",0L)) return
+        if (latest.number.isNotBlank() && ContactPrivacyLookup.blocked(c,latest.number)) return
         val options = try { c.dataStore.data.first() } catch (_: java.io.IOException) { null }
         val locked = options == null || options[PreferencesKeys.APP_LOCK_ENABLED] == true
         val counts = options != null && options[PreferencesKeys.ICON_COUNTS] != false
-        val exact = rows.size == count
         val visible = rows.filterNot { it.quiet }
-        val total = if (exact) visible.size else count
+        val total = visible.size
         if (total == 0) return
-        val groups = if (locked || !exact) emptyMap() else visible.groupBy { PrivateBook.numberKey(it.number) }
+        val groups = if (locked) emptyMap() else visible.groupBy { PrivateBook.numberKey(it.number) }
         val lookup = NumberLookup(c)
         fun label(n: String): String {
             if (n.isBlank()) return c.getString(R.string.private_number)
@@ -110,7 +115,7 @@ internal object MissedCalls {
                 mixedText(displayNameOrPhone(name,n))
         }
         val repeated = groups.size == 1 && groups.keys.first().isNotBlank()
-        val single = if (locked) "" else if (count == 1) number.ifBlank { rows.firstOrNull()?.number.orEmpty() }
+        val single = if (locked) "" else if (total == 1) visible.first().number
             else if (repeated) visible.first().number else ""
         val lines = groups.values.take(5).map { calls ->
             val time = android.text.format.DateFormat.getTimeFormat(c).format(java.util.Date(calls.first().date))
@@ -143,7 +148,7 @@ internal object MissedCalls {
                 if (lines.size > 1) setStyle(NotificationCompat.InboxStyle().also { inbox ->
                     lines.forEach { inbox.addLine(it) }
                 }) else setStyle(NotificationCompat.BigTextStyle().bigText(detail))
-                if (exact) setWhen(rows.first().date)
+                setWhen(latest.date)
             }
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setCategory("missed_call")
@@ -155,25 +160,31 @@ internal object MissedCalls {
             .build()
         prefs.edit().putString(TOKEN, token).apply()
         manager.notify(CHANNEL, ID, notification)
+        prefs.edit().putLong("lastPosted",latest.date).apply()
     }
 
     private data class Miss(val number: String, val date: Long, val quiet: Boolean)
     private fun recent(c: Context, count: Int, supplied: String): List<Miss> {
-        if (count !in 1..40 || !PermissionUtils.hasCallLogReadPermission(c)) return emptyList()
+        if (count < 1 || !PermissionUtils.hasCallLogReadPermission(c)) return emptyList()
         val cols = mutableListOf(Calls.NUMBER,Calls.NUMBER_PRESENTATION,Calls.DATE)
         if (Build.VERSION.SDK_INT >= 31) cols.add(Calls.MISSED_REASON)
         return try {
             val result = mutableListOf<Miss>()
+            val now = System.currentTimeMillis()
+            val seen = c.getSharedPreferences("cinxi_tab_seen",0).getLong("calls",0L)
+            val since = maxOf(seen,now-android.os.SystemClock.elapsedRealtime())
+            val marks = com.sosauce.cinnamon.core.utils.CallMarks.snapshot(c)
             c.contentResolver.query(Calls.CONTENT_URI,cols.toTypedArray(),
-                "${Calls.TYPE}=? AND ${Calls.NEW}=1",arrayOf(Calls.MISSED_TYPE.toString()),
+                "${Calls.TYPE}=? AND ${Calls.NEW}=1 AND (${Calls.IS_READ}=0 OR ${Calls.IS_READ} IS NULL) AND ${Calls.DATE}>? AND ${Calls.DATE}<=?",
+                arrayOf(Calls.MISSED_TYPE.toString(),since.toString(),now.toString()),
                 Calls.DATE + " DESC")?.use { cursor ->
-                while (result.size < count && cursor.moveToNext()) {
+                while (result.size < count.coerceAtMost(100) && cursor.moveToNext()) {
                     val n = if (cursor.getInt(1) == Calls.PRESENTATION_ALLOWED) cursor.getString(0).orEmpty() else ""
                     if (result.isEmpty() && supplied.isNotBlank() &&
                         PrivateBook.numberKey(supplied) != PrivateBook.numberKey(n)) return emptyList()
                     val quiet = Build.VERSION.SDK_INT >= 31 &&
                         (cursor.getLong(3) and Calls.USER_MISSED_CALL_SCREENING_SERVICE_SILENCED) != 0L
-                    result.add(Miss(n,cursor.getLong(2),quiet ||
+                    result.add(Miss(n,cursor.getLong(2),quiet || marks(cursor.getLong(2)) != null ||
                         com.sosauce.cinnamon.core.utils.QuietCalls.silent(n,cursor.getLong(2))))
                 }
             }

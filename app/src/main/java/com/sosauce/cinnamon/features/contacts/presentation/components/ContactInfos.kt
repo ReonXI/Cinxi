@@ -58,6 +58,7 @@ import com.sosauce.nekobites.animations.bouncySpec
 
 @Composable
 fun ContactInfos(
+    keptNumbers: List<com.sosauce.cinnamon.features.contacts.domain.ContactPhone>? = null,
     state: ContactDetailsState,
     onHandleContactDetailsAction: (ContactDetailsAction) -> Unit,
     onNavigate: (Screen) -> Unit
@@ -76,9 +77,10 @@ fun ContactInfos(
         }
     }
     val uriHandler = LocalUriHandler.current
+    val phones = keptNumbers ?: state.contact.phoneNumbers
     val hasInfo =
-        state.contact.phoneNumbers.isNotEmpty() || state.details.emails.isNotEmpty() || state.details.addresses.isNotEmpty()
-    val emailOffset = state.contact.phoneNumbers.count()
+        phones.isNotEmpty() || state.details.emails.isNotEmpty() || state.details.addresses.isNotEmpty()
+    val emailOffset = phones.count()
     val addressOffset = emailOffset + state.details.emails.count()
     val infoItemCount = addressOffset + state.details.addresses.count()
     val eventOffset = state.details.websites.count()
@@ -108,15 +110,15 @@ fun ContactInfos(
         if (hasInfo) {
             Column {
                 HeaderText(stringResource(R.string.contact_info))
-                state.contact.phoneNumbers.forEachIndexed { index, number ->
+                phones.forEachIndexed { index, number ->
                     CuteListItem(
-                        onClick = {
+                        onClick = if (keptNumbers != null) null else ({
                             onHandleContactDetailsAction(
                                 ContactDetailsAction.CallNumber(
                                     number.number, CallTrigger.IMPLICIT
                                 )
                             )
-                        },
+                        }),
                         onLongClick = {
                             copyValue(com.sosauce.cinnamon.core.utils.internationalContact(number.number), R.string.number_copied)
                         },

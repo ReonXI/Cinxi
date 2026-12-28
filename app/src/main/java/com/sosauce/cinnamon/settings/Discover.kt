@@ -18,13 +18,15 @@ import kotlinx.coroutines.launch
 private data class Topic(val icon: Int, val title: Int, val body: Int, val tips: List<Pair<Int,Int>>)
 private val topics = listOf(
     Topic(R.drawable.ic_screened,R.string.x17_calls,R.string.x17_calls_body,listOf(
-        R.string.x17_tile to R.string.x17_tile_body, R.string.x17_flip to R.string.x17_flip_body)),
+        R.string.ten_symbols to R.string.ten_legend, R.string.x17_tile to R.string.x17_tile_body, R.string.x17_flip to R.string.x17_flip_body)),
     Topic(R.drawable.messages_filled,R.string.x17_sms,R.string.x17_sms_body,listOf(
         R.string.x17_search to R.string.x17_search_body, R.string.x17_priority to R.string.x17_priority_body)),
     Topic(R.drawable.archive,R.string.x17_spam,R.string.x17_spam_body,listOf(
         R.string.x17_blocked to R.string.x17_blocked_body, R.string.x17_held to R.string.x17_held_body)),
     Topic(R.drawable.favorite_filled,R.string.x17_memory,R.string.x17_memory_body,listOf(
         R.string.x17_listen to R.string.x17_listen_body, R.string.x17_export to R.string.x17_export_body)),
+    Topic(R.drawable.draw,R.string.x18_notes,R.string.ten_notestour,listOf(
+        R.string.ten_brushes to R.string.ten_selectink,R.string.ten_voice to R.string.ten_speakhelp)),
     Topic(R.drawable.phone,R.string.x17_phone,R.string.x17_phone_body,listOf(
         R.string.x17_former to R.string.x17_former_body, R.string.x17_backup to R.string.x17_backup_body))
 )
@@ -65,6 +67,9 @@ internal fun Discover(modifier: Modifier = Modifier, done: () -> Unit) {
                                 Text(stringResource(topic.title),style = MaterialTheme.typography.headlineMedium)
                                 Text(stringResource(topic.body),style = MaterialTheme.typography.bodyLarge)
                             }
+                        }
+                        if (index == 0) com.sosauce.nekobites.components.settings.SettingsGroup(title = stringResource(R.string.privacy_tile)) {
+                            AddTile()
                         }
                         topic.tips.forEach { (title,body) ->
                             Surface(Modifier.fillMaxWidth(),shape = MaterialTheme.shapes.large,color = colors.surfaceContainer) {

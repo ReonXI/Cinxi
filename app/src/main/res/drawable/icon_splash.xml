@@ -1,10 +1,5 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#1967D2" android:pathData="M54,20 A34,34 0,1 1,54 88 A34,34 0,1 1,54 20"/>
-    <path android:fillColor="#FFFFFF" android:pathData="M33,34 Q30,35 31,41 C33,58 50,75 67,77 Q72,78 74,75 L77,67 Q78,64 75,63 L65,59 Q62,58 60,60 L56,64 Q45,58 42,50 L46,46 Q48,44 47,41 L43,33 Q42,31 39,32 Z"/>
-    <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M57,29 H71 Q79,29 79,37 V45 Q79,53 71,53 H63 L54,59 V52 Q50,50 50,45 V37 Q50,29 57,29 Z M64.5,33 A4,4 0,1 0,64.5 41 A4,4 0,1 0,64.5 33 Z M57,48 Q57,42.5 64.5,42.5 Q72,42.5 72,48 Z"/>
-    <path android:fillColor="#1967D2" android:pathData="M68,65 Q62,61 61,67 Q60,73 67,72 L68,70 Q63,71 63.5,67.8 Q64,65 67,67 Z M69,66 H71.4 V72 H69 Z M69,63 H71.4 V65 H69 Z"/>
-    <path android:fillColor="#FFFFFF" android:pathData="M70,46 H80 Q84,46 84,50 V56 Q84,60 80,60 H79 L80,64 L74,60 H70 Q66,60 66,56 V50 Q66,46 70,46 Z"/>
-    <path android:fillColor="#1967D2" android:pathData="M70,49 H79 Q82,49 82,52 V55 Q82,58 79,58 H71 Q68,58 68,55 V52 Q68,49 70,49 Z"/>
-    <path android:fillColor="#FFFFFF" android:pathData="M70,52.5 h2 v2 h-2 Z M74,52.5 h2 v2 h-2 Z M78,52.5 h2 v2 h-2 Z"/>
-</vector>
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@drawable/cinxi_splash_disc" />
+    <item android:drawable="@drawable/ci_launcher_off_adaptive" />
+</layer-list>

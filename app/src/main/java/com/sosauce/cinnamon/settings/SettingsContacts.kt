@@ -100,7 +100,7 @@ fun SettingsContacts(onNavigateToBlocked: () -> Unit) {
     SettingsGroup(title = stringResource(R.string.ci8_book)) {
         BookStatus()
         BirthdaySettings()
-        if (home == "TN") LocalNumberReview()
+
     }
     SettingsGroup(title = stringResource(R.string.contacts)) {
         var b2_caps by com.sosauce.cinnamon.core.datastore.rememberPreference(

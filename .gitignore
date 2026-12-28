@@ -37,3 +37,6 @@ google-services.json
 *.hprof
 .DS_STORE
 app/release/mapping.txt
+
+# ReonXI
+icons/

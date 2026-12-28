@@ -29,6 +29,9 @@ internal fun AdaptiveDialer(
     callIcon: Int,
     callLabel: Int,
     onCall: () -> Unit,
+    mascot: String? = null,
+    invalidNumber: Boolean = false,
+    gameActions: (@Composable () -> Unit)? = null,
     navigation: (@Composable () -> Unit)? = null,
     input: @Composable () -> Unit,
     keys: @Composable (Dp) -> Unit,
@@ -45,7 +48,7 @@ internal fun AdaptiveDialer(
                 else -> 56.dp
             }
             val tabHeight = if (navigation == null) 0.dp else 64.dp
-            val reserved = (maxHeight * 0.29f).coerceAtMost(204.dp)
+            val reserved = if (gameActions != null) (maxHeight - tabHeight - 390.dp).coerceIn(100.dp,238.dp) else (maxHeight * 0.29f).coerceAtMost(204.dp)
             val panelLimit = if (split) maxHeight else (maxHeight - reserved - tabHeight).coerceAtLeast(0.dp)
             val list: @Composable (Modifier) -> Unit = { modifier ->
                 Box(modifier.clipToBounds()) { results() }
@@ -75,7 +78,7 @@ internal fun AdaptiveDialer(
                         ) {
                             input()
                             androidx.compose.animation.AnimatedVisibility(
-                                visible = expanded,
+                                visible = expanded || gameActions != null,
                                 enter = expandVertically(tween(185), expandFrom = Alignment.Bottom) + fadeIn(tween(135)),
                                 exit = shrinkVertically(tween(155), shrinkTowards = Alignment.Bottom) + fadeOut(tween(90))
                             ) { keys(keyHeight) }
@@ -84,33 +87,36 @@ internal fun AdaptiveDialer(
                             Modifier.fillMaxWidth().padding(vertical = if (tight) 6.dp else 10.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            val presses = remember { MutableInteractionSource() }
-                            val down by presses.collectIsPressedAsState()
-                            val scale = animateFloatAsState(if (down) .91f else 1f,
-                                tween(if (down) 65 else 155), label = "Handset")
-                            FilledIconButton(
-                                interactionSource = presses,
-                                onClick = onCall, enabled = enabled,
-                                colors = androidx.compose.material3.IconButtonDefaults.filledIconButtonColors(
-                                    containerColor = com.sosauce.cinnamon.core.ui.Scale.action,
-                                    contentColor = androidx.compose.ui.graphics.Color.White),
-                                modifier = Modifier.fillMaxWidth(0.48f).height(48.dp),
-                                shape = RoundedCornerShape(24.dp)
-                            ) {
-                                Icon(painterResource(callIcon), stringResource(callLabel), Modifier.size(24.dp).graphicsLayer {
-                                    scaleX = scale.value
-                                    scaleY = scale.value
-                                    rotationZ = (scale.value - 1f) * 65f
-                                })
-                            }
-                            IconButton(
-                                modifier = Modifier.align(Alignment.CenterEnd).size(48.dp),
-                                onClick = { expanded = !expanded }
-                            ) {
-                                Icon(
-                                    painterResource(if (expanded) R.drawable.keyboard_down else R.drawable.dialpad),
-                                    stringResource(if (expanded) R.string.cinxi_hide_pad else R.string.cinxi_show_pad)
-                                )
+                            if (gameActions != null) gameActions() else {
+                                mascot?.let { DialCat(it,Modifier.align(Alignment.CenterStart).size(48.dp),invalidNumber) }
+                                val presses = remember { MutableInteractionSource() }
+                                val down by presses.collectIsPressedAsState()
+                                val scale = animateFloatAsState(if (down) .91f else 1f,
+                                    tween(if (down) 65 else 155), label = "Handset")
+                                FilledIconButton(
+                                    interactionSource = presses,
+                                    onClick = onCall, enabled = enabled,
+                                    colors = androidx.compose.material3.IconButtonDefaults.filledIconButtonColors(
+                                        containerColor = com.sosauce.cinnamon.core.ui.Scale.action,
+                                        contentColor = androidx.compose.ui.graphics.Color.White),
+                                    modifier = Modifier.fillMaxWidth(0.48f).height(48.dp),
+                                    shape = RoundedCornerShape(24.dp)
+                                ) {
+                                    Icon(painterResource(callIcon), stringResource(callLabel), Modifier.size(24.dp).graphicsLayer {
+                                        scaleX = scale.value
+                                        scaleY = scale.value
+                                        rotationZ = (scale.value - 1f) * 65f
+                                    })
+                                }
+                                IconButton(
+                                    modifier = Modifier.align(Alignment.CenterEnd).size(48.dp),
+                                    onClick = { expanded = !expanded }
+                                ) {
+                                    Icon(
+                                        painterResource(if (expanded) R.drawable.keyboard_down else R.drawable.dialpad),
+                                        stringResource(if (expanded) R.string.cinxi_hide_pad else R.string.cinxi_show_pad)
+                                    )
+                                }
                             }
                         }
                     }

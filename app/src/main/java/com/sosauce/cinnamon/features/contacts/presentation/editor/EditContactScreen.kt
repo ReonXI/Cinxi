@@ -133,6 +133,8 @@ fun EditContactScreen(
     var showSaveToDialog by remember { mutableStateOf(false) }
     val assignedGroups = state.groups.filter { it.id in state.groupIds }
 
+    val checks = rememberLineChecks(rawContact,state.rawContact)
+    val invalid = checks == null || checks.any { it.error }
     val hasUnsavedChanges = state.rawContact != rawContact
 
     BackHandler(hasUnsavedChanges) {
@@ -145,7 +147,7 @@ fun EditContactScreen(
             onDismissRequest = { showSaveToDialog = false },
             onPickAccount = { account ->
                 showSaveToDialog = false
-                onHandeEditContactAction(EditContactAction.SaveEditedContact(rawContact, account))
+                if (!invalid) onHandeEditContactAction(EditContactAction.SaveEditedContact(rawContact, account))
             }
         )
     }
@@ -203,6 +205,34 @@ fun EditContactScreen(
     }
 
     val context = LocalContext.current
+    var askCode by remember { mutableStateOf(false) }
+    val codePrefs = remember(context) { context.getSharedPreferences("service_notice",0) }
+    fun saveContact(confirmed: Boolean) {
+                            if (invalid) {
+                                android.widget.Toast.makeText(context,R.string.ten_fix,android.widget.Toast.LENGTH_SHORT).show()
+                            } else if (!confirmed && !codePrefs.getBoolean("seen",false) &&
+                                checks?.any { it.label == R.string.ten_service } == true) {
+                                askCode = true
+                            } else if (state.isCreateInsteadOfEdit && state.accounts.size > 1) {
+                                showSaveToDialog = true
+                            } else {
+                                onHandeEditContactAction(
+                                    EditContactAction.SaveEditedContact(rawContact)
+                                )
+                            }
+    }
+    if (askCode) androidx.compose.material3.AlertDialog(onDismissRequest = { askCode = false },
+        title = { Text(stringResource(R.string.ten_firstcode)) },
+        text = { Text(stringResource(R.string.ten_codebody)) },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = {
+            askCode = false
+            codePrefs.edit().putBoolean("seen",true).apply()
+            saveContact(true)
+        }) { Text(stringResource(R.string.x18_save)) } },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = { askCode = false }) {
+            Text(stringResource(android.R.string.cancel))
+        } })
+
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     var pendingCrop by remember { mutableStateOf<Pair<Uri, CropMode>?>(null) }
@@ -334,13 +364,7 @@ fun EditContactScreen(
                     )
                     AnimatedFab(
                         onClick = {
-                            if (state.isCreateInsteadOfEdit && state.accounts.size > 1) {
-                                showSaveToDialog = true
-                            } else {
-                                onHandeEditContactAction(
-                                    EditContactAction.SaveEditedContact(rawContact)
-                                )
-                            }
+                            saveContact(false)
                         },
                         icon = R.drawable.check,
                         enabled = rawContact != state.rawContact
@@ -499,6 +523,12 @@ fun EditContactScreen(
                     addLabelRes = R.string.add_phone,
                     valueProvider = { it.number },
                     rowExtras = { index, phone ->
+                        checks?.getOrNull(index)?.let { check ->
+                            if (check.label != 0) Text(stringResource(check.label,check.value),
+                                modifier = Modifier.padding(horizontal = 16.dp,vertical = 4.dp),
+                                color = if (check.error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                                style = MaterialTheme.typography.labelLarge)
+                        }
                         val former = phone.type == 0 && phone.customLabel == PrivateBook.HISTORY
                         val localOnly = phone.type == 0 && phone.customLabel == PrivateBook.LOCAL
                         if (phone.type == ContactsContract.CommonDataKinds.Phone.TYPE_CUSTOM && !former && !localOnly) {

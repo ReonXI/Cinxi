@@ -122,6 +122,8 @@ class EditContactViewModel(
         }
     }
 
+    private var saving = false
+
     fun handleEditContactAction(action: EditContactAction) {
         when (action) {
             is EditContactAction.ToggleGroup -> viewModelScope.launch {
@@ -151,15 +153,19 @@ class EditContactViewModel(
             }
 
             is EditContactAction.SaveEditedContact -> {
+                if (saving) return
+                saving = true
                 viewModelScope.launch {
                     val draft = action.editedRawContact
                     val original = if (draft.rawContactId == null) emptySet<String>()
                         else state.value.rawContact.phoneNumbers.map { it.number }.toSet()
-                    val edited = draft.copy(phoneNumbers = draft.phoneNumbers.map { phone ->
+                    val edited = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        draft.copy(phoneNumbers = draft.phoneNumbers.map { phone ->
                         if (phone.number in original) phone
                         else phone.copy(number = com.sosauce.cinnamon.core.utils.savedNumber(phone.number))
-                    })
+                    }) }
                     val success = contactsRepository.createOrEditContact(edited, action.account)
+                    if (!success) saving = false
 
                     if (success) {
                         _events.send(EditContactEvent.Success)

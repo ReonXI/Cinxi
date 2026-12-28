@@ -779,6 +779,7 @@ class MessagesRepository(
     }
 
     suspend fun deleteConversation(threadId: Long) = withContext(Dispatchers.IO) {
+        if (!com.sosauce.cinnamon.core.book.MemoryThreads.allow(context,listOf(threadId))) return@withContext 0
         context.contentResolver.delete(
             Sms.CONTENT_URI,
             "${Sms.THREAD_ID} = ?",
@@ -792,18 +793,21 @@ class MessagesRepository(
     }
 
     suspend fun deleteSmsFromId(id: Long) = withContext(Dispatchers.IO) {
+        if (!com.sosauce.cinnamon.core.book.MemoryThreads.allowRow(context,ContentUris.withAppendedId(Sms.CONTENT_URI,id))) return@withContext 0
         context.contentResolver.delete(
             ContentUris.withAppendedId(Sms.CONTENT_URI, id), null, null
         )
     }
 
     suspend fun deleteMmsFromId(id: Long) = withContext(Dispatchers.IO) {
+        if (!com.sosauce.cinnamon.core.book.MemoryThreads.allowRow(context,ContentUris.withAppendedId(Mms.CONTENT_URI,id))) return@withContext 0
         context.contentResolver.delete(
             ContentUris.withAppendedId(Mms.CONTENT_URI, id), null, null
         )
     }
 
     suspend fun deleteMessages(messages: List<CuteMessage>) = withContext(Dispatchers.IO) {
+        if (!com.sosauce.cinnamon.core.book.MemoryThreads.allow(context,messages.filterNot { it.isScheduled }.map { it.threadId })) return@withContext
 
         val smsOps = ArrayList<ContentProviderOperation>()
         val mmsOps = ArrayList<ContentProviderOperation>()
