@@ -373,7 +373,7 @@ for field in ("photoPos", "scrap", "sound", "title", "typeRuns", "link"):
     assert '"' + field + '"' in notes.split('private fun readNote',1)[1].split('private fun archive',1)[0]
 
 media = single("NoteMedia")
-assert "VoiceButton(quickVoice" in notes and "NotePreview(note,wallPlayer==note.id" in notes
+assert "VoiceButton(quickVoice" in notes and "VoiceCard(note.dir,wallPlayer==note.id" in notes
 assert "maxAmplitude" in media and "elapsedRealtime()" in media
 assert "hover=hitAt(it)" in notes and "link=hover" in notes and "wordRange(text)" in notes
 assert "R.string.ten_invert" not in notes and "R.string.ten_trim17" not in notes
@@ -383,7 +383,7 @@ print("Beta 18 quick voice, recording meter, drag targets and two-piece cuts wir
 
 # Keep the offline notices and README artwork synchronized with their sources.
 assets=main/'assets/licenses'
-for doc,asset in [('LICENSE','cinxi.txt'),('THIRD_PARTY_PHONE.txt','phone.txt')]:
+for doc,asset in [('NOTICE','notice.txt'),('LICENSE','cinxi.txt'),('THIRD_PARTY_PHONE.txt','phone.txt')]:
     assert (root/doc).read_text()==(assets/asset).read_text()
 assert (assets/'sketchbook.txt').is_file()
 readme=(root/'README.md').read_text()
@@ -395,3 +395,12 @@ for icon,android in [('cinxi','launcher_off'),('quiet','tile_on'),('messages','b
     assert svg and [p.get('d') for p in svg]==[p.get('{http://schemas.android.com/apk/res/android}pathData') for p in vector]
 assert 'github.com/reonxi/cinxi/releases' in single('SettingsScreen')
 print('Beta 19 offline license copies, README icons and release link checked.')
+
+# Beta 20
+voice_card = single('VoiceCard')
+assert 'if (note.recordingOnly) VoiceCard(' in notes
+assert 'file.absolutePath' in voice_card and 'MediaCodec.createDecoderByType' in voice_card
+assert 'currentPosition' in voice_card and 'seekTo(position)' in voice_card
+assert 'notice.txt' in single('SettingsScreen') and '(NOTICE)' in readme
+assert (root/'LICENSE').read_text().lstrip().startswith('GNU GENERAL PUBLIC LICENSE')
+print('Beta 20 recording-only cards and separate Cinxi notices checked.')

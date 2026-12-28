@@ -1,0 +1,33 @@
+CINXI NOTICE • 28 December 2026
+
+Cinxi is an Android fork developed by reonxi, based on Cinnamon by sosauce.
+The project repository is https://github.com/reonxi/cinxi.
+Changes include call screening, private contacts, messaging and Notes.
+Upstream authors and other contributors retain their respective rights.
+
+Cinxi is distributed under the GNU General Public License, version 3.
+The complete license text is in LICENSE. Third-party
+components retain their own applicable notices and licenses.
+
+Additional terms under GPLv3 section 7(b), (c) and (e)
+
+Only for material contributed by reonxi in files that refer to this
+notice, and only to the extent reonxi holds the necessary rights:
+
+  * Preserve the following reasonable attribution in the source or
+    appropriate legal notices: "Cinxi by reonxi, based on Cinnamon by
+    sosauce." Equivalent wording and accurate translations are welcome.
+  * Do not misrepresent the origin of that material. Clearly identify
+    modified versions as modified. Do not present an independent build
+    as published or endorsed by reonxi.
+  * No trademark rights are granted in the Cinxi name, the cat logo or
+    related marks. Accurate references to the project's origin are welcome.
+
+These terms do not change the license of upstream code or third-party
+material. They do not prohibit redistributing, renaming or selling a
+GPL-compliant fork. They do not require permission to exercise GPL rights.
+Repository instructions for release automation govern work undertaken
+on the project's behalf. They are not additional software license terms.
+
+Questions about official publishing or branding can be raised at
+https://github.com/reonxi/cinxi/issues.

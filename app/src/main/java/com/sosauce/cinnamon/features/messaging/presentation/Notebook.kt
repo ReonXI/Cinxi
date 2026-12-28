@@ -412,7 +412,11 @@ internal fun Notebook(initial: String,back: () -> Unit) {
                     gridItems(visibleNotes,key = { it.id }) { note ->
                         var actions by remember { mutableStateOf(false) }
                         Surface(onClick = { editPage(note) },shape = MaterialTheme.shapes.large,
-                            color = if (note.pin) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh) {
+                            color = when {
+                                note.recordingOnly -> MaterialTheme.colorScheme.primaryContainer
+                                note.pin -> MaterialTheme.colorScheme.secondaryContainer
+                                else -> MaterialTheme.colorScheme.surfaceContainerHigh
+                            }) {
                         Box {
                         Column(Modifier.fillMaxWidth()) {
                             val cover = File(note.dir,"cover")
@@ -423,7 +427,7 @@ internal fun Notebook(initial: String,back: () -> Unit) {
                             Column(Modifier.padding(horizontal = 12.dp,vertical = 5.dp)) {
                                 if(note.title.isNotBlank()) Text(note.title,maxLines=2,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.titleMedium)
                                 val drawingFile = File(note.dir,"overlay").takeIf { it.isFile } ?: File(note.dir,"ink")
-                                if (note.body.isBlank() && drawingFile.isFile && !cover.exists()) Box(Modifier.fillMaxWidth().height(68.dp)) {
+                                if (!note.recordingOnly && note.body.isBlank() && drawingFile.isFile && !cover.exists()) Box(Modifier.fillMaxWidth().height(68.dp)) {
                                     InkLayer(drawingFile,revision,Modifier.matchParentSize())
                                 }
                                 if (!cover.exists() && note.body.isBlank() && !drawingFile.exists() && File(note.dir,"photo").exists())
@@ -431,8 +435,8 @@ internal fun Notebook(initial: String,back: () -> Unit) {
                                 if (note.body.isNotBlank()) Text(note.body,Modifier.padding(top = 6.dp),maxLines = 4,
                                     overflow = TextOverflow.Ellipsis,style = MaterialTheme.typography.bodyMedium)
                                 if (note.file.isNotBlank()) Text(note.file,maxLines = 1,overflow = TextOverflow.Ellipsis,style = MaterialTheme.typography.labelMedium)
-                                if (note.recordingOnly) NotePreview(note,wallPlayer==note.id,true) {
-                                    wallPlayer=if(it) note.id else ""
+                                if (note.recordingOnly) VoiceCard(note.dir,wallPlayer==note.id,revision) {
+                                    if(it) wallPlayer=note.id else if(wallPlayer==note.id) wallPlayer=""
                                 }
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text((if (note.pin) "◆ " else "")+(if (note.star) "★ " else "")+java.text.DateFormat.getDateInstance(java.text.DateFormat.SHORT).format(java.util.Date(note.time)),

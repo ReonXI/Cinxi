@@ -1350,11 +1350,15 @@
     <string name="ten_corner18">Tap corners, then confirm</string>
     <string name="ten_cut18">Trace a shape to split the picture</string>
     <string name="ten_done18">Stop and save</string>
-    <!-- See the Cinxi notice in LICENSE for the following About text. -->
+    <!-- See the Cinxi notice in NOTICE for the following About text. -->
     <string name="cinxi_verify">Check store listings against the project releases before granting phone or SMS access.</string>
     <string name="cinxi_releases">View releases on GitHub</string>
     <string name="cinxi_legal">License and credits · GPLv3</string>
     <string name="cinxi_origin">Independent builds must identify their changes. The Cinxi name and cat icon do not establish endorsement by reonxi.</string>
     <string name="cinxi_no_warranty">Cinxi comes without warranty, to the extent permitted by law.</string>
     <string name="cinxi_close_legal">Close</string>
+    <string name="voice_scrub20">Seek in recording</string>
+    <string name="voice_pause20">Pause recording playback</string>
+    <string name="voice_resume20">Play recording</string>
+    <string name="voice_speed20">%1$s×</string>
 </resources>

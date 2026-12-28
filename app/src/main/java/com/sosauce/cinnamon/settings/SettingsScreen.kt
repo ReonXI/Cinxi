@@ -299,12 +299,12 @@ private fun SettingsHome(
         }
         var taps by remember { androidx.compose.runtime.mutableIntStateOf(0) }
         if (about) {
-            // See the Cinxi notice in LICENSE for the About additions.
+            // See the Cinxi notice in NOTICE for the About additions.
             var showLegal by remember { androidx.compose.runtime.mutableStateOf(false) }
             if (showLegal) {
                 val legal by androidx.compose.runtime.produceState<String?>(null,local) {
                     value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                        listOf("cinxi.txt","phone.txt","sketchbook.txt").joinToString("\n\n") { name ->
+                        listOf("notice.txt","cinxi.txt","phone.txt","sketchbook.txt").joinToString("\n\n") { name ->
                             local.assets.open("licenses/$name").bufferedReader().use { it.readText() }
                         }
                     }

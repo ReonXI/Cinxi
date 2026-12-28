@@ -1,4 +1,4 @@
-# Cinxi Beta 19
+# Cinxi Beta 20
 
 This personal fork continues Cinnamon Privacy Alpha 2. The original GPL license and upstream credits are included. Changes were made with AI assistance.
 
@@ -8,6 +8,10 @@ This personal fork continues Cinnamon Privacy Alpha 2. The original GPL license 
 2. Extract this archive to a new folder. Open the Cinxi folder containing settings.gradle.kts in Android Studio.
 3. Sync using compile SDK 37.2. This release selects Android Gradle plugin 9.4.0 for the Studio version that reported that limit. The Gradle wrapper is unchanged.
 4. Use the same build variant and signing key as your working build. For a normal Android Studio debug build, use the same Windows user and PC, select your phone and press Shift + F10. The application ID remains com.sosauce.cinnamon.privacy with the usual .debug suffix for debug builds. If Android reports a signature mismatch, stop and locate the old signing key. Uninstalling can erase local data.
+
+## Beta 20 • 1.6.0-cinxi-beta.20 (53)
+
+Apply over Beta 19 with the audio fix and root icons update, or open the full archive. Back up Notes before updating. Recording-only cards show a waveform and duration. Tap the waveform to seek. Mixed notes keep their playback controls inside the editor. The GPL is in LICENSE and the Cinxi project notice is in NOTICE. Both are available offline in Settings.
 
 ## Beta 19 • 1.6.0-cinxi-beta.19 (52)
 

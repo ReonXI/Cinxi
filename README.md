@@ -1,4 +1,4 @@
-<!-- Cinxi contributions are subject to the Cinxi notice in LICENSE. -->
+<!-- Cinxi contributions are subject to the Cinxi notice in NOTICE. -->
 <p align="center">
   <img src="icons/cinxi.svg" width="104" height="104" alt="Cinxi cat wearing a telephone receiver">
 </p>
@@ -39,7 +39,7 @@ For an update, keep your signing key and build variant consistent. Back up your 
 
 Cinxi is developed by **reonxi** with AI assistance, building on **Cinnamon by sosauce**. Thank you to sosauce and the upstream contributors.
 
-The [GNU GPLv3 and Cinxi notice](LICENSE) explain how to share and modify this project. Preserve applicable credits and notices, identify modifications and dates, and provide the corresponding source for distributed builds as the GPL requires.
+The [GNU GPLv3](LICENSE) and [Cinxi notice](NOTICE) explain how to share and modify this project. Preserve applicable credits and notices, identify modifications and dates, and provide the corresponding source for distributed builds as the GPL requires.
 
 Please give independent forks their own name, icon, application ID and signing key. Identify your publisher and link to your own source. Do not pass off a renamed copy as wholly original or present a third-party build as an official Cinxi release. This repository grants no trademark permission to imply endorsement.
 
