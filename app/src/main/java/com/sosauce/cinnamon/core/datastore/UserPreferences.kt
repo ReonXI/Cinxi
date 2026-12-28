@@ -55,6 +55,11 @@ class UserPreferences(
     val contactsOnlyCalls = context.dataStore.data.map { it[PreferencesKeys.CONTACTS_ONLY_CALLS] ?: true }
     val archiveUnknownMessages = context.dataStore.data.map { it[PreferencesKeys.ARCHIVE_UNKNOWN_MESSAGES] ?: false }
 
+    val starredThreads = context.dataStore.data.map { p ->
+        (p[PreferencesKeys.CHAT_STARS].orEmpty() + p[PreferencesKeys.STARS].orEmpty())
+            .mapNotNull { it.substringBefore(':').toLongOrNull() }.toSet()
+    }.distinctUntilChanged()
+
     val pinnedConversations = context.dataStore.data.map {
         it[PINNED_CONVOS] ?: emptySet()
     }.distinctUntilChanged()
@@ -165,7 +170,7 @@ class UserPreferences(
     suspend fun forgetFolders(threadIds: List<Long>) {
         val ids = threadIds.map(Long::toString).toSet()
         context.dataStore.edit {
-            for (key in listOf(ARCHIVED_CONVOS, PreferencesKeys.QUARANTINE, PreferencesKeys.BIN_THREADS, PINNED_CONVOS)) {
+            for (key in listOf(ARCHIVED_CONVOS, PreferencesKeys.QUARANTINE, PreferencesKeys.BIN_THREADS, PINNED_CONVOS, PreferencesKeys.PRIVATE_CHATS, PreferencesKeys.CHAT_STARS)) {
                 it[key] = it[key].orEmpty() - ids
             }
         }

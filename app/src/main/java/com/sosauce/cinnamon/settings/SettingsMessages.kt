@@ -81,6 +81,36 @@ fun SettingsMessages() {
     var times by com.sosauce.cinnamon.core.datastore.rememberPreference(
         com.sosauce.cinnamon.core.datastore.PreferencesKeys.TIMES,false)
     SettingsGroup(title = stringResource(R.string.conversations)) {
+        var previews by com.sosauce.cinnamon.core.datastore.rememberPreference(
+            com.sosauce.cinnamon.core.datastore.PreferencesKeys.PREVIEWS,false)
+        var ask by remember { androidx.compose.runtime.mutableStateOf(false) }
+        SettingsSwitch(title = stringResource(R.string.b7_preview),description = stringResource(R.string.b9_manual),
+            checked = previews,onCheckedChange = { if (it) ask = true else previews = false })
+        if (ask) androidx.compose.material3.AlertDialog(onDismissRequest = { ask = false },
+            title = { androidx.compose.material3.Text(stringResource(R.string.b7_preview)) },
+            text = { androidx.compose.material3.Text(stringResource(R.string.b7_preview_hint)) },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { ask = false; previews = true }) {
+                androidx.compose.material3.Text(stringResource(R.string.b9_enable))
+            } },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { ask = false }) {
+                androidx.compose.material3.Text(stringResource(android.R.string.cancel))
+            } })
+
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            var bubbles by com.sosauce.cinnamon.core.datastore.rememberPreference(
+                com.sosauce.cinnamon.core.datastore.PreferencesKeys.BUBBLES, false)
+            SettingsSwitch(title = stringResource(R.string.b3_bubbles),
+                description = stringResource(R.string.b3_explain),
+                checked = bubbles, onCheckedChange = { bubbles = it })
+            if (bubbles) {
+                val host = androidx.compose.ui.platform.LocalContext.current
+                androidx.compose.material3.TextButton(onClick = {
+                    runCatching { host.startActivity(android.content.Intent(
+                        android.provider.Settings.ACTION_APP_NOTIFICATION_BUBBLE_SETTINGS)
+                        .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, host.packageName)) }
+                }) { androidx.compose.material3.Text(stringResource(R.string.b3_android)) }
+            }
+        }
         var b2_typos by com.sosauce.cinnamon.core.datastore.rememberPreference(
             com.sosauce.cinnamon.core.datastore.PreferencesKeys.B2_TYPOS, true)
         com.sosauce.nekobites.components.settings.SettingsSwitch(

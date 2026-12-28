@@ -145,11 +145,15 @@ class ConversationsViewModel(
     val inboxScroll = androidx.compose.foundation.lazy.LazyListState()
     var returnAnchor: Triple<Long,Int,String>? = null
 
+    private val priority = combine(userPreferences.starredThreads, conversationsRepository.favoriteThreads, links) { stars, favorites, groups ->
+        (stars + favorites).map { groups[it]?.first() ?: it }.toSet()
+    }.distinctUntilChanged()
+
     val conversations: Flow<PagingData<CuteConversation>> = combine(
         visiblePinnedIds,
         userPreferences.archivedConversations,
-        groupedResults,links
-    ) { pinned, archived, results, groups ->
+        groupedResults,links,priority
+    ) { pinned, archived, results, groups, stars ->
         val excludedIds = pinned + archived.mapNotNull { it.toLongOrNull() } +
             groups.filter { (id,ids) -> id != ids.first() }.keys
         val selection = buildList {
@@ -164,14 +168,16 @@ class ConversationsViewModel(
             }
         }.joinToString(" AND ").ifEmpty { null }
 
-        Triple(selection,results,groups)
+        Triple(selection,results,groups) to stars
     }
         .distinctUntilChanged()
-        .flatMapLatest { (selection, results, groups) ->
+        .flatMapLatest { (input, stars) ->
+            val (selection, results, groups) = input
             val factory = InvalidatingPagingSourceFactory {
                 ConversationsPagingSource(
                     conversationsRepository = conversationsRepository,
                     extraSelection = selection,
+                    priority = stars,
                     onLoaded = { conversationsLoaded.value = true }
                 )
             }
@@ -183,6 +189,7 @@ class ConversationsViewModel(
             ).flow.map { pagingData ->
                 pagingData.filter { !it.blocked }.map { entity ->
                     conversationsRepository.withUnread(entity,groups).toCuteConversation().copy(
+                        starredChat = entity.threadId in stars,
                         matchingMessagesCount = results?.get(entity.threadId) ?: 0
                     )
                 }
@@ -212,12 +219,12 @@ class ConversationsViewModel(
     }
 
     val state = combine(
-        pinnedConversations,
+        combine(pinnedConversations,priority,::Pair),
         drafts,
         userPreferences.archivedConversations,
         groupedResults,
         combine(searchQuery, conversationsLoaded, ::Pair)
-    ) { pinnedConversations, allDrafts, archived, results, (query, loaded) ->
+    ) { (pinnedConversations, stars), allDrafts, archived, results, (query, loaded) ->
         ConversationsState(
             isLoading = !loaded,
             pinnedConversations = pinnedConversations
@@ -226,6 +233,7 @@ class ConversationsViewModel(
                     val draft = allDrafts[it.threadId].orEmpty()
 
                     it.toCuteConversation(draft).copy(
+                        starredChat = it.threadId in stars,
                         matchingMessagesCount = results?.get(it.threadId) ?: 0
                     )
                 },
@@ -260,7 +268,7 @@ class ConversationsViewModel(
                 val number = _simPicker.value?.number ?: return
                 _simPicker.update { null }
                 viewModelScope.launch {
-                    if (callLauncher.launchCall(number, action.sim.handle) == LaunchCallResult.NotAllowed) {
+                    if (callLauncher.launchCall(number, action.sim.handle, confirmation = if (com.sosauce.cinnamon.features.incall.serviceDial(number).service) callConfirmation else null) == LaunchCallResult.NotAllowed) {
                         _events.send(ConversationsEvent.RequestDefaultDialer)
                     }
                 }

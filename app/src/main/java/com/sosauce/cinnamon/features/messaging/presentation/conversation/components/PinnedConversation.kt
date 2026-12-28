@@ -45,7 +45,9 @@ fun PinnedConversation(
 
     FavoriteItem(
         modifier = modifier,
-        title = com.sosauce.cinnamon.core.utils.senderTitle(conversation.participants.singleOrNull()?.rawNumber, conversation.name, conversation.snippet),
+        title = (if (conversation.starredChat) "★ " else "") +
+            (if (conversation.participants.any { it.former }) stringResource(R.string.b6_short) + " · " else "") +
+            com.sosauce.cinnamon.core.utils.senderTitle(conversation.participants.singleOrNull()?.rawNumber, conversation.name, conversation.snippet),
         subtitle = conversation.snippet,
         isSelected = isSelected,
         isInSelectionMode = isInSelectionMode,

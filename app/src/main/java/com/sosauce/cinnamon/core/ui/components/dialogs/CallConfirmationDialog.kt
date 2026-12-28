@@ -64,7 +64,8 @@ fun CallConfirmationDialog(confirmation: CallConfirmation) {
             null
         }
     }
-    val number = prompt.number.beautifyNumber()
+    val service = com.sosauce.cinnamon.features.incall.serviceDial(prompt.number).service
+    val number = if (service) prompt.number else prompt.number.beautifyNumber()
     val name = contact?.first?.takeIf { it.isNotBlank() && it != number && it != prompt.number }
 
     AlertDialog(
@@ -76,14 +77,15 @@ fun CallConfirmationDialog(confirmation: CallConfirmation) {
                 size = 64.dp
             )
         },
-        title = { Text(stringResource(R.string.confirm_call_to, name ?: number)) },
+        title = { Text(if (service) stringResource(R.string.b6_code) else stringResource(R.string.confirm_call_to, name ?: number)) },
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                if (name != null) Text(number, style = MaterialTheme.typography.bodyLarge)
+                if (service) Text(stringResource(R.string.b6_risk))
+                if (service || name != null) Text(number, style = MaterialTheme.typography.bodyLarge)
                 prompt.simLabel?.let { Text(it, style = MaterialTheme.typography.labelLarge) }
             }
         },
@@ -99,7 +101,7 @@ fun CallConfirmationDialog(confirmation: CallConfirmation) {
                 },
                 shapes = ButtonDefaults.shapes()
             ) {
-                Text(stringResource(R.string.call))
+                Text(stringResource(if (service) R.string.b6_send else R.string.call))
             }
         }
     )

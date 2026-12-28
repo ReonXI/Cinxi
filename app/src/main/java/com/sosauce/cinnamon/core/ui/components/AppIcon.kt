@@ -26,7 +26,7 @@ fun AppIcon(
             .padding(15.dp)
             .background(
                 shape = SquircleShape(smoothing = CornerSmoothing.Full),
-                color = Color(0xFF5463EF)
+                color = Color(0xFF9082FF)
             ),
         contentAlignment = Alignment.Center
     ) {

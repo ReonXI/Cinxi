@@ -56,6 +56,10 @@ class MessageNotificationManager(
         PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
     } else PendingIntent.FLAG_UPDATE_CURRENT
 
+    private suspend fun privateThread(id: Long): Boolean = try {
+        id.toString() in context.dataStore.data.first()[PreferencesKeys.PRIVATE_CHATS].orEmpty()
+    } catch (_: java.io.IOException) { true }
+
     private fun threadIntent(threadId: Long) = Intent(context, MainActivity::class.java).apply {
         action = CuteIntents.NOTIFICATION_NAVIGATE_TO_THREAD
         addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -87,7 +91,7 @@ class MessageNotificationManager(
         scope.launch {
             val maxMessages = userPreferences.maxMessagesPerNotification.first()
             val actions = userPreferences.notificationActions.first()
-            threadIdAsNotif?.takeUnless { userPreferences.appLockEnabled.first() }?.let { notification ->
+            threadIdAsNotif?.takeUnless { userPreferences.appLockEnabled.first() || privateThread(threadId) }?.let { notification ->
                 val activeStyle = NotificationCompat.MessagingStyle
                     .extractMessagingStyleFromNotification(notification.notification)
                     ?.let { style ->
@@ -150,7 +154,8 @@ class MessageNotificationManager(
             return
         }
 
-        val channel = try {
+        val privateChat = privateThread(threadId)
+        val channel = if (privateChat) null else try {
             com.sosauce.cinnamon.settings.PriorityAlerts.match(context,number.orEmpty(),message) {
                 number?.let { numberLookup.fetchContactDisplayName(it) }
             }
@@ -163,7 +168,7 @@ class MessageNotificationManager(
         val intent = threadIntent(threadId)
         val pendingIntent = threadOpen(threadId)
 
-        val appLockEnabled = userPreferences.appLockEnabled.first()
+        val appLockEnabled = userPreferences.appLockEnabled.first() || privateChat
         val notificationActions = userPreferences.notificationActions.first()
 
         val counts = try { context.dataStore.data.first()[PreferencesKeys.ICON_COUNTS] != false }
@@ -173,7 +178,17 @@ class MessageNotificationManager(
             else if (prior.number > 0) prior.number
             else NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(prior)?.messages?.size ?: 0
         } ?: 0
-        val count = previousCount.coerceIn(0, Int.MAX_VALUE - 1) + 1
+        // A dismissed notification may still have unread messages in its thread.
+        val fallbackCount = previousCount.coerceIn(0, Int.MAX_VALUE - 1) + 1
+        val count = if (!counts) fallbackCount else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                fun unread(uri: Uri,box: String) = context.contentResolver.query(
+                    uri,arrayOf("_id"),"thread_id=? AND read=0 AND $box=1",arrayOf(threadId.toString()),null
+                )?.use { it.count } ?: error("Provider unavailable")
+                (unread(android.provider.Telephony.Sms.CONTENT_URI,"type") +
+                    unread(android.provider.Telephony.Mms.CONTENT_URI,"msg_box")).takeIf { it > 0 }
+            }.getOrNull() ?: fallbackCount
+        }
 
         // app lock disables certain things about message notif
         if (appLockEnabled) {
@@ -218,7 +233,13 @@ class MessageNotificationManager(
         }
         val contactName = details?.first
         val rawName = contactName?.takeIf { it.isNotBlank() } ?: number?.beautifyNumber()?.takeIf { it.isNotBlank() } ?: context.getString(R.string.unknown)
-        val name = com.sosauce.cinnamon.core.utils.notificationTitle(rawName, number.orEmpty(), context)
+        val name = when {
+            com.sosauce.cinnamon.core.book.PrivateBook.isFormer(context,number.orEmpty()) ->
+                context.getString(R.string.b6_short) + " · " + rawName
+            !number.isNullOrBlank() && com.sosauce.cinnamon.core.book.PrivateBook.numberKey(number) in
+                com.sosauce.cinnamon.core.book.PrivateBook.ownNumbers(context) -> context.getString(R.string.b6_me)
+            else -> com.sosauce.cinnamon.core.utils.notificationTitle(rawName, number.orEmpty(), context)
+        }
         val personIcon = try {
             numberLookup.fetchPersonIcon(details?.second?.let { Uri.parse(it) })
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -347,8 +368,8 @@ class MessageNotificationManager(
         )
 
         return NotificationCompat.Action.Builder(
-            0,
-            context.getString(R.string.copy_code, otp),
+            R.drawable.copy,
+            otp,
             copyPendingIntent
         ).build()
     }
@@ -521,12 +542,8 @@ class MessageNotificationManager(
     }
 }
 
-// otp detection is english only
-
-private val otpKeyword = Regex("\\b(code|otp|verif\\w*|pass(word|code)?|pin)\\b", RegexOption.IGNORE_CASE)
-private val otpCode = Regex("\\b\\d{4,8}\\b")
 private fun extractOtp(message: String): String? =
-    if (otpKeyword.containsMatchIn(message)) otpCode.find(message)?.value else null
+    com.sosauce.cinnamon.features.messaging.domain.verificationCode(message)
 
 /**
  * Used to prevent notifications for current threadId

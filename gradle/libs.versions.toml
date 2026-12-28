@@ -1,4 +1,5 @@
 [versions]
+sketchbook = "1.0.4"
 agp = "9.4.0"
 biometric = "1.4.0"
 coilGif = "3.7.0"
@@ -47,6 +48,7 @@ exifinterface = "1.4.2"
 
 
 [libraries]
+sketchbook = { module = "io.getstream:sketchbook", version.ref = "sketchbook" }
 androidx-paging-compose = { module = "androidx.paging:paging-compose", version.ref = "pagingCompose" }
 androidx-biometric = { module = "androidx.biometric:biometric", version.ref = "biometric" }
 androidx-biometric-compose = { module = "androidx.biometric:biometric-compose", version.ref = "biometric" }

@@ -6,6 +6,10 @@
 
 package com.sosauce.cinnamon.features.messaging.presentation.conversation
 
+import com.sosauce.cinnamon.features.messaging.presentation.conversation.components.bottombar.InkState
+import com.sosauce.cinnamon.features.messaging.presentation.conversation.components.bottombar.inkHold
+import com.sosauce.cinnamon.core.datastore.dataStore
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.DropdownMenu
@@ -145,10 +149,25 @@ fun ConversationDetailsScreen(
     onNavigate: (Screen) -> Unit
 ) {
 
+    val app = LocalContext.current.applicationContext
+    val options by remember(app) { app.dataStore.data }.collectAsStateWithLifecycle<androidx.datastore.preferences.core.Preferences?>(initialValue = null)
+    val protectedThreads = options?.get(PreferencesKeys.PRIVATE_CHATS).orEmpty()
+    val eligible = options != null &&
+        (state.linkedThreads + state.threadId).none { it.toString() in protectedThreads } &&
+        state.participants.isNotEmpty() && state.participants.none { it.isBlocked || it.former }
+    var drawing by remember(state.threadId) { mutableStateOf(false) }
+    var attachment by remember(state.threadId) { mutableStateOf<android.net.Uri?>(null) }
+    val loadSites = eligible && options?.get(PreferencesKeys.PREVIEWS) == true
+    val manualSites = remember(state.threadId,eligible,loadSites) { mutableStateOf(emptySet<String>()) }
+    val peerKey = cinxiPeer(state)
+    val enabledPeers by rememberPreference(PreferencesKeys.SMART_SMS,emptySet<String>())
+    val smart = peerKey != null && peerKey in enabledPeers
+    val pendingReply = remember(peerKey,smart,state.threadId) { mutableStateOf<ChatReference?>(null) }
     val quoteDraft = remember(state.threadId) { mutableStateOf("") }
     val stars = rememberPreference(PreferencesKeys.STARS,emptySet<String>())
     val always by rememberPreference(PreferencesKeys.TIMES,false)
     val listState = rememberLazyListState()
+    val ink = remember(state.threadId) { InkState() }
     val sweetSelectState = rememberSweetSelectState<CuteMessage>()
     val lifecycleOwner = LocalLifecycleOwner.current
     var chatFontScale by rememberChatZoomScale()
@@ -264,6 +283,7 @@ fun ConversationDetailsScreen(
         val animatedBubbleKeys = remember { mutableSetOf<String>() }
         Scaffold(
             topBar = {
+                Column {
                 AnimatedContent(
                     targetState = topBarMode,
                     transitionSpec = {
@@ -303,6 +323,8 @@ fun ConversationDetailsScreen(
                         )
                     }
                 }
+                if (topBarMode == TopBarMode.DEFAULT && !state.isShortCode) BirthdayChip(state)
+                }
             },
             bottomBar = {
                 when {
@@ -310,6 +332,10 @@ fun ConversationDetailsScreen(
 
                     else -> {
                         ConversationBottomBar(
+                            startDrawing = { drawing = true },
+                            drawingAttachment = attachment,
+                            consumed = { attachment = null },
+                            reply = pendingReply,
                             quoteDraft = quoteDraft,
                             state = state,
                             prefilledMessage = prefilledMessage,
@@ -328,8 +354,10 @@ fun ConversationDetailsScreen(
             Box(
                 Modifier
                     .fillMaxSize().padding(paddingValues)
-                    .pointerInput(pinchToZoom) {
-                        if (!pinchToZoom) return@pointerInput
+                    .inkHold(ink,listState,!drawing && !search.isActive && !sweetSelectState.isInSelectionMode &&
+                        !state.isShortCode && state.participants.firstOrNull()?.isBlocked == false)
+                    .pointerInput(pinchToZoom,drawing) {
+                        if (!pinchToZoom || drawing) return@pointerInput
                         awaitEachGesture {
                             awaitFirstDown(
                                 requireUnconsumed = false,
@@ -361,6 +389,10 @@ fun ConversationDetailsScreen(
                         )
                 )
                 CompositionLocalProvider(
+                    LocalPreviews provides loadSites,
+                    LocalManualSites provides (if (eligible && !loadSites) manualSites else null),
+                    LocalSmartThread provides (if (smart) state.threadId else -1L),
+                    LocalPendingReply provides (if (smart) pendingReply else null),
                     LocalCanQuote provides (!state.isShortCode && state.participants.firstOrNull()?.isBlocked == false),
                     LocalQuote provides quoteDraft, LocalStars provides stars, LocalTimeMode provides always, LocalDensity provides scaledDensity
                 ) {
@@ -368,6 +400,7 @@ fun ConversationDetailsScreen(
                         modifier = Modifier
                             .fillMaxSize(),
                         state = listState,
+                        verticalArrangement = Arrangement.Top,
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp),
                         reverseLayout = true
                     ) {
@@ -392,6 +425,9 @@ fun ConversationDetailsScreen(
                                     isNew && animatedBubbleKeys.add(message.listKey)
                                 }
 
+                                val decoded = if (smart && message.threadId == state.threadId)
+                                    decodeReference(message, messages.itemSnapshotList.items) else null
+                                if (decoded != null) ReferenceLabel(decoded)
                                 ConversationMessageItem(
                                     message = message,
                                     older = older,
@@ -435,27 +471,27 @@ fun ConversationDetailsScreen(
                             }
                         }
 
-                        if (
-                            totalCount == 0 &&
-                            messages.loadState.refresh is LoadState.NotLoading
-                        ) {
-                            item {
-                                CuteHero(
-                                    icon = R.drawable.message_rounded,
-                                    title = stringResource(R.string.conversation_starter),
-                                    description = stringResource(R.string.conversation_starter_desc),
-                                    size = 140.dp,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 24.dp)
-                                )
+                        if (!search.isActive && messages.loadState.refresh is LoadState.NotLoading) {
+                            item("cinxi_intro") {
+                                val fits by remember(totalCount,listState) { androidx.compose.runtime.derivedStateOf {
+                                    val layout = listState.layoutInfo
+                                    val rows = layout.visibleItemsInfo.filter { it.index < totalCount }
+                                    totalCount == 0 || (rows.size == totalCount &&
+                                        rows.sumOf { it.size } < layout.viewportEndOffset - layout.viewportStartOffset - 12)
+                                } }
+                                if (fits) IntroNotice(state,totalCount)
                             }
                         }
 
                         pagingLoadStates(messages)
                     }
                 }
-                if (!search.isActive) {
+                if (!search.isActive && !sweetSelectState.isInSelectionMode && !state.isShortCode &&
+                    state.participants.firstOrNull()?.isBlocked == false) {
+                    com.sosauce.cinnamon.features.messaging.presentation.conversation.components.bottombar.SketchShelf(
+                        state.threadId,ink,listState,drawing,{ drawing = it },{ attachment = it })
+                }
+                if (!search.isActive && !drawing) {
                     com.sosauce.cinnamon.features.messaging.presentation.conversation.components.bottombar.ScrollToBottomCookie(
                         listState, Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 6.dp)
                     )
@@ -656,7 +692,7 @@ private fun LazyItemScope.ConversationMessageItem(
                     )
                 } else {
                     TextBubble(
-                        body = message.body,
+                        body = if (LocalSmartThread.current == message.threadId) referenceBody(message.body) else message.body,
                         type = message.type,
                         sandwichPosition = sandwichPosition,
                         isScheduled = message.isScheduled,
@@ -669,6 +705,16 @@ private fun LazyItemScope.ConversationMessageItem(
         }
         if (message.type == MessageType.RECEIVED && !sweetSelectState.isInSelectionMode) {
             MessageActions(message.body,isTimestampVisible,onNavigate)
+        }
+        if (!sweetSelectState.isInSelectionMode && message.body.isNotBlank() && !message.isScheduled) {
+            val plain = if (LocalSmartThread.current == message.threadId) referenceBody(message.body) else message.body
+            val day = remember(message.timestamp) {
+                java.time.Instant.ofEpochMilli(message.timestamp).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+            }
+            if (verificationCode(plain) == null) {
+                CalendarChip(plain,day)
+                if (LocalPreviews.current || LocalManualSites.current?.value?.contains(message.starId) == true) SiteCards(plain)
+            }
         }
 
 
@@ -714,6 +760,7 @@ private fun messageSelectActions(
         )
     }
 
+    val replyTarget = if (message.threadId == LocalSmartThread.current) LocalPendingReply.current else null
     val quote = LocalQuote.current
     val owner = LocalContext.current
     var reminding by remember(message.listKey) { mutableStateOf(false) }
@@ -725,7 +772,20 @@ private fun messageSelectActions(
     }
     val stars = LocalStars.current
     val starred = message.starId in stars.value
+    val manual = LocalManualSites.current
     return buildList {
+        if (manual != null && !message.isScheduled && message.starId !in manual.value &&
+            verificationCode(message.body) == null && siteUrls(message.body).isNotEmpty()) {
+            add(SelectOverlayAction(label = stringResource(R.string.b9_load),icon = R.drawable.info,
+                onClick = { manual.value = manual.value + message.starId }))
+        }
+        if (replyTarget != null && LocalCanQuote.current && message.body.isNotBlank() && !message.isScheduled &&
+            message.type in listOf(MessageType.SENT,MessageType.RECEIVED)) {
+            add(SelectOverlayAction(label = stringResource(R.string.b7_reply),icon = R.drawable.forward,
+                onClick = { replyTarget.value = ChatReference(message,false) }))
+            add(SelectOverlayAction(label = stringResource(R.string.b7_react),icon = R.drawable.ci18_star,
+                onClick = { replyTarget.value = ChatReference(message,true) }))
+        }
         if (LocalCanQuote.current && message.body.isNotBlank()) add(SelectOverlayAction(
             label = stringResource(R.string.x18_quote),icon = R.drawable.forward,
             onClick = { quote.value = "> " + message.body.take(240).replace('\n',' ') + "\n" }
@@ -891,7 +951,12 @@ private fun MessageActions(body: String, expanded: Boolean, navigate: (Screen) -
         c.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(clip)
     }
     if (code != null) AssistChip(onClick = { copy(code) },modifier = Modifier.padding(horizontal = 16.dp),
-        label = { Text(stringResource(R.string.x18_copycode,code)) })
+        leadingIcon = { Icon(painterResource(R.drawable.copy),stringResource(R.string.copy)) }, label = { Text(code) })
+    remember(body) { com.sosauce.cinnamon.features.messaging.domain.messageServices(body) }.forEach { service ->
+        AssistChip(onClick = { navigate(Screen.Dialer(service)) },modifier = Modifier.padding(horizontal = 16.dp),
+            leadingIcon = { Icon(painterResource(R.drawable.dialpad),stringResource(R.string.b6_dial)) },
+            label = { Text(service) })
+    }
     if (expanded) remember(body) { phoneActions(body,code) }.forEach { phone ->
         var menu by remember(phone) { mutableStateOf(false) }
         Box(Modifier.padding(horizontal = 16.dp)) {

@@ -44,7 +44,7 @@ fun CinnamonTheme(
     }
     val branded by com.sosauce.cinnamon.core.datastore.rememberPreference(
         com.sosauce.cinnamon.core.datastore.PreferencesKeys.CINXI_PALETTE, true)
-    val seedColor = if (branded) androidx.compose.ui.graphics.Color(0xFF5463EF)
+    val seedColor = if (branded) androidx.compose.ui.graphics.Color(0xFF9082FF)
         else rememberSeedColor(isDark = isDark)
 
     val state = rememberDynamicMaterialThemeState(
@@ -78,7 +78,9 @@ fun CinnamonTheme(
         typography = androidx.compose.runtime.remember { Typography() }
     ) {
         androidx.compose.runtime.CompositionLocalProvider(
-            androidx.compose.ui.platform.LocalDensity provides scaled, content = content)
+            androidx.compose.ui.platform.LocalDensity provides scaled) {
+            CinxiStyle(isDark, theme == CuteTheme.AMOLED, branded, ChatColor.color == null, content)
+        }
     }
 
 }

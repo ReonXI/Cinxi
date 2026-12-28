@@ -49,13 +49,12 @@ class ConversationsRepository(
     scope: CoroutineScope,
     preferences: UserPreferences
 ) {
+    val favoriteThreads = kotlinx.coroutines.flow.MutableStateFlow<Set<Long>>(emptySet())
     // Inbox and detail screens use one index. Discard replay as soon as both leave.
     val linkedIndex = combine(preferences.archivedConversations, observeConversationChanges()) { hidden, _ -> hidden }
         .conflate()
         .mapLatest { hidden ->
-            try { linkedRows(hidden) }
-            catch (e: kotlinx.coroutines.CancellationException) { throw e }
-            catch (_: RuntimeException) { emptyMap() }
+            try { linkedRows(hidden) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: RuntimeException) { emptyMap() }
         }.distinctUntilChanged().flowOn(Dispatchers.IO)
         .shareIn(scope, SharingStarted.WhileSubscribed(0,0), replay = 1)
 
@@ -66,14 +65,16 @@ class ConversationsRepository(
     private suspend fun linkedRows(hidden: Set<String>): Map<Long,List<Long>> = withContext(Dispatchers.IO) {
         if (!PermissionUtils.isDefaultSmsApp(context)) return@withContext emptyMap()
         val owners = hashMapOf<String,Long>()
-        context.contentResolver.query(PrivateBook.phones,arrayOf("match_key","contact_id"),null,null,null)?.use { c ->
+        val favorites = mutableSetOf<Long>()
+        context.contentResolver.query(PrivateBook.phones,arrayOf("match_key","contact_id","starred"),null,null,null)?.use { c ->
             while (c.moveToNext()) {
                 val k = c.getString(0) ?: continue
                 val id = c.getLong(1)
+                if (c.getInt(2) != 0) favorites.add(id)
                 if (k.isNotBlank()) owners[k] = if ((owners[k] ?: id) == id) id else -1L
             }
         }
-        if (owners.isEmpty()) return@withContext emptyMap()
+        if (owners.isEmpty()) { favoriteThreads.value = emptySet(); return@withContext emptyMap() }
         val byRecipient = hashMapOf<String,Pair<Long,String>>()
         context.contentResolver.query(Uri.withAppendedPath(MmsSms.CONTENT_URI,"canonical-addresses"),
             arrayOf("_id","address"),null,null,null)?.use { c ->
@@ -94,6 +95,7 @@ class ConversationsRepository(
                 groups.getOrPut(owner) { mutableListOf() }.add(thread to address)
             }
         }
+        favoriteThreads.value = groups.filterKeys { it in favorites }.values.flatten().map { it.first }.toSet()
         val links = hashMapOf<Long,List<Long>>()
         groups.values.filter { it.size > 1 }.forEach { rows ->
             val active = rows.filterNot {
@@ -193,18 +195,31 @@ class ConversationsRepository(
     suspend fun getConversationsPage(
         extraSelection: String?,
         offset: Int,
-        limit: Int
+        limit: Int,
+        priority: Set<Long> = emptySet()
     ): MessagesPage<CuteConversationEntity> = withContext(Dispatchers.IO) {
         val conversations = mutableListOf<CuteConversationEntity>()
         var totalCount = 0
 
-        queryThreads(extraSelection, emptyArray())?.use { cursor ->
-            totalCount = cursor.count
-            if (limit > 0 && cursor.moveToPosition(offset)) {
-                do {
-                    conversations.add(cursor.readConversation())
-                } while (conversations.size < limit && cursor.moveToNext())
+        // The provider already sorts by date. Page each partition without scanning
+        // the whole inbox for every scroll. Both inherit the same search and privacy exclusions.
+        fun readPartition(condition: String?) {
+            val where = listOfNotNull(extraSelection,condition).joinToString(" AND ").ifEmpty { null }
+            queryThreads(where, emptyArray())?.use { cursor ->
+                val start = (offset - totalCount).coerceAtLeast(0)
+                totalCount += cursor.count
+                if (conversations.size < limit && cursor.moveToPosition(start)) {
+                    do {
+                        conversations.add(cursor.readConversation())
+                    } while (conversations.size < limit && cursor.moveToNext())
+                }
             }
+        }
+        if (priority.isEmpty()) readPartition(null)
+        else {
+            val ids = priority.joinToString(",")
+            readPartition("${Telephony.Threads._ID} IN ($ids)")
+            readPartition("${Telephony.Threads._ID} NOT IN ($ids)")
         }
 
         MessagesPage(messages = conversations, totalCount = totalCount)
@@ -269,12 +284,15 @@ class ConversationsRepository(
             )?.use { cursor ->
                 buildList { while (cursor.moveToNext()) cursor.getString(0)?.let(::add) }
             }
-        }.getOrNull().orEmpty()
+        }.getOrNull().orEmpty().toMutableList()
 
         // "06 12 34" should match "+33612345678"-like addresses, so compare digits only for number-like queries
         val queryDigits = lookup.filter(Char::isDigit)
         val isNumberQuery = queryDigits.length >= 3 && lookup.all { it.isDigit() || it in " +-()." }
 
+        if (lookup.trim().lowercase() in setOf("me","myself","self","note to self","notes","moi","أنا","انا")) {
+            contactNumbers.addAll(PrivateBook.ownNumbers(context))
+        }
         val matchedAddresses = mutableMapOf<String, Boolean>()
         threadRecipients.forEach { (threadId, recipientIds) ->
             val matches = recipientIds.any { recipientId ->
@@ -483,9 +501,12 @@ class ConversationsRepository(
                 val photoThumbnail = cursor.getString(photoThumbnailColumn)
                 val contactIdColumn = cursor.getColumnIndexOrThrow(PhoneLookup.CONTACT_ID)
 
+                val own = PrivateBook.numberKey(number) in PrivateBook.ownNumbers(context)
                 val participant = Participant(
                     rawNumber = number,
-                    displayName = displayName,
+                    self = own,
+                    former = PrivateBook.isFormer(context,number),
+                    displayName = if (own) context.getString(R.string.b6_me) else displayName,
                     photoUriString = photoThumbnail,
                     hqPhotoUriString = cursor.getString(photoColumn),
                     isBlocked = isBlocked,
@@ -498,6 +519,7 @@ class ConversationsRepository(
 
         return Participant(
             rawNumber = number,
+            former = PrivateBook.isFormer(context,number),
             displayName = if (number.any(Char::isLetter)) number else number.beautifyNumber(),
             photoUriString = null,
             isBlocked = isBlocked
@@ -613,6 +635,9 @@ class ConversationsRepository(
             "${Telephony.Threads._ID} IN ($placeholders)",
             stringThreadIds
         )
+        threadIds.filter { it > 0 }.forEach { id ->
+            java.io.File(context.filesDir,"sketches/$id").deleteRecursively()
+        }
     }
 
     suspend fun markConversationAsRead(threadId: Long) = withContext(Dispatchers.IO) {

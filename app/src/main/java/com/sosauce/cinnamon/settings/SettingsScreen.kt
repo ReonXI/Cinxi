@@ -5,6 +5,7 @@ package com.sosauce.cinnamon.settings
 import androidx.compose.runtime.setValue
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -204,7 +205,7 @@ private fun SettingsHome(
             name = stringResource(R.string.messages),
             description = stringResource(R.string.messages_settings_desc),
             onClick = { backStack.add(SettingsScreens.Messages) }
-        ).takeIf { matches(R.string.b3_bubbles, R.string.b2_typos, R.string.messages, R.string.messages_settings_desc, R.string.ci9_alert, R.string.ci9_hint, R.string.ci9_vibrate, R.string.ci9_sound, R.string.sim_card, R.string.default_sim, R.string.conversations, R.string.pinch_to_zoom, R.string.show_character_count_on_typing, R.string.search_message_content, R.string.notifications, R.string.messages_per_notification, R.string.notification_actions, R.string.sending_settings, R.string.send_group_messages_as_mms, R.string.send_long_messages_as_mms, R.string.enable_delivery_reports) },
+        ).takeIf { matches(R.string.b7_preview, R.string.b3_bubbles, R.string.b2_typos, R.string.messages, R.string.messages_settings_desc, R.string.ci9_alert, R.string.ci9_hint, R.string.ci9_vibrate, R.string.ci9_sound, R.string.sim_card, R.string.default_sim, R.string.conversations, R.string.pinch_to_zoom, R.string.show_character_count_on_typing, R.string.search_message_content, R.string.notifications, R.string.messages_per_notification, R.string.notification_actions, R.string.sending_settings, R.string.send_group_messages_as_mms, R.string.send_long_messages_as_mms, R.string.enable_delivery_reports) },
         PreferenceLink(
             section = R.string.beta_everyday, icon = R.drawable.contacts,
             name = stringResource(R.string.contacts),
@@ -225,7 +226,7 @@ private fun SettingsHome(
         ).takeIf { matches(R.string.b4_palette, R.string.b4_icon, R.string.b4_device, R.string.b4_badge, R.string.b4_badge_hint, R.string.ci12_size, R.string.ci12_controls, R.string.x16_appearance, R.string.x16_appearance_hint, R.string.appearance, R.string.theme, R.string.global_chat_theme) },
         PreferenceLink(section = R.string.beta_protect, icon = R.drawable.ic_screened, name = stringResource(R.string.x16_master),
             description = stringResource(R.string.x16_master_hint), onClick = { backStack.add(SettingsScreens.Protection) }
-        ).takeIf { matches(R.string.b4_hidden, R.string.b4_hint, R.string.privacy_tile, R.string.x16_master,R.string.x16_master_hint,R.string.x16_tile,R.string.x16_pause,
+        ).takeIf { matches(R.string.b7_codes, R.string.b7_guard, R.string.b4_hidden, R.string.b4_hint, R.string.privacy_tile, R.string.x16_master,R.string.x16_master_hint,R.string.x16_tile,R.string.x16_pause,
             R.string.x17_system,R.string.x17_alerts,R.string.x17_rules,R.string.x16_reject,R.string.x16_unsaved,R.string.ci10_history,R.string.privacy_enable_screening,
             R.string.privacy_exceptions,R.string.privacy_patterns,R.string.ci5_rules,R.string.privacy_unknown_sms,
             R.string.privacy_system,R.string.blocked_contacts,R.string.ci8_filter_search,R.string.privacy_resume) },
@@ -233,7 +234,7 @@ private fun SettingsHome(
             description = stringResource(R.string.x16_privacy_hint), onClick = { backStack.add(SettingsScreens.Privacy) }
         ).takeIf { matches(R.string.privacy_security,R.string.x16_privacy_hint,R.string.ci8_diagnostics,
             R.string.app_lock,R.string.change_pin,R.string.use_biometrics,R.string.lock_after,R.string.ci8_icons,R.string.ci5_refresh) },
-        PreferenceLink(section = R.string.beta_personal, icon = R.drawable.ci11_hangup, name = stringResource(R.string.x16_access),
+        PreferenceLink(section = R.string.beta_personal, icon = R.drawable.call, name = stringResource(R.string.x16_access),
             description = stringResource(R.string.x16_access_hint), onClick = { backStack.add(SettingsScreens.Gestures) }
         ).takeIf { matches(R.string.x16_access,R.string.x16_access_hint,R.string.x16_flip,R.string.swipe_to_respond) },
         PreferenceLink(
@@ -241,7 +242,7 @@ private fun SettingsHome(
             name = stringResource(R.string.backup_and_restore),
             description = stringResource(R.string.backup_desc),
             onClick = { backStack.add(SettingsScreens.Backup) }
-        ).takeIf { matches(R.string.backup_and_restore, R.string.backup_desc, R.string.blocklist_export, R.string.blocklist_import, R.string.export_backups, R.string.backup_messages, R.string.backup_contacts, R.string.backup_call_logs, R.string.import_backups, R.string.import_messages, R.string.import_contacts, R.string.import_call_logs, R.string.ci8_export_search, R.string.ci8_size) },
+        ).takeIf { matches(R.string.b7_google, R.string.b7_in, R.string.b7_out, R.string.backup_and_restore, R.string.backup_desc, R.string.blocklist_export, R.string.blocklist_import, R.string.export_backups, R.string.backup_messages, R.string.backup_contacts, R.string.backup_call_logs, R.string.import_backups, R.string.import_messages, R.string.import_contacts, R.string.import_call_logs, R.string.ci8_export_search, R.string.ci8_size) },
         PreferenceLink(section = R.string.beta_tools, icon = R.drawable.info, name = stringResource(R.string.x16_guide),
             description = stringResource(R.string.x16_guide_hint),onClick = { backStack.add(SettingsScreens.Guide) }
         ).takeIf { matches(R.string.x16_guide,R.string.x16_guide_hint,R.string.ci10_memory,R.string.x17_memory,R.string.x17_sms,R.string.x17_former) },
@@ -271,7 +272,7 @@ private fun SettingsHome(
                     Icon(painterResource(R.drawable.cancel_filled),stringResource(R.string.clear_search))
                 }
             })
-        val about = matches(R.string.b3_about, R.string.b3_thanks, R.string.b3_free, R.string.b3_link)
+        val about = matches(R.string.b6_issue, R.string.b3_about, R.string.cinxi_developer, R.string.cinxi_repo_label, R.string.b3_thanks, R.string.b3_free, R.string.b3_link)
         if (entries.isEmpty() && !about) {
             Text(stringResource(R.string.ci7_no), Modifier.padding(16.dp),
                 color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
@@ -294,21 +295,13 @@ private fun SettingsHome(
         if (about) {
             Spacer(Modifier.height(24.dp))
             Surface(
-                onClick = {
-                    try {
-                        local.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
-                            android.net.Uri.parse("https://github.com/reonxi/cinxi")))
-                    } catch (_: android.content.ActivityNotFoundException) {
-                        android.widget.Toast.makeText(local, R.string.b3_no_browser, android.widget.Toast.LENGTH_SHORT).show()
-                    }
-                },
                 modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp),
                 color = colors.surfaceContainer
             ) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(painterResource(R.drawable.ci_launcher_off),null,
-                            Modifier.size(42.dp).background(androidx.compose.ui.graphics.Color(0xFF5463EF),
+                            Modifier.size(42.dp).background(androidx.compose.ui.graphics.Color(0xFF9082FF),
                                 RoundedCornerShape(12.dp)).padding(4.dp),tint = androidx.compose.ui.graphics.Color.White)
                         Column(Modifier.padding(start = 12.dp).weight(1f)) {
                             Text(stringResource(R.string.b3_about),style = MaterialTheme.typography.titleMedium)
@@ -316,11 +309,30 @@ private fun SettingsHome(
                                 color = colors.onSurfaceVariant)
                         }
                     }
+                    Text(stringResource(R.string.cinxi_developer),style = MaterialTheme.typography.bodyMedium)
                     Text(stringResource(R.string.b3_thanks),style = MaterialTheme.typography.bodyMedium,
                         color = colors.onSurfaceVariant)
-                    Text(stringResource(R.string.b3_free),style = MaterialTheme.typography.titleSmall)
+                    androidx.compose.material3.TextButton(onClick = {
+                        try {
+                            local.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
+                                android.net.Uri.parse("https://github.com/reonxi/cinxi/issues")))
+                        } catch (_: android.content.ActivityNotFoundException) {
+                            android.widget.Toast.makeText(local,R.string.b3_no_browser,android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    }) { Text(stringResource(R.string.b6_issue)) }
+                    Text(stringResource(R.string.cinxi_repo_label),style = MaterialTheme.typography.bodyMedium,
+                        color = colors.onSurfaceVariant)
                     Text(stringResource(R.string.b3_link),style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.clickable(onClick = {
+                            try {
+                                local.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
+                                    android.net.Uri.parse("https://github.com/reonxi/cinxi")))
+                            } catch (_: android.content.ActivityNotFoundException) {
+                                android.widget.Toast.makeText(local, R.string.b3_no_browser, android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                        }),
                         color = colors.primary)
+                    Text(stringResource(R.string.b3_free),style = MaterialTheme.typography.titleSmall)
                 }
             }
         }

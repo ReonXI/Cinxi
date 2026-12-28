@@ -41,6 +41,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.ripple
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.LaunchedEffect
+import com.sosauce.cinnamon.features.messaging.presentation.conversation.*
 import androidx.compose.runtime.State
 import androidx.compose.runtime.computedStateOf
 import androidx.compose.runtime.mutableFloatStateOf
@@ -134,7 +135,11 @@ import org.koin.core.parameter.parametersOf
 
 
 @Composable
-fun ConversationBottomBar(
+internal fun ConversationBottomBar(
+    startDrawing: () -> Unit,
+    drawingAttachment: Uri?,
+    consumed: () -> Unit,
+    reply: androidx.compose.runtime.MutableState<ChatReference?>,
     quoteDraft: androidx.compose.runtime.MutableState<String>,
     state: ConversationDetailsState,
     onSaveDraft: (String) -> Unit,
@@ -161,7 +166,12 @@ fun ConversationBottomBar(
     }
     val longMms by com.sosauce.cinnamon.core.datastore.rememberSendLongAsMms()
     val groupMms by com.sosauce.cinnamon.core.datastore.rememberSendGroupAsMms()
-    var review by remember(state.threadId,bottomBarState.message,bottomBarState.attachments,bottomBarState.scheduledTime) {
+    val peer = cinxiPeer(state)
+    val emojiPeers = com.sosauce.cinnamon.core.datastore.rememberPreference(
+        com.sosauce.cinnamon.core.datastore.PreferencesKeys.EMOTES,emptySet<String>())
+    val typed = if (peer != null && peer in emojiPeers.value) convertEmotes(bottomBarState.message) else bottomBarState.message
+    val outgoing = typed + (reply.value?.tail() ?: "")
+    var review by remember(outgoing,state.threadId,bottomBarState.message,bottomBarState.attachments,bottomBarState.scheduledTime) {
         mutableStateOf<Pair<List<String>,Int?>?>(null)
     }
     val checkTypos by com.sosauce.cinnamon.core.datastore.rememberPreference(
@@ -170,6 +180,13 @@ fun ConversationBottomBar(
         mutableStateOf<Triple<List<String>, Int?, Pair<String,String>>?>(null)
     }
     fun submit(raw: List<String>, sim: Int?, approved: Boolean = false, reviewedText: Boolean = false) {
+        val differentPeer = raw.size != 1 || peer == null ||
+            com.sosauce.cinnamon.core.book.PrivateBook.numberKey(raw.first()) != peer
+        if (reply.value != null && differentPeer) {
+            Toast.makeText(context,R.string.b7_peer_change,Toast.LENGTH_LONG).show()
+            return
+        }
+        val payload = if (differentPeer) bottomBarState.message else outgoing
         if (!approved && !reviewedText && checkTypos) {
             possibleTypo(bottomBarState.message)?.let {
                 confirm = false
@@ -179,7 +196,7 @@ fun ConversationBottomBar(
         }
         val numbers = raw.distinctBy { com.sosauce.cinnamon.core.book.PrivateBook.numberKey(it).ifBlank { it } }
         if (!approved && com.sosauce.cinnamon.features.messaging.domain.requiresConfirmation(
-            numbers.size,bottomBarState.attachments.size,android.telephony.SmsMessage.calculateLength(bottomBarState.message,false)[0],longMms)) {
+            numbers.size,bottomBarState.attachments.size,android.telephony.SmsMessage.calculateLength(payload,false)[0],longMms)) {
             confirm = false
             review = numbers to sim
             return
@@ -191,11 +208,12 @@ fun ConversationBottomBar(
             if (at <= System.currentTimeMillis()) { viewModel.removeScheduledTime(); return }
             onHandleConversationActions(ConversationActions.ScheduleMessage(
                 ScheduledMessageEntity(threadId = state.threadId,addresses = numbers,
-                    message = bottomBarState.message,sendAt = at),sim))
+                    message = payload,sendAt = at),sim))
         } else {
             onHandleConversationActions(ConversationActions.SendMessage(
-                numbers,bottomBarState.message,bottomBarState.attachments,sim))
+                numbers,payload,bottomBarState.attachments,sim))
         }
+        reply.value = null
         viewModel.resetState()
     }
     typo?.let { (numbers, sim, words) ->
@@ -211,7 +229,7 @@ fun ConversationBottomBar(
         )
     }
     review?.let { (numbers,sim) ->
-        val parts = android.telephony.SmsMessage.calculateLength(bottomBarState.message,false)[0]
+        val parts = android.telephony.SmsMessage.calculateLength(outgoing,false)[0]
         val files = bottomBarState.attachments.size
         val mms = files > 0 || (numbers.size > 1 && groupMms) || (parts > 1 && longMms)
         androidx.compose.material3.AlertDialog(onDismissRequest = { review = null },text = {
@@ -262,7 +280,13 @@ fun ConversationBottomBar(
     val recorder = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         if (it.resultCode == android.app.Activity.RESULT_OK) it.data?.data?.let { uri -> addAttachmentsIfNotTooLarge(listOf(uri)) }
     }
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val attachmentOptions = listOf(
+        MoreOptions(onClick = {
+            isActionPickerExpanded = false
+            keyboard?.hide()
+            startDrawing()
+        },icon = R.drawable.draw,text = R.string.b7_draw),
         MoreOptions(onClick = {
             isActionPickerExpanded = false
             try { recorder.launch(android.content.Intent(android.provider.MediaStore.Audio.Media.RECORD_SOUND_ACTION)) }
@@ -319,6 +343,20 @@ fun ConversationBottomBar(
         modifier = Modifier
             .fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer)
     ) {
+        reply.value?.let { target ->
+            ReplyStrip(target, { reply.value = null }) { reaction ->
+                viewModel.textFieldState.setTextAndPlaceCursorAtEnd(reaction + viewModel.textFieldState.text)
+            }
+        }
+        if (typed != bottomBarState.message) Text(typed,maxLines = 1,
+            modifier = Modifier.padding(horizontal = 16.dp),style = MaterialTheme.typography.labelMedium)
+        androidx.compose.runtime.LaunchedEffect(drawingAttachment) {
+            drawingAttachment?.let { uri ->
+                consumed()
+                if (bottomBarState.scheduledTime != null) viewModel.removeScheduledTime()
+                addAttachmentsIfNotTooLarge(listOf(uri))
+            }
+        }
         val sibling = state.linkedThreads.firstOrNull { id ->
             id != state.threadId && siblingDrafts[id]?.isNotBlank() == true
         }
@@ -364,7 +402,7 @@ fun ConversationBottomBar(
                 )
                 MessageTextField(
                     textFieldState = viewModel.textFieldState,
-                    message = bottomBarState.message,
+                    message = outgoing,
                     cornerRadius = 28.dp,
                     showCharCount = showCharCount,
                     modifier = Modifier.weight(1f)

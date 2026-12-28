@@ -112,10 +112,21 @@ fun DialerScreen(
     }
 
 
+    val guardDial = com.sosauce.cinnamon.core.datastore.rememberPreference(
+        com.sosauce.cinnamon.core.datastore.PreferencesKeys.GUARD_DIAL,true)
+    val voiceContext = androidx.compose.ui.platform.LocalContext.current
+    val voiceNumber = androidx.compose.runtime.produceState<String?>(null,voiceContext) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { voiceContext.getSystemService(android.telephony.TelephonyManager::class.java)?.voiceMailNumber }.getOrNull()
+        }
+    }
+    val entered = textFieldState.text.toString()
+    val dial = if (entered == voiceNumber.value) com.sosauce.cinnamon.features.incall.ServiceDial(entered)
+        else com.sosauce.cinnamon.features.incall.serviceDial(entered,guardDial.value)
     com.sosauce.cinnamon.features.phone.presentation.dialer.AdaptiveDialer(
-        enabled = textFieldState.text.isNotBlank(),
+        enabled = textFieldState.text.isNotBlank() && !dial.incomplete,
         callIcon = R.drawable.call,
-        callLabel = R.string.call,
+        callLabel = if (dial.service) R.string.b6_send else R.string.call,
         onCall = { onHandleDialerAction(DialerAction.CallNumber(textFieldState.text.toString())) },
         navigation = { com.sosauce.cinnamon.core.ui.components.ScreenSelection(onNavigate, {}) },
         input = {
@@ -127,6 +138,13 @@ fun DialerScreen(
                 DisableSoftKeyboard {
                     TextField(
                         state = textFieldState,
+                        suffix = if (dial.incomplete && !dial.value.endsWith('#')) {
+                            { Text("#",color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)) }
+                        } else null,
+                        outputTransformation = androidx.compose.foundation.text.input.OutputTransformation {
+                            if (dial.service && !dial.incomplete && dial.value.endsWith('#') &&
+                                !textFieldState.text.toString().trim().endsWith('#')) append("#")
+                        },
                         textStyle = MaterialTheme.typography.titleLarge.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr),
                         lineLimits = TextFieldLineLimits.SingleLine,
                         shape = RoundedCornerShape(50.dp),
@@ -343,14 +361,8 @@ fun DialerScreen(
                         favoriteContactItem = { contact ->
 
 
-                            FavoriteContact(
-                                modifier = Modifier.animateItem(),
-                                contact = contact,
-                                isSelected = false,
-                                onClick = { onContactClick(contact) },
-                                onLongClick = {},
-                                showNumber = true
-                            )
+                            com.sosauce.cinnamon.features.contacts.presentation.components.DialFavorite(
+                                contact, Modifier.animateItem()) { onContactClick(contact) }
                         }
                     ) { contact ->
                         ContactListItem(

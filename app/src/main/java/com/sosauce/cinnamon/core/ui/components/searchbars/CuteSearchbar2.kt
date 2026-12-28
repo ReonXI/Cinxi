@@ -85,7 +85,8 @@ fun CuteSearchbar2(
                     ),
                     placeholder = {
                         Text(
-                            text = stringResource(R.string.search_here),
+                            text = stringResource(if (tab == Screen.Calls) R.string.b5_hint else R.string.search_here),
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                             maxLines = 1
                         )
                     },
@@ -116,7 +117,12 @@ fun CuteSearchbar2(
                                 val calls = tab == Screen.Calls
                                 if (calls) IconButton(onClick = { onNavigate(Screen.Voicemail) }) {
                                     Icon(painterResource(R.drawable.voicemail),stringResource(R.string.voicemail))
-                                } else com.sosauce.cinnamon.features.messaging.presentation.InboxMenu(onNavigate)
+                                } else {
+                                    IconButton(onClick = { onNavigate(Screen.Notebook()) }) {
+                                        Icon(painterResource(R.drawable.note),stringResource(R.string.x18_notes))
+                                    }
+                                    com.sosauce.cinnamon.features.messaging.presentation.InboxMenu(onNavigate)
+                                }
                             }
                             if (!contactsTab) IconButton(
                                 onClick = { onNavigate(Screen.Settings) },

@@ -131,7 +131,7 @@ fun SettingsBackup() {
             title = stringResource(R.string.import_contacts),
             description = stringResource(R.string.import_contacts_desc),
             icon = R.drawable.download,
-            onClick = { contactsImportPicker.launch(arrayOf("text/vcard", "text/x-vcard")) }
+            onClick = { contactsImportPicker.launch(arrayOf("text/vcard","text/x-vcard","text/directory","application/octet-stream")) }
         )
         SettingsClickable(
             title = stringResource(R.string.import_call_logs),

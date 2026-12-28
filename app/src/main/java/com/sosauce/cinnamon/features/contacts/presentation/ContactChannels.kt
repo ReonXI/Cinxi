@@ -62,13 +62,17 @@ internal fun ContactChannels(id: Long,info: Channels,edit: () -> Unit) {
     val scope = rememberCoroutineScope()
     var choice by remember(id) { mutableStateOf(0) }
     var busy by remember { mutableStateOf(false) }
+    var expanded by remember(id) { mutableStateOf(false) }
     if (info.retained.isNotEmpty()) {
         Surface(shape = MaterialTheme.shapes.large,color = MaterialTheme.colorScheme.surfaceContainer,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 3.dp)) {
             Column(Modifier.padding(16.dp),verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(stringResource(if (info.memory) R.string.ci10_numbers else R.string.ci8_former),
                     style = MaterialTheme.typography.labelLarge,color = MaterialTheme.colorScheme.primary)
-                info.retained.forEach { Text(displayPhone(it)) }
+                TextButton(onClick = { expanded = !expanded }) {
+                    Text(stringResource(if (expanded) R.string.b6_hide else R.string.b6_show) + " (" + info.retained.size + ")")
+                }
+                if (expanded) info.retained.forEach { Text(displayPhone(it)) }
             }
         }
     }

@@ -83,6 +83,6 @@ private fun DeleteConfirmationDialog(
                 Text(stringResource(R.string.cancel))
             }
         },
-        text = { Text(text) }
+        text = { Text(text + "\n\n" + stringResource(R.string.b8_delete)) }
     )
 }

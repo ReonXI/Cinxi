@@ -1,4 +1,4 @@
-# Cinxi Beta 4
+# Cinxi Beta 9
 
 This personal fork continues Cinnamon Privacy Alpha 2. The original GPL license and upstream credits are included. Changes were made with AI assistance.
 
@@ -8,6 +8,74 @@ This personal fork continues Cinnamon Privacy Alpha 2. The original GPL license 
 2. Extract this archive to a new folder. Open the Cinxi folder containing settings.gradle.kts in Android Studio.
 3. Sync using compile SDK 37.2. This release selects Android Gradle plugin 9.4.0 for the Studio version that reported that limit. The Gradle wrapper is unchanged.
 4. Use the same build variant and signing key as your working build. For a normal Android Studio debug build, use the same Windows user and PC, select your phone and press Shift + F10. The application ID remains com.sosauce.cinnamon.privacy with the usual .debug suffix for debug builds. If Android reports a signature mismatch, stop and locate the old signing key. Uninstalling can erase local data.
+
+## Beta 9 • 1.6.0-cinxi-beta.9 (42)
+
+Apply the changes ZIP over Beta 8 at the project root beside settings.gradle.kts, or open the full source separately. Sync Gradle and keep your existing variant and signing key. If Studio targets an inactive launcher, choose Specified Activity and enter `com.sosauce.cinnamon.app.MainActivity`.
+
+- Hold the Messages tab to mark all received messages read, including archived and private chats. Hold Calls to clear missed calls. Confirm the action before it changes Android’s shared data. The + button floats over the list.
+- Automatic website previews are off by default. Hold an eligible message and pick Load preview for this visit. To opt in globally, use Settings → Messages → Website previews and review the privacy warning. Explicitly saved preferences are respected. A preview request can reveal your IP and access time to the site.
+- Use + → Draw and tap the pen colour for a vertical palette. Use the eraser while editing and the checkmark to save. Each save creates one image without the chat background. Drawings follow nearby messages. Reflow or deleting those messages can affect positioning.
+- Hold a drawing to hide, delete or attach it for MMS review. Hold a blank area to hide all drawings or confirm deletion of all drawings. Hiding expires when you leave. Earlier drawings have no message anchors. Access them through the blank-area menu.
+- Calendar chips show relative dates and your preferred time format. In a one-to-one conversation a birthday chip appears up to seven days ahead for favourites and two days ahead for other contacts. Tap it to review an event in your calendar. No automatic event creation or extra notifications.
+- Backup & restore has a single contact export and import pair. The VCF works with Google Contacts. Messages, calls and blocked numbers retain their separate formats.
+- Check on a phone before release. Scroll past a saved sketch and back, check blank-space holds, re-enter after hiding, verify preview consent and review a birthday draft. Test bulk read actions only with disposable unread items.
+
+### Dialer and navigation
+
+The tabs now run Dial, Calls, Messages, Contacts. The navigation bar shows new missed calls and unread messages. Private and archived threads are excluded. Dialer favorites use a horizontal strip with larger circular avatars. Recent contacts stay compact.
+
+In Blocking & spam, Block incomplete codes controls a trailing star such as `*121*`. Turning it off still requires confirmation for service codes. A normal numeric service code gets a closing #. Recognized caller ID prefixes, voicemail when provided by Android and supported special codes are handled separately. Review the full code and SIM in the confirmation before sending. A service code can cost money.
+
+### Messages
+
+- Use the note icon beside Archive to open the local Note to Self. Its arrow saves locally. A real SMS conversation with your own number remains separate.
+- The short-chat notice disappears when message rows fill the available height. Enable automatic previews in Settings → Messages → Website previews if desired. A request can reveal viewing time and IP address. Public HTTPS pages can supply text metadata. Other links may show only the domain and path. Private chats, blocked contacts, former numbers and recognized OTP messages skip automatic fetching. No cookies, redirects or scripts are used.
+- Tap a detected date to review a proposed calendar entry. Relative words use the message date. Examples include `tomorrow 14:30`, `demain 9h`, `ghodwa 13h30`, `غدوة 17:00`, `30/12/2026` and ISO dates. Check the title, time and place, then save in the calendar app.
+- In a chat choose + → Draw. Each save creates one local drawing anchored to chat content. Hold a drawing, choose Attach for MMS, review the draft and send normally. Saved drawings are local to the thread and outside the SMS backup. Deleting the thread through Cinxi removes its drawings.
+- In the one-to-one chat menu choose Cinxi mode. Agree with the other person first and enable it on both phones. There is no automatic detection or handshake. Hold a text message for a reply or reaction. The short suffix is ordinary message text, can add SMS segments and can appear in other apps, previews or backups. References use direction and a content checksum within loaded history. Missing or ambiguous matches show a placeholder. This is not an authenticated protocol. Emoji conversion is an independent per-number option.
+- Backup & restore includes VCF transfer to and from Google Contacts. Check account selection in Google Contacts to avoid unwanted syncing. Android supplies the shared phone call history on the same device. The call-log JSON file is for Cinxi. It does not import directly into Google Phone.
+
+### Device checks before distribution
+
+1. Sync and build the smooth variant. Verify the trailing-star toggle both ways. Cancel the confirmation without sending any purchase code.
+2. Test a private thread and a short chat with the keyboard open and closed. Review a calendar draft without saving. Test a public website and confirm that disabling previews removes cards.
+3. Save two drawings. Hold one and check that only it appears in an empty MMS draft. Check both sides of a Cinxi reply, including repeated messages.
+4. Export a small set of test contacts and preview a VCF import. Verify preferred numbers and the exclusion of private and former numbers.
+
+Drawing dependency [Sketchbook Compose](https://github.com/GetStream/sketchbook-compose) by Stream.IO, Inc. is licensed under Apache 2.0. Its license is included in app/src/main/assets/licenses/sketchbook.txt.
+
+## Beta 6 • 1.6.0-cinxi-beta.6 (39)
+
+Extract the changes ZIP over an unchanged Beta 5 project. For earlier versions use the full source. Keep the existing signing key and variant. Set the Android Studio launch target to Specified Activity and enter `com.sosauce.cinnamon.app.MainActivity` if Studio tries a disabled launcher alias.
+
+### Messages
+
+- Pinned conversations keep their separate strip. Favorite contacts, explicitly starred chats and conversations with starred messages rise above the remaining inbox, ordered by recent activity. A chat may still have a star if another source qualifies it.
+- Open conversation details to star a chat or turn on Private notifications. This covers the current linked threads. Cinxi requests a secret lock-screen notification and uses a generic count without previews, inline replies or bubbles. Messages remain available inside Cinxi. Review the setting if you link additional numbers later.
+- Save your own numbers under Me in Contacts. Search Messages for `me`, `self`, `note to self`, `moi` or `أنا`. A shortcut opens a thread without sending. Sending uses the actual SMS service. The separate notebook is still available.
+- Empty conversations and first messages show short prompts. Incoming messages can offer a copy action for unambiguous verification codes including Arabic text and numerals. Tap a message containing a complete service code to reveal Review in dialer.
+
+### Calls and contacts
+
+- Generic historical rejections and manual hang-ups use the red prohibition symbol. Known automatic screening decisions keep their own icons. Call logs cannot identify who rejected every older call.
+- Former numbers start collapsed. A match warns about possible reassignment on calls and in conversations. Existing restrictions stay in place. Private to Cinxi keeps a number available locally while excluding it from contact exports and WhatsApp shortcuts. Custom is last in the number type list.
+- Custom SIM names take priority. Distinct lines use carrier names. Matching carriers use two or three initial digits when available, otherwise the SIM slot. The full number is never used as an automatic label.
+- The dialer previews a final # for an eligible numeric service code and includes it when requesting confirmation. Incomplete input such as `*121*` disables calling. Caller-ID prefixes with a destination remain phone calls. Service requests require confirmation even when ordinary call confirmation is off. If an entry point cannot show a prompt it will not send the code.
+- About Cinxi links to GitHub Issues. Keep personal information out of reports.
+
+### Device checks
+
+Check an update over Beta 5 with both SIMs, a private conversation on the lock screen, and a former number saved for testing. Verify service code previews and cancel the confirmation dialog. Do not send a chargeable code to test the dialog.
+
+## Beta 5 • 1.6.0-cinxi-beta.5 (38)
+
+Apply the changes ZIP over Beta 4 only, or open the full source. Keep the same signing key and variant. If Android Studio targets RegularLauncher while the quiet icon is active, choose Specified Activity and enter `com.sosauce.cinnamon.app.MainActivity`.
+
+- Appearance → App theme offers Cinxi and System. The violet theme uses #9082FF icons, layered surfaces, rounded shapes and distinct title weights. Display mode still controls light, dark and AMOLED.
+- Calls shows the SIM nickname next to the time. If Android cannot match a line, the label reads SIM unknown. Use the three-dot menu for contact details.
+- The violet shushing cat means Cinxi selected Silence. Red means automatic rejection under Contacts only or Hidden callers. Other spam blocks and manual hang-ups retain their own symbols. Up to 2,000 decision timestamps are stored locally without phone numbers. There is no retroactive guessing.
+- Search examples include `today`, `yesterday`, `last week`, `date:this week`, `from:"Ahmed Ali" after:2026-12-01 before:2026-12-15`, and `date:26/12/2026`. From excludes outgoing calls. Before and after exclude the specified period. Weeks follow device locale. Use date for an exact day or period.
 
 ## Beta 4 • 1.6.0-cinxi-beta.4 (37)
 
@@ -275,7 +343,7 @@ For an existing Alpha 5, 6 or 7 checkout with the cumulative repair archive, ext
 - Settings → Privacy → Message keyword rules. One literal substring per line. Silent matches suppress the alert. Block moves the whole conversation, including a group thread, to Quarantine until you restore it. This does not add a permanent system block. Rules start empty and normally skip saved or unresolvable contacts. The sample tester checks phrases only. Existing system blocks, archived threads, contact restrictions, pause and exceptions still apply. Only SMS bodies and MMS plain text are checked. The app must receive the message to filter it.
 - Privacy also shows channel status and main-window frame totals for this process. Refresh after navigating. A 32 ms threshold flags substantial delays, not all missed frames. These numbers cannot identify the cause. No telemetry is uploaded.
 - Online icons are off by default. Enabling them requests /favicon.ico over HTTPS from a fixed set of public sites, without sending the address, message, contact name or a search query. Sites can see the request time and IP. No redirects. Successful icons are cached for 90 days and failed downloads for 30 days in private storage. Turning off the switch stops new requests. Existing photos win. Unsupported icons retain the normal fallback.
-- A check in a profile means a local directory match only. Phone numbers and sender names can be spoofed. The directory never bypasses filtering. 21621 alone has no assigned identity. A Free Fire or Garena snippet can suggest a possible match. The list is partial.
+- A check in a profile means a local directory match only. Phone numbers and sender names can be spoofed. The directory never bypasses filtering. 21621 has no assigned identity. Message contents do not establish sender identity. The list is partial.
 - Directory sources include https://www.gov.uk/foreign-travel-advice/tunisia/getting-help and https://www.interieur.gov.tn/actualite/3268 for emergency lines, https://www.ooredoo.tn/Personal/fr/nous-contacter and https://play.orange.tn/contact for mobile service, https://www.tunisietelecom.tn/ for telecom support, https://www.steg.com.tn/fr/centre-national-des-services-a-distance and https://www.sonede.com.tn/nous-contacter/ for utilities, https://www.poste.tn/ and https://www.tunisair.com/ for post and airline services. Local aliases and brand names are hints.
 
 ## Layout and contacts in Alpha 4

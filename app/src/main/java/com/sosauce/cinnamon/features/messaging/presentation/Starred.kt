@@ -28,7 +28,6 @@ internal fun InboxMenu(go: (Screen) -> Unit) {
                 DropdownMenuItem(text = { Text(stringResource(title)) },
                     leadingIcon = { Icon(painterResource(icon),null) },onClick = { menu = false; action() })
             }
-            option(R.string.x18_notes,R.drawable.messages_filled) { go(Screen.Notebook()) }
             option(R.string.x18_stars,R.drawable.ci18_star) { go(Screen.Saved()) }
             HorizontalDivider()
             option(R.string.archived,R.drawable.archive) { go(Screen.ArchivedThreads()) }

@@ -204,6 +204,7 @@ fun AboutConversationScreen(
                                     onHandleConversationActions = onHandleConversationActions
                                 )
                             }
+                            ChatControls((state.linkedThreads + state.threadId).filter { it > 0 }.toSet())
                             Spacer(Modifier.height(25.dp))
                             if (medias.isNotEmpty()) {
                                 SectionTitle(
@@ -446,3 +447,27 @@ private data class Action(
     val isDestructive: Boolean = false,
     val onClick: () -> Unit
 )
+
+@Composable
+private fun ChatControls(threads: Set<Long>) {
+    if (threads.isEmpty()) return
+    val notifications = org.koin.compose.koinInject<com.sosauce.cinnamon.core.telephony.message.MessageNotificationManager>()
+    val ids = threads.map { it.toString() }.toSet()
+    val privacy = com.sosauce.cinnamon.core.datastore.rememberPreference(
+        com.sosauce.cinnamon.core.datastore.PreferencesKeys.PRIVATE_CHATS, emptySet<String>())
+    val stars = com.sosauce.cinnamon.core.datastore.rememberPreference(
+        com.sosauce.cinnamon.core.datastore.PreferencesKeys.CHAT_STARS, emptySet<String>())
+    com.sosauce.nekobites.components.settings.SettingsGroup(title = stringResource(R.string.messages)) {
+        com.sosauce.nekobites.components.settings.SettingsSwitch(
+            title = stringResource(R.string.b6_saved), description = stringResource(R.string.b6_fav),
+            checked = ids.any { it in stars.value }, onCheckedChange = {
+                stars.value = if (it) stars.value + ids else stars.value - ids
+            })
+        com.sosauce.nekobites.components.settings.SettingsSwitch(
+            title = stringResource(R.string.b6_private), description = stringResource(R.string.b6_hint),
+            checked = ids.all { it in privacy.value }, onCheckedChange = {
+                privacy.value = if (it) privacy.value + ids else privacy.value - ids
+                if (it) threads.forEach { id -> notifications.hideThread(id) }
+            })
+    }
+}

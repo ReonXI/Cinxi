@@ -3,6 +3,9 @@
 package com.sosauce.cinnamon.core.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.semantics.*
 import androidx.compose.animation.core.animateFloatAsState
@@ -47,20 +50,23 @@ fun ScreenSelection(
     val currentScreen = LocalScreen.current
     val haptic = LocalHapticFeedback.current
     val colors = MaterialTheme.colorScheme
+    val badges by com.sosauce.cinnamon.core.datastore.rememberPreference(
+        com.sosauce.cinnamon.core.datastore.PreferencesKeys.ICON_COUNTS,true)
+    val counts = rememberTabCounts(currentScreen == Screen.Calls)
     val screens = listOf(
-        ScreenCategory(
-            screen = Screen.Conversations,
-            name = R.string.messages,
-            onClick = { onNavigate(Screen.Conversations) },
-            unselectedIcon = R.drawable.message_rounded,
-            selectedIcon = R.drawable.messages_filled
-        ),
         ScreenCategory(
             screen = Screen.Contacts,
             name = R.string.contacts,
             onClick = { onNavigate(Screen.Contacts) },
             unselectedIcon = R.drawable.contacts,
             selectedIcon = R.drawable.contacts_filled
+        ),
+        ScreenCategory(
+            screen = Screen.Conversations,
+            name = R.string.messages,
+            onClick = { onNavigate(Screen.Conversations) },
+            unselectedIcon = R.drawable.message_rounded,
+            selectedIcon = R.drawable.messages_filled
         ),
         ScreenCategory(
             screen = Screen.Calls,
@@ -103,16 +109,14 @@ fun ScreenSelection(
             val containerColor = if (active) colors.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent
             val contentColor = if (active) colors.onSecondaryContainer else colors.onSurfaceVariant
 
+            val calls = screen.screen == Screen.Calls
+            val canMark = calls || screen.screen == Screen.Conversations
+            var menu by remember(screen.screen) { mutableStateOf(false) }
+            if (menu) SeenActions(calls) { menu = false }
             Surface(
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                    dismiss()
-                    if (!active) screen.onClick()
-                },
                 shape = RoundedCornerShape(corner),
                 color = containerColor,
                 contentColor = contentColor,
-                interactionSource = interactionSource,
                 modifier = Modifier
                     .weight(weight)
                     .semantics {
@@ -128,15 +132,35 @@ fun ScreenSelection(
                 Row(
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 4.dp)
+                    modifier = Modifier.fillMaxHeight().fillMaxWidth()
+                        .combinedClickable(
+                            interactionSource = interactionSource,
+                            indication = androidx.compose.foundation.LocalIndication.current,
+                            onLongClickLabel = if (canMark) stringResource(if (calls) R.string.b9_calls else R.string.b9_read) else null,
+                            onLongClick = if (canMark) ({ menu = true }) else null,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                dismiss()
+                                if (!active) screen.onClick()
+                            })
+                        .padding(horizontal = 4.dp)
                 ) {
                     val icon = if (active) screen.selectedIcon else screen.unselectedIcon
-                    Icon(
-                        painter = painterResource(icon),
-                        contentDescription = if (active) null else stringResource(screen.name)
-                    )
+                    val count = when (screen.screen) {
+                        Screen.Calls -> counts.first
+                        Screen.Conversations -> counts.second
+                        else -> 0
+                    }
+                    androidx.compose.material3.BadgedBox(badge = {
+                        if (badges && count > 0) androidx.compose.material3.Badge {
+                            Text(if (count > 99) "99+" else count.toString())
+                        }
+                    }) {
+                        Icon(painter = painterResource(icon),
+                            contentDescription = if (active) null else stringResource(screen.name))
+                    }
                     if (active) {
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(if (badges && count > 0) (if (count > 99) 28.dp else 20.dp) else 6.dp))
                         Text(
                             text = stringResource(screen.name),
                             style = MaterialTheme.typography.labelMediumEmphasized,

@@ -205,7 +205,7 @@ fun DeleteMessagesDialog(
         },
         text = {
             Text(
-                text = stringResource(R.string.are_you_sure_irreversible)
+                text = stringResource(R.string.are_you_sure_irreversible) + "\n\n" + stringResource(R.string.b8_delete)
             )
         },
         icon = {

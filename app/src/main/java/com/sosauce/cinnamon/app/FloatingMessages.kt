@@ -62,6 +62,7 @@ internal object FloatingMessages {
         return try {
             val prefs = c.dataStore.data.first()
             if (prefs[Keys.BUBBLES] != true ||
+                thread.toString() in prefs[Keys.PRIVATE_CHATS].orEmpty() ||
                 PrivateBook.numberKey(address) !in prefs[Keys.BUBBLE_NUMBERS].orEmpty() ||
                 thread.toString() in prefs[Keys.QUARANTINE].orEmpty() ||
                 thread.toString() in prefs[Keys.BIN_THREADS].orEmpty()) return null
@@ -76,7 +77,7 @@ internal object FloatingMessages {
                     ?: return@withContext null
                 val bitmap = Bitmap.createBitmap(192,192,Bitmap.Config.ARGB_8888)
                 val canvas = Canvas(bitmap)
-                canvas.drawColor(0xFF5463EF.toInt())
+                canvas.drawColor(0xFF9082FF.toInt())
                 drawable.setBounds(31,31,161,161)
                 drawable.draw(canvas)
                 val launch = Intent(target).setClass(c,BubbleActivity::class.java).apply {

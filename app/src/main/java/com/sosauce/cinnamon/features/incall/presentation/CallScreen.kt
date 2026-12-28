@@ -360,6 +360,15 @@ private fun CallerInfo(
                 .fillMaxWidth()
                 .basicMarquee()
         )
+        val warningContext = androidx.compose.ui.platform.LocalContext.current
+        val former = androidx.compose.runtime.produceState(false,callUiState.number) {
+            value = false
+            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                com.sosauce.cinnamon.core.book.PrivateBook.isFormer(warningContext,callUiState.number)
+            }
+        }
+        if (former.value) Text(stringResource(R.string.b6_former),color = colors.error,
+            style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
         if (listed != null) Text(stringResource(R.string.beta_match),
             style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
         if (callUiState.networkName) Text(stringResource(R.string.ci11_cnap),

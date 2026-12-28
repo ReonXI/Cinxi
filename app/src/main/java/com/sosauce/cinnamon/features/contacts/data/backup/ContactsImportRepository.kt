@@ -163,12 +163,16 @@ class ContactsImportRepository(
     private fun VCard.toRawContactEdit(): RawContactEdit {
         val structuredName = structuredName
         val phones = telephoneNumbers.mapIndexedNotNull { index, tel ->
-            val number = tel.text ?: return@mapIndexedNotNull null
+            val number = (tel.text ?: tel.uri?.number)?.removePrefix("tel:")?.trim()?.takeIf { it.isNotEmpty() }
+                ?: return@mapIndexedNotNull null
             val custom = extendedProperties.firstOrNull { it.propertyName.equals("X-CINXI-LABEL-$index", true) }?.value
+                ?: tel.group?.let { group ->
+                    extendedProperties.firstOrNull { it.propertyName.equals("X-ABLabel",true) && it.group == group }?.value
+                }?.takeUnless { it.startsWith("_\$!<") || it == PrivateBook.LOCAL || it == PrivateBook.HISTORY }
             ContactPhone(
                 number = number,
                 customLabel = custom,
-                type = if (!custom.isNullOrBlank()) Phone.TYPE_CUSTOM else tel.types.firstOrNull()?.let {
+                type = if (!custom.isNullOrBlank()) Phone.TYPE_CUSTOM else tel.types.firstOrNull { it != TelephoneType.PREF }?.let {
                     when (it) {
                         TelephoneType.CELL -> Phone.TYPE_MOBILE
                         TelephoneType.HOME -> Phone.TYPE_HOME

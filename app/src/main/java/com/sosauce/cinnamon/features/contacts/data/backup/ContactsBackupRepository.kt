@@ -124,10 +124,16 @@ class ContactsBackupRepository(
         entity.phoneNumbers.forEachIndexed { index, phone ->
             if (phone.type == 0 && phone.customLabel in setOf(PrivateBook.HISTORY,PrivateBook.LOCAL)) return@forEachIndexed
             if (phone.type == 0) phone.customLabel?.takeIf { it.isNotBlank() }?.let {
-                vcard.addExtendedProperty("X-CINXI-LABEL-$index", it)
+                vcard.addExtendedProperty("X-CINXI-LABEL-${vcard.telephoneNumbers.size}", it)
             }
             val telephone = Telephone(com.sosauce.cinnamon.core.book.PrivateBook.numberKey(phone.number))
             mapPhoneType(phone.type)?.let { telephone.types.add(it) }
+            if (phone.isDefault && TelephoneType.PREF !in telephone.types) telephone.types.add(TelephoneType.PREF)
+            if (phone.type == Phone.TYPE_CUSTOM && !phone.customLabel.isNullOrBlank()) {
+                val group = "item${index + 1}"
+                telephone.group = group
+                vcard.addExtendedProperty("X-ABLabel",phone.customLabel.orEmpty()).group = group
+            }
             vcard.addTelephoneNumber(telephone)
         }
 

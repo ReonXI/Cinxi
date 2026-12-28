@@ -80,7 +80,7 @@ fun SettingsLookAndFeel(onNavigateToGlobalChatTheme: () -> Unit) {
     )
 
     SettingsGroup(title = stringResource(R.string.appearance)) {
-        SettingsPicker(title = stringResource(R.string.theme)) {
+        SettingsPicker(title = stringResource(R.string.b5_mode)) {
             items(themes, key = { it.value }, contentType = { "theme" }) { option ->
                 SelectableTile(
                     selected = theme == option.value,
@@ -98,7 +98,7 @@ fun SettingsLookAndFeel(onNavigateToGlobalChatTheme: () -> Unit) {
         }
         SettingsPicker(title = stringResource(R.string.b4_palette)) {
             items(listOf(true, false), key = { it.toString() }) { useBrand ->
-                val swatch = if (useBrand) Color(0xFF5463EF)
+                val swatch = if (useBrand) Color(0xFF9082FF)
                     else if (isSystemDark) anyDark.primary else anyLight.primary
                 SelectableTile(
                     selected = branded == useBrand, onClick = { branded = useBrand },

@@ -75,6 +75,11 @@ fun ContactProtectionSettings(onReport: () -> Unit) {
         }
     }
     HiddenCallerSetting()
+    var guardDial by rememberPreference(PreferencesKeys.GUARD_DIAL,true)
+    SettingsGroup(title = stringResource(R.string.b7_codes)) {
+        SettingsSwitch(title = stringResource(R.string.b7_guard),description = stringResource(R.string.b7_guard_hint),
+            checked = guardDial,onCheckedChange = { guardDial = it })
+    }
     if (choose) BreakPicker({ choose = false }) { breakUntil = it; choose = false }
     if (enabled && !paused && Build.VERSION.SDK_INT >= 29) SettingsGroup(title = stringResource(R.string.calls)) {
         SettingsSwitch(title = stringResource(R.string.x16_unsaved),

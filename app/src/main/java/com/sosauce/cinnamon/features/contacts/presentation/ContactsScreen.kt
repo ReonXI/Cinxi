@@ -174,21 +174,21 @@ fun ContactsScreen(
                 onNavigate = onNavigate
             )
         },
+        floatingActionButton = {
+            AnimatedVisibility(
+                visible = isDefaultApp && !sweetSelectState.isInSelectionMode,
+                enter = slideInVertically { it },
+                exit = slideOutVertically { it }
+            ) {
+                AnimatedFab(
+                    onClick = { onNavigate(Screen.ContactEditor(null)) },
+                    icon = R.drawable.add
+                )
+            }
+        },
         bottomBar = {
             MainSearchbar(
                 isInSelectionMode = sweetSelectState.isInSelectionMode,
-                fab = {
-                    AnimatedVisibility(
-                        visible = isDefaultApp,
-                        enter = slideInVertically { it },
-                        exit = slideOutVertically { it }
-                    ) {
-                        AnimatedFab(
-                            onClick = { onNavigate(Screen.ContactEditor(null)) },
-                            icon = R.drawable.add
-                        )
-                    }
-                },
                 selectedBar = {
                     ContactsSelectedBar(
                         modifier = Modifier.selfAlignHorizontally(),
@@ -246,6 +246,7 @@ fun ContactsScreen(
             ) {
                 LazyColumn(
                     state = tabScroll,
+                    contentPadding = PaddingValues(bottom = 80.dp),
                     modifier = Modifier.fillMaxSize().padding(paddingValues)
                 ) {
                     // selects the contact while in selection mode, opens it otherwise

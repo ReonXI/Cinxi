@@ -106,7 +106,8 @@ internal object MissedCalls {
         fun label(n: String): String {
             if (n.isBlank()) return c.getString(R.string.private_number)
             val name = runCatching { lookup.fetchContactDisplayName(n) }.getOrNull().orEmpty()
-            return mixedText(displayNameOrPhone(name,n))
+            return (if (PrivateBook.isFormer(c,n)) c.getString(R.string.b6_short) + " · " else "") +
+                mixedText(displayNameOrPhone(name,n))
         }
         val repeated = groups.size == 1 && groups.keys.first().isNotBlank()
         val single = if (locked) "" else if (count == 1) number.ifBlank { rows.firstOrNull()?.number.orEmpty() }

@@ -2,7 +2,7 @@
 
 package com.sosauce.cinnamon.features.messaging.presentation.conversation.components
 
-import com.sosauce.cinnamon.core.ui.components.rowDivider
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
@@ -68,7 +68,9 @@ fun Conversation(
     CuteListItem(
         onClick = onClick,
         onLongClick = onLongClick,
-        modifier = modifier.rowDivider(),
+        modifier = modifier.padding(horizontal = 8.dp,vertical = 1.dp),
+        backgroundColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = MaterialTheme.shapes.small,
         leadingContent = {
             AnimatedSelectedIcon(
                 isSelected = isSelected
@@ -128,6 +130,9 @@ fun Conversation(
             }
         }
     ) {
+        androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
+            if (conversation.starredChat) Icon(painterResource(R.drawable.ci18_star),
+                stringResource(R.string.b6_pin),Modifier.padding(end = 4.dp).size(16.dp),tint = MaterialTheme.colorScheme.primary)
         Text(
             text = com.sosauce.cinnamon.core.utils.mixedText(com.sosauce.cinnamon.core.utils.senderTitle(conversation.participants.singleOrNull()?.rawNumber, conversation.name, conversation.snippet)),
             style = if (conversation.read) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleMediumEmphasized,
@@ -135,6 +140,13 @@ fun Conversation(
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
         )
 
+        }
+        if (!conversation.read && conversation.participants.singleOrNull()?.let {
+                !it.former && !it.self && it.contactId == null && it.rawNumber.count(Char::isDigit) >= 7
+            } == true) Text(stringResource(R.string.b6_unread), style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (conversation.participants.any { it.former }) Text(stringResource(R.string.b6_short),
+            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error)
         conversation.participants.singleOrNull()?.let {
             com.sosauce.cinnamon.features.contacts.presentation.ServiceLabel(it.displayName, it.contactId)
         }

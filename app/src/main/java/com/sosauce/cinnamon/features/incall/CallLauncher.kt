@@ -3,6 +3,7 @@ package com.sosauce.cinnamon.features.incall
 import com.sosauce.cinnamon.settings.SimNames
 import com.sosauce.cinnamon.core.book.PrivateBook
 import android.annotation.SuppressLint
+import com.sosauce.cinnamon.core.datastore.dataStore
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -49,6 +50,17 @@ class CallLauncher(
     ): LaunchCallResult {
         if (confirmation != null && !confirmation.begin()) return LaunchCallResult.Failed
         return try {
+            val entered = number.trim()
+            val voicemail = if (entered.startsWith('*') || entered.startsWith('#')) {
+                runCatching { (forcedHandle?.let { simsRepository.subIdFor(it) }?.let { telephonyManager.createForSubscriptionId(it) }
+                    ?: telephonyManager).voiceMailNumber == entered }.getOrDefault(false)
+            } else false
+            val guardDial = if (entered.startsWith('*') && entered.endsWith('*') && !voicemail) try {
+                context.dataStore.data.first()[com.sosauce.cinnamon.core.datastore.PreferencesKeys.GUARD_DIAL] != false
+            } catch (_: java.io.IOException) { true } else true
+            val dial = if (voicemail) ServiceDial(entered) else serviceDial(number,guardDial)
+            if (dial.incomplete) return LaunchCallResult.Failed
+            val number = dial.value
             if (com.sosauce.cinnamon.features.messaging.data.model.opaqueSender(number)) return LaunchCallResult.Failed
             if (number.isBlank()) return LaunchCallResult.Failed
             if (!allowInCall && telecomManager.isInCall) return LaunchCallResult.Failed
@@ -82,7 +94,12 @@ class CallLauncher(
             if (!emergency && kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     PrivateBook.isRestricted(context, number)
                 }) return LaunchCallResult.Failed
-            if (number.isServiceCode()) {
+            if (dial.service) {
+                val guard = confirmation ?: return LaunchCallResult.Failed
+                val label = phoneAccountHandle?.let { simsRepository.displayLabel(it) }
+                guard.awaitConfirmation(number, label)
+                if (telecomManager.isInCall || (phoneAccountHandle != null &&
+                    phoneAccountHandle !in telecomManager.callCapablePhoneAccounts.orEmpty())) return LaunchCallResult.Failed
                 val wasMmi = if (phoneAccountHandle != null) {
                     telecomManager.handleMmi(number, phoneAccountHandle)
                 } else {
@@ -109,7 +126,7 @@ class CallLauncher(
                 )
                 if (confirmation != null && needsConfirmation(number, trigger)) {
                     val label = try {
-                        phoneAccountHandle?.let { SimNames.label(context,simsRepository.subIdFor(it),telecomManager.getPhoneAccount(it)?.label?.toString().orEmpty()) }
+                        phoneAccountHandle?.let { simsRepository.displayLabel(it) }
                     } catch (_: SecurityException) {
                         null
                     }
@@ -165,9 +182,6 @@ class CallLauncher(
     /**
      * USSD/MMI codes start with * or # and end with #.
      */
-    private fun String.isServiceCode(): Boolean =
-        length > 1 && (startsWith('*') || startsWith('#')) && endsWith('#')
-
     @SuppressLint("MissingPermission")
     private suspend fun resolvePhoneAccountHandle(number: String, forcedHandle: PhoneAccountHandle?): HandleResolution {
         if (forcedHandle != null) return HandleResolution.Use(forcedHandle)
@@ -176,7 +190,7 @@ class CallLauncher(
             val accounts = telecomManager.callCapablePhoneAccounts.orEmpty()
             val key = com.sosauce.cinnamon.core.utils.dialKey(number) + "|"
             val preferred = userPreferences.numberAccounts.first().firstOrNull { it.startsWith(key) }?.removePrefix(key)
-            val useOverride = preferred != null && (number.isServiceCode() || runCatching {
+            val useOverride = preferred != null && (serviceDial(number).service || runCatching {
                 !com.sosauce.cinnamon.core.utils.ContactPrivacyLookup.isEmergency(number)
             }.getOrDefault(false))
             if (useOverride) {
@@ -200,7 +214,7 @@ class CallLauncher(
         return simsRepository.fetchPhoneHandles().map { (account, handle) ->
             SimChoice(
                 handle = handle,
-                label = SimNames.label(context,simsRepository.subIdFor(handle),account.label?.toString().orEmpty()),
+                label = simsRepository.displayLabel(handle) ?: account.label?.toString().orEmpty(),
                 color = account.highlightColor
             )
         }

@@ -1,6 +1,8 @@
 package com.sosauce.cinnamon.features.contacts.presentation.components
 
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -49,4 +51,17 @@ fun FavoriteContact(
             )
         }
     )
+}
+@Composable
+internal fun DialFavorite(contact: CuteContact, modifier: Modifier, call: () -> Unit) {
+    val name = com.sosauce.cinnamon.core.utils.displayNameOrPhone(contact.displayName,
+        contact.phoneNumbers.firstOrNull()?.number.orEmpty())
+    Column(modifier.width(88.dp).clickable(onClick = call).padding(vertical = 6.dp),
+        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+        DefaultContactIcon(firstLetter = name.firstOrNull(), size = 68.dp,
+            contactPfp = contact.thumbnail ?: com.sosauce.cinnamon.core.utils.senderIcon(contact.phoneNumbers.firstOrNull()?.number))
+        Spacer(Modifier.height(6.dp))
+        androidx.compose.material3.Text(name,style = androidx.compose.material3.MaterialTheme.typography.labelLarge,
+            maxLines = 1,overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+    }
 }

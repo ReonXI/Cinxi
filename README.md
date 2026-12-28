@@ -1,4 +1,4 @@
-# Cinxi Beta 4
+# Cinxi Beta 9
 
 Open this folder in Android Studio. Read [the Cinxi upgrade guide](CINXI.md) before updating your phone. The [earlier fork notes](PRIVACY-FORK.md) describe the inherited privacy settings.
 

@@ -42,6 +42,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -124,27 +125,31 @@ fun ConversationsScreen(
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         topBar = {
-            com.sosauce.cinnamon.core.ui.components.searchbars.CuteSearchbar2(
-                textFieldState = textFieldState,
-                sortingMenu = {},
-                onNavigate = onNavigate
-            )
+            androidx.compose.foundation.layout.Column {
+                com.sosauce.cinnamon.core.ui.components.searchbars.CuteSearchbar2(
+                    textFieldState = textFieldState,
+                    sortingMenu = {},
+                    onNavigate = onNavigate
+                )
+                if (isDefaultSmsApp && state.searchQuery.trim().lowercase() in
+                    setOf("me","myself","self","note to self","notes","moi","أنا","انا")) SelfResults(onNavigate)
+            }
+        },
+        floatingActionButton = {
+            AnimatedVisibility(
+                visible = isDefaultSmsApp && !sweetSelectState.isInSelectionMode,
+                enter = slideInVertically { it },
+                exit = slideOutVertically { it }
+            ) {
+                AnimatedFab(
+                    onClick = { onNavigate(Screen.StartConversation) },
+                    icon = R.drawable.add
+                )
+            }
         },
         bottomBar = {
             MainSearchbar(
                 isInSelectionMode = sweetSelectState.isInSelectionMode,
-                fab = {
-                    AnimatedVisibility(
-                        visible = isDefaultSmsApp,
-                        enter = slideInVertically { it },
-                        exit = slideOutVertically { it }
-                    ) {
-                        AnimatedFab(
-                            onClick = { onNavigate(Screen.StartConversation) },
-                            icon = R.drawable.add
-                        )
-                    }
-                },
                 selectedBar = {
                     ConversationsSelectedBar(
                         modifier = Modifier.selfAlignHorizontally(),
@@ -219,7 +224,7 @@ fun ConversationsScreen(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxSize().padding(paddingValues),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 4.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 4.dp,bottom = if (isDefaultSmsApp) 80.dp else 4.dp),
                     state = listState
                 ) {
                     threadsList(
@@ -474,3 +479,39 @@ private fun CuteConversation.toDetailsScreen(searchQuery: String) = Screen.Conve
     threadId = threadId,
     searchQuery = if (matchingMessagesCount > 0) com.sosauce.cinnamon.features.messaging.data.repository.MessageFilter.parse(searchQuery)?.words ?: searchQuery else ""
 )
+
+@Composable
+private fun SelfResults(navigateTo: (Screen) -> Unit) {
+    val c = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val pending = remember { mutableStateOf(false) }
+    val lines by androidx.compose.runtime.produceState<List<String>?>(null,c) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            com.sosauce.cinnamon.core.book.PrivateBook.ownNumbers(c).filter {
+                it.isNotBlank() && !it.startsWith('*') && !it.startsWith('#')
+            }
+        }
+    }
+    if (lines?.isEmpty() == true) androidx.compose.material3.Text(
+        stringResource(R.string.b6_setup), Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+    lines.orEmpty().forEach { number ->
+        androidx.compose.material3.TextButton(enabled = !pending.value, onClick = {
+            pending.value = true
+            scope.launch {
+                try {
+                    val id = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        android.provider.Telephony.Threads.getOrCreateThreadId(c, setOf(number))
+                    }
+                    navigateTo(Screen.ConversationDetails(id))
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: RuntimeException) {
+                    android.widget.Toast.makeText(c,R.string.b6_failed,android.widget.Toast.LENGTH_SHORT).show()
+                } finally { pending.value = false }
+            }
+        }, modifier = Modifier.fillMaxWidth()) {
+            androidx.compose.material3.Text(stringResource(R.string.b6_open) + " · " +
+                com.sosauce.cinnamon.core.utils.displayPhone(number))
+        }
+    }
+}

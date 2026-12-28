@@ -1171,14 +1171,14 @@ private fun <T> ContactDataSection(
 private const val LocalType = -802
 private const val FormerType = -801
 private val PhoneTypes = listOf(
-    FormerType,
-    LocalType,
-    ContactsContract.CommonDataKinds.Phone.TYPE_CUSTOM,
     ContactsContract.CommonDataKinds.Phone.TYPE_MOBILE,
     ContactsContract.CommonDataKinds.Phone.TYPE_HOME,
     ContactsContract.CommonDataKinds.Phone.TYPE_WORK,
     ContactsContract.CommonDataKinds.Phone.TYPE_MAIN,
-    ContactsContract.CommonDataKinds.Phone.TYPE_OTHER
+    ContactsContract.CommonDataKinds.Phone.TYPE_OTHER,
+    LocalType,
+    FormerType,
+    ContactsContract.CommonDataKinds.Phone.TYPE_CUSTOM
 )
 
 private val EmailTypes = listOf(

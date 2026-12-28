@@ -11,6 +11,22 @@ import com.sosauce.cinnamon.features.phone.domain.CallType
 import com.sosauce.cinnamon.features.phone.domain.CuteCallLog
 import com.sosauce.cinnamon.features.phone.domain.CuteVoicemail
 
+private fun callHeading(context: Context, time: Long): String {
+    val zone = java.time.ZoneId.systemDefault()
+    val day = java.time.Instant.ofEpochMilli(time).atZone(zone).toLocalDate()
+    val now = java.time.LocalDate.now(zone)
+    val locale = java.util.Locale.getDefault()
+    val week = now.with(java.time.temporal.WeekFields.of(locale).dayOfWeek(), 1L)
+    val weekday = day.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, locale)
+    return when {
+        day == now -> context.getString(com.sosauce.cinnamon.R.string.b5_today)
+        day == now.minusDays(1) -> context.getString(com.sosauce.cinnamon.R.string.b5_yesterday)
+        day < now && day >= week -> context.getString(com.sosauce.cinnamon.R.string.b5_week) + " · " + weekday
+        day < week && day >= week.minusWeeks(1) -> context.getString(com.sosauce.cinnamon.R.string.b5_last) + " · " + weekday
+        else -> DateUtils.formatDateTime(context, time, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH)
+    }
+}
+
 fun CuteCallLogEntity.toDomain(context: Context): CuteCallLog {
 
 
@@ -32,7 +48,7 @@ fun CuteCallLogEntity.toDomain(context: Context): CuteCallLog {
         else -> CallPresentation.UNKNOWN
     }
 
-    val formattedDate = DateUtils.formatDateTime(context, date, DateUtils.FORMAT_ABBREV_MONTH)
+    val formattedDate = callHeading(context, date)
     val duration = if (duration <= 0) null else DateUtils.formatElapsedTime(duration)
 
     return CuteCallLog(

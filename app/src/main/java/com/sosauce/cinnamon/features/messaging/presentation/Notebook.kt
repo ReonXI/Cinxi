@@ -175,8 +175,7 @@ internal fun Notebook(initial: String,back: () -> Unit) {
                         .sortedWith(compareByDescending<Note> { it.pin }.thenByDescending { it.time })
                 }
                 success()
-            } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { Toast.makeText(c,R.string.x18_noteerror,Toast.LENGTH_LONG).show() }
+            } catch (e: CancellationException) { throw e } catch (_: Exception) { Toast.makeText(c,R.string.x18_noteerror,Toast.LENGTH_LONG).show() }
             finally { busy = false }
         }
     }
@@ -208,7 +207,7 @@ internal fun Notebook(initial: String,back: () -> Unit) {
             selected = uri
         }
     }
-    val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { attach(it) }
+    val openNoteFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { attach(it) }
     val record = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         if (it.resultCode == Activity.RESULT_OK) attach(it.data?.data)
     }
@@ -275,10 +274,10 @@ internal fun Notebook(initial: String,back: () -> Unit) {
         if (selected != null) InputChip(selected = true,onClick = { selected = null },label = { Text(label,maxLines = 1) },
             trailingIcon = { Icon(painterResource(R.drawable.cancel_filled),stringResource(R.string.delete)) })
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(enabled = !busy,onClick = { open.launch(arrayOf("*/*")) }) { Icon(painterResource(R.drawable.attach_file),stringResource(R.string.attach_file)) }
+            IconButton(enabled = !busy,onClick = { openNoteFile.launch(arrayOf("*/*")) }) { Icon(painterResource(R.drawable.attach_file),stringResource(R.string.attach_file)) }
             IconButton(enabled = !busy,onClick = {
                 try { record.launch(Intent(android.provider.MediaStore.Audio.Media.RECORD_SOUND_ACTION)) }
-                catch (_: android.content.ActivityNotFoundException) { open.launch(arrayOf("audio/*")) }
+                catch (_: android.content.ActivityNotFoundException) { openNoteFile.launch(arrayOf("audio/*")) }
             }) { Icon(painterResource(R.drawable.ci18_mic),stringResource(R.string.x18_record)) }
             OutlinedTextField(text,{ if (it.length <= 200000) text = it },Modifier.weight(1f),enabled = !busy,maxLines = 5,placeholder = { Text(stringResource(R.string.x18_write)) })
             FilledIconButton(enabled = !busy && (text.isNotBlank() || selected != null),onClick = {
@@ -309,7 +308,7 @@ internal fun Notebook(initial: String,back: () -> Unit) {
                         check(temp.renameTo(File(root,id)))
                     } finally { temp.deleteRecursively() }
                 }
-            }) { Icon(painterResource(R.drawable.add),stringResource(R.string.x18_save)) }
+            }) { Icon(painterResource(R.drawable.send_filled),stringResource(R.string.x18_save)) }
         }
     }
     alarm?.let { note -> ScheduleMessageDialog({ alarm = null }) { remind(c,it,note.id) } }

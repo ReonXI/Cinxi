@@ -40,6 +40,26 @@ object PrivateBook {
     val restricted = path("restricted")
     const val LOCAL = "Cinxi:local"
     const val LIST_ONLY = "_id NOT IN (SELECT CAST(v AS INTEGER) FROM meta WHERE k='me')"
+    fun isFormer(context: Context, number: String): Boolean {
+        val key = numberKey(number)
+        if (key.isBlank()) return false
+        return try {
+            context.contentResolver.query(data, arrayOf("_id"), "historic=1 AND match_key=?",
+                arrayOf(key), null)?.use { it.moveToFirst() } == true
+        } catch (_: android.database.SQLException) { false }
+    }
+
+    fun ownNumbers(context: Context): Set<String> {
+        val id = context.contentResolver.query(me,null,null,null,null)?.use {
+            if (it.moveToFirst()) it.getLong(0) else null
+        } ?: return emptySet()
+        return buildSet {
+            context.contentResolver.query(phones,arrayOf("match_key"),"contact_id=?",arrayOf(id.toString()),null)?.use {
+                while (it.moveToNext()) it.getString(0)?.takeIf(String::isNotBlank)?.let { key -> add(key) }
+            }
+        }
+    }
+
     fun isRestricted(context: Context, number: String, external: Boolean = false): Boolean {
         if (number.isBlank()) return false
         val base = android.telephony.PhoneNumberUtils.extractNetworkPortion(number)

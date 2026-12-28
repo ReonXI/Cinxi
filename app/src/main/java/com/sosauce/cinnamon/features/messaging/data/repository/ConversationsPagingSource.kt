@@ -14,6 +14,7 @@ import kotlinx.coroutines.CancellationException
 class ConversationsPagingSource(
     private val conversationsRepository: ConversationsRepository,
     private val extraSelection: String?,
+    private val priority: Set<Long> = emptySet(),
     private val onLoaded: () -> Unit = {}
 ) : PagingSource<Int, CuteConversationEntity>() {
 
@@ -21,7 +22,7 @@ class ConversationsPagingSource(
         val (offset, limit) = params.toOffsetAndLimit()
 
         return try {
-            val page = conversationsRepository.getConversationsPage(extraSelection, offset, limit)
+            val page = conversationsRepository.getConversationsPage(extraSelection, offset, limit, priority)
             val loadedEnd = offset + page.messages.size
             onLoaded()
 

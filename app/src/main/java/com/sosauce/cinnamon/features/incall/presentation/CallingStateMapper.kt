@@ -136,7 +136,7 @@ class CallingStateMapper(
             }
             CuteSimCard(
                 subId = activeSubInfo?.subscriptionId ?: subId,
-                name = activeSubInfo?.displayName?.toString() ?: "SIM $subId",
+                name = simsRepository.displayLabel(handle) ?: activeSubInfo?.displayName?.toString().orEmpty(),
                 carrierName = activeSubInfo?.carrierName?.toString() ?: "",
                 color = activeSubInfo?.iconTint ?: 0
             )

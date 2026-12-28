@@ -4,6 +4,7 @@ package com.sosauce.cinnamon.features.phone.presentation.logs
 
 import androidx.compose.foundation.layout.widthIn
 import android.content.ClipData
+import com.sosauce.cinnamon.features.phone.domain.ScreeningMark
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -96,13 +97,13 @@ fun CallLogItem(
     var showBlockDialog by remember { mutableStateOf(false) }
     val canUseNumber = callLog.presentation == CallPresentation.ALLOWED
     val endedByUser = stringResource(R.string.ci11_ended)
-    val networkName = stringResource(R.string.ci11_network)
+    val mark = callLog.screening
     val icon = when (callLog.callType) {
         CallType.INCOMING -> R.drawable.arrow_315
         CallType.OUTGOING -> R.drawable.arrow_45
         CallType.MISSED -> R.drawable.call_missed
         CallType.USER_ENDED -> R.drawable.block
-        CallType.REJECTED -> R.drawable.ci11_hangup
+        CallType.REJECTED -> R.drawable.block
         CallType.BLOCKED -> R.drawable.ic_screened
     }
 
@@ -110,8 +111,8 @@ fun CallLogItem(
     val iconColor = when (callLog.callType) {
         CallType.INCOMING, CallType.OUTGOING -> if (isDarkTheme) Color(0xFF81C784) else Color(0xFF2E7D32)
         CallType.MISSED -> MaterialTheme.colorScheme.error
-        CallType.USER_ENDED -> if (isDarkTheme) Color(0xFFFF7777) else Color(0xFFC62828)
-        CallType.BLOCKED, CallType.REJECTED -> MaterialTheme.colorScheme.onSurfaceVariant
+        CallType.USER_ENDED, CallType.REJECTED -> if (isDarkTheme) Color(0xFFFF7777) else Color(0xFFC62828)
+        CallType.BLOCKED -> MaterialTheme.colorScheme.onSurfaceVariant
     }
 
 
@@ -353,12 +354,6 @@ fun CallLogItem(
                 },
                 trailingContent = {
                     Row {
-                        callLog.contactId?.takeUnless { isInSelectionMode }?.let { id ->
-                            IconButton(onClick = { onNavigate(Screen.ContactDetails(id)) }) {
-                                Icon(androidx.compose.ui.res.painterResource(R.drawable.contacts),
-                                    stringResource(R.string.ci8_view))
-                            }
-                        }
                         IconButton(
                             onClick = { showMoreOptions = true },
                             shapes = IconButtonDefaults.shapes(),
@@ -385,23 +380,36 @@ fun CallLogItem(
                     maxLines = 1,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                 )
+                if (callLog.former) Text(stringResource(R.string.b6_short), color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.labelMedium)
                 com.sosauce.cinnamon.features.contacts.presentation.ServiceLabel(callLog.displayName, callLog.contactId)
                 Row(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant) {
                         Icon(
-                            painter = painterResource(icon),
-                            contentDescription = if (callLog.callType == CallType.USER_ENDED) stringResource(R.string.ci11_ended) else null,
-                            tint = iconColor,
-                            modifier = Modifier.size(20.dp)
+                            painter = painterResource(if (mark == null) icon else R.drawable.ci_tile_on),
+                            contentDescription = when (mark) {
+                                ScreeningMark.SILENCED -> stringResource(R.string.b5_silent)
+                                ScreeningMark.DECLINED -> stringResource(R.string.b5_reject)
+                                null -> when (callLog.callType) {
+                                    CallType.USER_ENDED -> endedByUser
+                                    CallType.REJECTED -> stringResource(R.string.decline)
+                                    else -> null
+                                }
+                            },
+                            tint = when (mark) {
+                                ScreeningMark.SILENCED -> Color(0xFF9082FF)
+                                ScreeningMark.DECLINED -> if (isDarkTheme) Color(0xFFFF686F) else Color(0xFFC62828)
+                                null -> iconColor
+                            },
+                            modifier = Modifier.size(if (mark == null) 20.dp else 24.dp)
                         )
                         Spacer(Modifier.width(5.dp))
                         Text(
                             text = buildString {
                                 append(callLog.time)
                                 if (callLog.callType == CallType.USER_ENDED) append(" · " + endedByUser)
-                                if (callLog.hasCarrierName) append(" · " + networkName)
                                 if (callLog.duration != null && (callLog.callType == CallType.INCOMING || callLog.callType == CallType.OUTGOING)) {
                                     append(" · ")
                                     append(callLog.duration)
@@ -412,20 +420,20 @@ fun CallLogItem(
                             style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum")
                         )
                     }
-                    val locationInfo = if (canUseNumber) com.sosauce.cinnamon.core.utils.numberDisplay(callLog.number) else null
-                    val locationText = locationInfo?.label(java.util.Locale.getDefault(), showFlag = callLog.contactId != null)
-                        ?: callLog.location?.takeIf { canUseNumber && locationInfo?.region == null && !callLog.number.trim().startsWith("+") && !callLog.number.trim().startsWith("00") }
-                    locationText?.let { location ->
-                        Spacer(Modifier.width(2.dp))
-                        Text(
-                            text = location,
-                            maxLines = 1,
-                            modifier = Modifier.widthIn(max = 86.dp),
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        )
+                    Spacer(Modifier.width(6.dp))
+                    Row(
+                        modifier = Modifier.widthIn(max = 112.dp)
+                            .background(MaterialTheme.colorScheme.secondaryContainer, CircleShape)
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(painterResource(R.drawable.sim_card), null,
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(14.dp))
+                        Text(callLog.sim?.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.b5_sim),
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            style = MaterialTheme.typography.labelMedium, maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     }
                 }
                 callLog.note?.let { note ->
@@ -445,41 +453,6 @@ fun CallLogItem(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             ),
                             maxLines = 1,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                        )
-                    }
-                }
-                callLog.sim?.let { sim ->
-                    val simColor = sim.color?.let { Color(it) } ?: LocalContentColor.current
-                    val contentColor = if (simColor.luminance() > 0.5f) Color.Black else Color.White
-
-                    Row(
-                        modifier = Modifier
-                            .padding(
-                                vertical = 5.dp
-                            )
-                            .background(
-                                color = simColor,
-                                shape = CircleShape
-                            )
-                            .padding(
-                                horizontal = 10.dp,
-                                vertical = 7.dp
-                            ),
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.sim_card),
-                            contentDescription = null,
-                            tint = contentColor,
-                            modifier = Modifier.size(17.dp)
-                        )
-                        Text(
-                            text = sim.name, maxLines = 1,
-                            style = MaterialTheme.typography.labelMediumEmphasized.copy(
-                                color = contentColor
-                            ),
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                         )
                     }

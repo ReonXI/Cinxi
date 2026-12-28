@@ -201,3 +201,77 @@ assert 'ICON_COUNTS, true' in single('SettingsLookAndFeel')
 assert manager.count('.countIncoming(count, counts)') == 3 and 'EXTRA_INCOMING_COUNT' in manager
 assert '.setNumber(if (counts) total else 0)' in single('MissedCallReceiver')
 print('Beta 4 tile independence, hidden call guards, palette and notification count paths checked.')
+
+row = single('CallLogItem')
+assert 'callLog.sim?.name' in row and 'networkName' not in row
+assert 'R.drawable.ci_tile_on' in row and '0xFF9082FF' in row and 'ScreeningMark.DECLINED' in row
+assert 'CallMarks.save' in single('CallService') and 'CallMarks.save' in single('CallScreeningService')
+repo = single('CallLogsRepository')
+assert 'account == cursor.getString(columns.subId)' in repo and 'screening(time,type) == screening(next,type)' in repo
+assert 'searchSelection(query)' in single('CallLogsViewModel') and 'CallQuery.parse(input)' in repo
+assert '0xFF9082FF' in single('CinxiStyle') and '#9082FF' in (res/'values/ic_launcher_background.xml').read_text()
+print('Beta 5 checks passed for SIM labels, screening marks, grouping, call search wiring and violet theme.')
+
+# Beta 6
+assert 'CallType.REJECTED -> R.drawable.block' in row
+assert 'ci11_hangup' not in row
+assert 'github.com/reonxi/cinxi/issues' in single('SettingsScreen')
+assert 'if (expanded) info.retained' in single('ContactChannels')
+types = single('EditContactScreen').split('private val PhoneTypes = listOf(')[1].split(')')[0]
+assert types.strip().endswith('TYPE_CUSTOM') and types.strip().splitlines()[0].endswith('TYPE_MOBILE,')
+assert 'guard.awaitConfirmation(number, label)' in launcher
+assert launcher.index('guard.awaitConfirmation') < launcher.index('telecomManager.handleMmi') < launcher.index('telecomManager.placeCall(serviceCode')
+assert 'number.isServiceCode()' not in launcher
+assert '&& !dial.incomplete' in single('DialerScreen')
+assert 'PRIVATE_CHATS' in manager and 'PRIVATE_CHATS' in single('FloatingMessages')
+assert 'privateChat' in manager and 'VISIBILITY_SECRET' in manager
+assert 'favoriteThreads' in single('ConversationsRepository') and 'priority = stars' in single('ConversationsViewModel')
+assert 'messageServices(body)' in single('ConversationDetailsScreen')
+assert 'PrivateBook.isFormer' in single('CallScreen')
+assert 'SimNames.label(context,id,auto)' in single('SimsRepository')
+print('Beta 6 inbox, privacy, former numbers, SIM names, code confirmation and call icons checked.')
+
+# Beta 7
+assert 'Screen.Dialer(), Screen.Calls, Screen.Conversations, Screen.Contacts' in single('MainSearchbar')
+assert 'rememberTabCounts' in single('ScreenSelection') and 'PRIVATE_CHATS' in single('TabCounts')
+assert 'guardDial' in launcher and 'confirmation ?: return LaunchCallResult.Failed' in launcher
+assert 'guard.awaitConfirmation' in launcher and 'GUARD_DIAL' in single('DialerScreen')
+assert 'size = 68.dp' in single('FavoriteContact')
+assert 'getSketchbookBitmap()' in single('SketchShelf') and 'addAttachmentsIfNotTooLarge(listOf(uri))' in single('ConversationBottomBar')
+assert 'io.getstream:sketchbook' in (root/'gradle/libs.versions.toml').read_text()
+assert 'Intent.ACTION_INSERT' in single('MessageCards') and 'CalendarContract.Events.CONTENT_URI' in single('MessageCards')
+assert 'endpointIdentificationAlgorithm = "HTTPS"' in single('SiteInfo')
+assert 'addresses.any { !publicAddress(it) }' in single('SiteInfo')
+assert 'LocalPreviews provides loadSites' in single('ConversationDetailsScreen')
+assert 'differentPeer' in single('ConversationBottomBar') and 'singleOrNull' in single('ChatTools')
+assert 'X-ABLabel' in single('ContactsImportRepository') and 'X-ABLabel' in single('ContactsBackupRepository')
+print('Beta 7 navigation, dial guard, sketches, event drafts, preview guards, replies and VCF source checks passed.')
+
+# Beta 8
+detail8 = single('ConversationDetailsScreen')
+assert 'verticalArrangement = Arrangement.Top' in detail8 and 'options != null' in detail8
+assert 'copy(service)' not in detail8 and 'navigate(Screen.Dialer(service))' in detail8
+assert 'backgroundColor = Color.Transparent' in single('SketchShelf') and 'b8_hide' in single('SketchShelf')
+assert 'garena' not in single('SenderDirectory').lower()
+assert 'b8_delete' in single('DeleteConversationsDialog')
+assert 'card?.image' in single('MessageCards') and 'host.equals(u.host,true)' in single('SiteInfo')
+assert 'isDefaultDialerApp' in single('SeenActions') and 'isDefaultSmsApp' in single('SeenActions')
+assert 'postTime <= now' in single('SeenActions') and 'now/1000L' in single('SeenActions')
+print('Beta 8 chat, sender labels, code actions, previews and seen controls checked.')
+
+# Beta 9
+tabs9 = single('ScreenSelection')
+assert 'SeenActions(calls)' in tabs9 and 'onLongClick =' in tabs9
+assert 'SeenActions(' not in single('SettingsScreen')
+assert 'floatingActionButton =' in single('ConversationsScreen') and 'fab()' not in single('MainSearchbar')
+assert 'PreferencesKeys.PREVIEWS,false' in single('SettingsMessages')
+assert 'PreferencesKeys.PREVIEWS) == true' in detail8 and 'LocalManualSites' in detail8
+assert 'b9_load' in detail8 and 'b7_preview_hint' in single('SettingsMessages')
+assert 'b7_preview_warning' not in single('MessageCards') + single('ChatTools')
+assert 'setEraseMode(' in single('SketchShelf') and 'b7_shelf' not in single('SketchShelf')
+assert 'viewportEndOffset - row.offset - row.size' in single('InkPosition')
+assert 'ink.hidden' in single('InkPosition') and 'inkHold' in detail8
+assert 'BirthdayChip(state)' in detail8 and 'if (favorite) 7L else 2L' in single('MessageCards')
+assert single('SettingsBackup').count('showContactsDialog = true') == 1
+assert single('SettingsBackup').count('contactsImportPicker.launch') == 1
+print('Beta 9 tab actions, chat drawings, previews, calendar, floating buttons and VCF paths checked.')

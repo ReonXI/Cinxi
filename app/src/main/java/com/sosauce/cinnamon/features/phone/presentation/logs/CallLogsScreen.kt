@@ -147,7 +147,6 @@ fun CallLogsScreen(
         bottomBar = {
             MainSearchbar(
                 isInSelectionMode = sweetSelectState.isInSelectionMode,
-                fab = {},
                 selectedBar = {
                     // loaded logs only
                     val items =

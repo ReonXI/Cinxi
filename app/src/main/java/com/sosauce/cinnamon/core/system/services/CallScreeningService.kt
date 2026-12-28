@@ -46,6 +46,9 @@ class CuteCallScreeningService : CallScreeningService() {
             com.sosauce.cinnamon.core.utils.QuietCalls.note(callDetails.handle?.schemeSpecificPart.orEmpty(),
                 callDetails.creationTimeMillis, quiet)
             respondToCall(callDetails, response)
+            if (reason == BlockReason.UNKNOWN) {
+                com.sosauce.cinnamon.core.utils.CallMarks.save(applicationContext,callDetails.creationTimeMillis,!quiet)
+            }
             if (!quiet && reason != null) ScreeningHistory.record(applicationContext,
                 callDetails.handle?.schemeSpecificPart.orEmpty(),reason)
         }

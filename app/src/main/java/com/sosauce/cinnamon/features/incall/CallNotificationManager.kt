@@ -84,7 +84,7 @@ class CallNotificationManager(
             .setSilent(true).setPriority(NotificationCompat.PRIORITY_LOW)
             .setOngoing(true).setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setContentIntent(pendingIntent)
-            .addAction(R.drawable.ci11_hangup,context.getString(R.string.decline),declinePendingIntent)
+            .addAction(R.drawable.block,context.getString(R.string.decline),declinePendingIntent)
             .addAction(R.drawable.phone,context.getString(R.string.answer),acceptPendingIntent)
             .build()
         val builder = NotificationCompat.Builder(context, CALLS_CHANNEL_ID)
@@ -194,9 +194,13 @@ class CallNotificationManager(
         )
 
 
+        val former = withContext(Dispatchers.IO) {
+            com.sosauce.cinnamon.core.book.PrivateBook.isFormer(context,callerNumber)
+        }
         return Person.Builder()
             .setIcon(icon)
-            .setName(com.sosauce.cinnamon.core.utils.notificationTitle(name, callerNumber, context))
+            .setName(if (former) context.getString(R.string.b6_short) + " · " + name
+                else com.sosauce.cinnamon.core.utils.notificationTitle(name, callerNumber, context))
             .build()
     }
 

@@ -76,7 +76,6 @@ fun MyProfileCard(onNavigate: (Screen) -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val resolver = context.contentResolver
     val scope = rememberCoroutineScope()
-    var menu by remember { mutableStateOf(false) }
     val owner by produceState<Owner?>(null,context) {
         resolver.observe(PrivateBook.contacts).collect {
             value = withContext(Dispatchers.IO) {
@@ -87,10 +86,8 @@ fun MyProfileCard(onNavigate: (Screen) -> Unit) {
         }
     }
     val previous by rememberPreference(PreferencesKeys.PROFILE_URI,"")
-    val oldName by rememberPreference(PreferencesKeys.MY_PROFILE,"")
     var busy by remember { mutableStateOf(false) }
     fun openProfile() {
-        menu = false
         if (busy) return
         busy = true
         scope.launch {
@@ -126,23 +123,20 @@ fun MyProfileCard(onNavigate: (Screen) -> Unit) {
                     created
                 }
                 onNavigate(Screen.ContactDetails(id))
-            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-            catch (_: Exception) {
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) {
                 android.widget.Toast.makeText(context,R.string.ci10_guard_error,android.widget.Toast.LENGTH_LONG).show()
             } finally { busy = false }
         }
     }
     Box {
         Surface(modifier = Modifier.size(48.dp).clip(androidx.compose.foundation.shape.CircleShape)
-            .combinedClickable(onLongClick = { openProfile() },onClick = { menu = true }),
+            .combinedClickable(onLongClick = { openProfile() },onLongClickLabel = stringResource(R.string.my_profile),
+                onClickLabel = stringResource(R.string.settings),onClick = { onNavigate(Screen.Settings) }),
             shape = androidx.compose.foundation.shape.CircleShape,color = MaterialTheme.colorScheme.secondaryContainer
         ) { ProfilePhoto(owner?.photo ?: previous) }
-        DropdownMenu(expanded = menu,onDismissRequest = { menu = false }) {
-            DropdownMenuItem(text = { Text((owner?.name ?: oldName.substringBefore('\n')).ifBlank {
-                stringResource(R.string.my_profile)
-            },maxLines = 1) },onClick = { openProfile() })
-            DropdownMenuItem(text = { Text(stringResource(R.string.settings)) },
-                onClick = { menu = false; onNavigate(Screen.Settings) })
+        Surface(Modifier.align(androidx.compose.ui.Alignment.BottomEnd).size(20.dp),
+            shape = androidx.compose.foundation.shape.CircleShape,color = MaterialTheme.colorScheme.surface) {
+            Icon(painterResource(R.drawable.settings_filled),null,Modifier.padding(2.dp))
         }
     }
 }
@@ -187,7 +181,6 @@ fun ContactExtras(contact: CuteContact) {
 @Composable
 fun NumberSim(number: String, compact: Boolean = false) {
     val repository = koinInject<SimsRepository>()
-    val aliasContext = androidx.compose.ui.platform.LocalContext.current
     var saved by rememberPreference(PreferencesKeys.NUMBER_ACCOUNTS, emptySet<String>())
     val prefix = dialKey(number) + "|"
     if (prefix.length <= 1 || '|' in number) return
@@ -197,7 +190,7 @@ fun NumberSim(number: String, compact: Boolean = false) {
         if (!menuOpen && selected == null) return@produceState
         value = withContext(Dispatchers.IO) {
             repository.fetchPhoneHandles().entries.associate { (account, handle) ->
-                (handle.componentName.flattenToString() + "|" + handle.id) to SimNames.label(aliasContext,repository.subIdFor(handle),account.label?.toString().orEmpty())
+                (handle.componentName.flattenToString() + "|" + handle.id) to (repository.displayLabel(handle) ?: account.label?.toString().orEmpty())
             }
         }
     }

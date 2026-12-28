@@ -77,7 +77,11 @@ fun ConversationTopBar(
             Text(stringResource(android.R.string.ok))
         } }
     )
+    var options by remember(state.threadId) { mutableStateOf(false) }
+    val peer = com.sosauce.cinnamon.features.messaging.presentation.conversation.cinxiPeer(state)
+    if (options && peer != null) com.sosauce.cinnamon.features.messaging.presentation.conversation.PeerOptions(peer) { options = false }
     val actions = listOfNotNull(
+        if (peer == null) null else MoreOptions(onClick = { options = true },text = R.string.b7_mode,icon = R.drawable.ci_bubble_off),
         MoreOptions(onClick = { onNavigate(Screen.Saved((state.linkedThreads + state.threadId).distinct())) },text = R.string.x18_stars,icon = R.drawable.ci18_star),
         MoreOptions(
             onClick = { onHandleConversationActions(ConversationActions.OpenSearch) },
@@ -173,7 +177,8 @@ fun ConversationTopBar(
                 state.participants.singleOrNull()?.let {
                     com.sosauce.cinnamon.features.contacts.presentation.ServiceLabel(it.displayName, it.contactId, it.rawNumber, profile = true)
                 }
-                val subtitle = if (state.participants.isGroupChat()) {
+                val subtitle = if (state.participants.any { it.former }) stringResource(R.string.b6_former)
+                else if (state.participants.isGroupChat()) {
                     pluralStringResource(
                         R.plurals.participants_count,
                         state.participants.size,

@@ -207,7 +207,7 @@ class ContactDetailsViewModel(
                 val number = _simPicker.value?.number ?: return
                 _simPicker.update { null }
                 viewModelScope.launch {
-                    if (callLauncher.launchCall(number, action.sim.handle) == LaunchCallResult.NotAllowed) {
+                    if (callLauncher.launchCall(number, action.sim.handle, confirmation = if (com.sosauce.cinnamon.features.incall.serviceDial(number).service) callConfirmation else null) == LaunchCallResult.NotAllowed) {
                         _events.send(ContactDetailsEvent.RequestDefaultDialer)
                     }
                 }

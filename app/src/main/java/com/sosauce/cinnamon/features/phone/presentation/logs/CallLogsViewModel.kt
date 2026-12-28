@@ -70,8 +70,10 @@ class CallLogsViewModel(
     // default dialer, so everything depending on it restarts when this changes
     private val isDefaultDialer = MutableStateFlow(true)
 
-    private val callLogChanges = isDefaultDialer
-        .flatMapLatest { callLogsRepository.observeCallLogChanges() }
+    private val day = MutableStateFlow(java.time.LocalDate.now())
+    private val callLogChanges = combine(
+        isDefaultDialer.flatMapLatest { callLogsRepository.observeCallLogChanges() }, day
+    ) { _, _ -> Unit }
 
     private val searchQuery = snapshotFlow { textFieldState.text.toString().trim() }
         .debounce { if (it.isBlank()) 0L else 180L }
@@ -79,16 +81,16 @@ class CallLogsViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
 
     /**
-     * Ids of the call logs matching the search query, null when not searching
+     * Provider selection matching the search query, null when not searching
      */
-    private val searchResults: Flow<Set<Long>?> = searchQuery
+    private val searchResults: Flow<String?> = searchQuery
         .flatMapLatest { query ->
             if (query.isBlank()) {
                 flowOf(null)
             } else {
                 // refresh results when the call log changes
                 callLogChanges
-                    .mapLatest { callLogsRepository.searchCallLogIds(query) }
+                    .mapLatest { callLogsRepository.searchSelection(query) }
             }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
@@ -96,11 +98,7 @@ class CallLogsViewModel(
     private val selection: Flow<String?> = combine(searchResults, filter) { results, filter ->
         listOfNotNull(
             filter.toSelection(),
-            results?.let { ids ->
-                if (ids.isEmpty()) "0" // nothing matches
-                // ids are numeric, so they can be inlined safely (avoids SQLite's bound-variable limit)
-                else "${CallLog.Calls._ID} IN (${ids.joinToString(",")})"
-            }
+            results
         ).joinToString(" AND ").ifEmpty { null }
     }.distinctUntilChanged()
 
@@ -150,6 +148,20 @@ class CallLogsViewModel(
         .cachedIn(viewModelScope)
 
     init {
+        viewModelScope.launch {
+            while (true) {
+                val now = java.time.ZonedDateTime.now()
+                if (day.value != now.toLocalDate()) {
+                    day.value = now.toLocalDate()
+                    pagingSourceFactory?.invalidate()
+                }
+                val midnight = now.toLocalDate().plusDays(1).atStartOfDay(now.zone)
+                kotlinx.coroutines.delay(java.time.Duration.between(now, midnight).toMillis().coerceAtLeast(1000L))
+            }
+        }
+        viewModelScope.launch {
+            com.sosauce.cinnamon.settings.SimNames.changes.collectLatest { pagingSourceFactory?.invalidate() }
+        }
         viewModelScope.launch {
             isDefaultDialer.collectLatest {
                 // no-op the first time, nothing is paged yet
@@ -223,7 +235,7 @@ class CallLogsViewModel(
                 val number = _simPicker.value?.number ?: return
                 _simPicker.update { null }
                 viewModelScope.launch {
-                    if (callLauncher.launchCall(number, action.sim.handle) == LaunchCallResult.NotAllowed) {
+                    if (callLauncher.launchCall(number, action.sim.handle, confirmation = if (com.sosauce.cinnamon.features.incall.serviceDial(number).service) callConfirmation else null) == LaunchCallResult.NotAllowed) {
                         _events.send(CallLogsEvent.RequestDefaultDialer)
                     }
                 }

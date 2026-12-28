@@ -206,7 +206,7 @@ private fun MemoryCall(name: String, clip: Clip?, photo: Uri?, end: () -> Unit) 
                 })
                 Spacer(Modifier.height(42.dp))
                 Button(onClick = end,colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) {
-                    Icon(painterResource(R.drawable.ci11_hangup),null)
+                    Icon(painterResource(R.drawable.block),null)
                     Spacer(Modifier.width(10.dp))
                     Text(stringResource(R.string.x16_end))
                 }

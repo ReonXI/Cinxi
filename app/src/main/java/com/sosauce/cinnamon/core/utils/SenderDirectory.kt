@@ -67,13 +67,10 @@ private val global = buildMap<String, Listing> {
     add(R.string.ci11_discord,"discord.com","Discord")
     add(R.string.ci11_signal,"signal.org","Signal")
     add(R.string.ci5_steam, "store.steampowered.com", "Steam","Steam Guard")
-    add(R.string.ci5_garena, "ff.garena.com", "Garena","Free Fire")
 }
 
-private fun listing(address: String?, body: String = ""): Listing? {
+private fun listing(address: String?): Listing? {
     if (address.isNullOrBlank()) return null
-    if (HomeCountry.iso == "TN" && address.trim() == "21621" && (body.contains("free fire", true) || body.contains("garena", true)))
-        return Listing(R.string.ci5_possible, "ff.garena.com")
     val raw = address.trim().lowercase()
     global[raw]?.let { return it }
     val key = dialKey(raw)
@@ -121,7 +118,7 @@ fun senderTitle(address: String?, original: String, body: String = ""): String {
     if (original.isNotBlank() && dialKey(original) != dialKey(address)) return fallback
     if (com.sosauce.cinnamon.features.messaging.data.model.opaqueSender(address))
         return androidx.compose.ui.res.stringResource(R.string.ci11_unknown_sender) + " · …" + address.takeLast(5)
-    val item = listing(address, body) ?: return fallback
+    val item = listing(address) ?: return fallback
     val title = androidx.compose.ui.res.stringResource(item.label)
     return if (address.all { it.isDigit() || it in " +().-" }) title + " · " + displayPhone(address) else title
 }
@@ -180,7 +177,7 @@ val LocalTags = compositionLocalOf<Map<Long, String>?> { null }
 @Composable
 fun senderIcon(address: String?, body: String = ""): Uri? {
     if (!LocalIcons.current) return null
-    val host = remember(address, body, HomeCountry.iso) { listing(address, body)?.host } ?: return null
+    val host = remember(address, body, HomeCountry.iso) { listing(address)?.host } ?: return null
     val context = LocalContext.current.applicationContext
     return key(host) {
         produceState<Uri?>(null, host) {

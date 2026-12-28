@@ -41,6 +41,12 @@ data object PreferencesKeys {
     val B2_TAP = booleanPreferencesKey("b2_tap")
     val B2_TYPOS = booleanPreferencesKey("b2_typos")
     val TIMES = booleanPreferencesKey("always_times")
+    val PRIVATE_CHATS = stringSetPreferencesKey("private_notification_threads")
+    val GUARD_DIAL = booleanPreferencesKey("guard_incomplete_dial")
+    val SMART_SMS = stringSetPreferencesKey("cinxi_sms_peers")
+    val EMOTES = stringSetPreferencesKey("emote_peers")
+    val PREVIEWS = booleanPreferencesKey("auto_web_cards")
+    val CHAT_STARS = stringSetPreferencesKey("starred_chats")
     val STARS = stringSetPreferencesKey("message_stars")
 
     val FONT_PERCENT = intPreferencesKey("cinxi_font_percent")

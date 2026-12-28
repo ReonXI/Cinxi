@@ -224,9 +224,14 @@ class CallService : InCallService(), KoinComponent, CallAudioController {
             }
         }
         hush()
+        var declined = false
         if (mode == 2 && hiddenRinging(call)) {
-            try { call.reject(false, null) } catch (_: RuntimeException) { /* Keep it quiet. */ }
+            try {
+                call.reject(false, null)
+                declined = true
+            } catch (_: RuntimeException) { /* Keep it quiet. */ }
         }
+        com.sosauce.cinnamon.core.utils.CallMarks.save(applicationContext, start, declined)
         // An initial request can arrive before Telecom starts its ringer.
         scope.launch {
             for (interval in listOf(65L, 150L, 350L, 700L)) {

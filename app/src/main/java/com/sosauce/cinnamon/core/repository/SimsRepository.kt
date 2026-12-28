@@ -60,53 +60,49 @@ class SimsRepository(
 
 
     @SuppressLint("MissingPermission")
+    @Suppress("DEPRECATION")
     fun fetchSims(): List<CuteSimCard> {
-
-        return try {
-            val simCards = mutableListOf<CuteSimCard>()
-            subscriptionManager.activeSubscriptionInfoList?.fastForEach { subInfo ->
-                simCards.add(
-                    CuteSimCard(
-                        subId = subInfo.subscriptionId,
-                        name = SimNames.label(context,subInfo.subscriptionId,subInfo.displayName?.toString() ?: context.getString(R.string.no_sim_name)),
-                        carrierName = subInfo.carrierName?.toString()
-                            ?: context.getString(R.string.no_carrier),
-                        color = subInfo.iconTint
-                    )
-                )
-            }
-            simCards
-        } catch (_: SecurityException) {
-            emptyList()
+        val cards = try { subscriptionManager.activeSubscriptionInfoList.orEmpty() }
+            catch (_: SecurityException) { return emptyList() }
+        fun carrier(info: android.telephony.SubscriptionInfo) =
+            info.carrierName?.toString()?.trim()?.takeIf { it.isNotBlank() }
+                ?: info.displayName?.toString()?.trim().orEmpty()
+        val prefixes = mutableMapOf<Int,String>()
+        for (card in cards) {
+            if (cards.count { carrier(it).equals(carrier(card),true) } < 2) continue
+            val raw = try {
+                if (Build.VERSION.SDK_INT >= 33) subscriptionManager.getPhoneNumber(card.subscriptionId)
+                else card.number.orEmpty()
+            } catch (_: RuntimeException) { "" }
+            val digits = raw.filter(Char::isDigit)
+            val local = if (digits.length == 11 && digits.startsWith("216")) digits.drop(3) else digits
+            if (local.length >= 7) prefixes[card.subscriptionId] = local.take(3)
         }
-
-    }
-
-    /**
-     * Optimized for subId lookup
-     */
-    fun simLookup(): Map<Int, CuteSimCard> {
-
-        return try {
-            val simCards = mutableMapOf<Int, CuteSimCard>()
-            subscriptionManager.activeSubscriptionInfoList?.fastForEach { subInfo ->
-
-                val id = subInfo.subscriptionId
-
-                simCards[id] = CuteSimCard(
-                    subId = id,
-                    name = SimNames.label(context,subInfo.subscriptionId,subInfo.displayName?.toString() ?: context.getString(R.string.no_sim_name)),
-                    carrierName = subInfo.carrierName?.toString()
-                        ?: context.getString(R.string.no_carrier),
-                    color = subInfo.iconTint
-                )
+        return cards.mapIndexed { index, card ->
+            val id = card.subscriptionId
+            val provider = carrier(card)
+            val peers = cards.filter { carrier(it).equals(provider,true) }
+            val slot = context.getString(R.string.b6_sim, if (card.simSlotIndex >= 0) card.simSlotIndex + 1 else index + 1)
+            val prefix = prefixes[id]
+            val auto = when {
+                peers.size == 1 -> provider.ifBlank { slot }
+                prefix == null -> slot
+                peers.count { prefixes[it.subscriptionId]?.take(2) == prefix.take(2) } == 1 -> prefix.take(2) + "…"
+                peers.count { prefixes[it.subscriptionId] == prefix } == 1 -> prefix + "…"
+                else -> slot
             }
-            simCards
-        } catch (_: SecurityException) {
-            emptyMap()
+            CuteSimCard(subId = id, name = SimNames.label(context,id,auto),
+                carrierName = provider.ifBlank { context.getString(R.string.no_carrier) }, color = card.iconTint)
         }
     }
 
+    fun simLookup(): Map<Int, CuteSimCard> = fetchSims().associateBy { it.subId }
+
+    @SuppressLint("MissingPermission")
+    fun displayLabel(handle: PhoneAccountHandle): String? = try {
+        val id = subIdFor(handle)
+        id?.let { simLookup()[it]?.name } ?: telecomManager.getPhoneAccount(handle)?.label?.toString()
+    } catch (_: SecurityException) { null }
 
     fun fetchPhoneHandles(): Map<PhoneAccount, PhoneAccountHandle> {
         val map = mutableMapOf<PhoneAccount, PhoneAccountHandle>()

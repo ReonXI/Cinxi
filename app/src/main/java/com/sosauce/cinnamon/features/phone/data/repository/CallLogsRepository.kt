@@ -7,6 +7,7 @@ import com.sosauce.cinnamon.core.book.PrivateBook
 import android.content.ContentProviderOperation
 import android.content.ContentValues
 import android.content.Context
+import com.sosauce.cinnamon.features.phone.domain.ScreeningMark
 import android.database.Cursor
 import android.provider.CallLog
 import android.provider.ContactsContract
@@ -122,14 +123,8 @@ class CallLogsRepository(
 
         val projection = CALL_LOG_PROJECTION
 
-        val shouldBotherWithSims = simsRepository.hasMultipleSims()
-
-
-        val sims = if (shouldBotherWithSims) {
-            simsRepository.simLookup()
-        } else emptyMap()
-        val accountSubIds =
-            if (shouldBotherWithSims) simsRepository.accountIdToSubId() else emptyMap()
+        val sims = simsRepository.simLookup()
+        val accountSubIds = if (sims.isNotEmpty()) simsRepository.accountIdToSubId() else emptyMap()
 
         context.contentResolver.query(
             CallLog.Calls.CONTENT_URI,
@@ -211,7 +206,10 @@ class CallLogsRepository(
             resolvedName = lookupName
             resolvedPhoto = lookupPhoto
         }
-        val sim = sims[subId]
+        val sim = sims[subId] ?: if (subId > 0) {
+            com.sosauce.cinnamon.settings.SimNames.label(context,subId,"").takeIf { it.isNotBlank() }
+                ?.let { CuteSimCard(subId = subId, name = it) }
+        } else null
 
         return CuteCallLogEntity(
             id = id,
@@ -260,7 +258,7 @@ class CallLogsRepository(
         )
 
         val lookupCache = mutableMapOf<String, Triple<String?, String?, Long?>>()
-        val sims = simsRepository.simLookup().takeIf { it.size > 1 }.orEmpty()
+        val sims = simsRepository.simLookup()
         val accountSubIds = if (sims.isNotEmpty()) simsRepository.accountIdToSubId() else emptyMap()
 
         context.contentResolver.query(
@@ -274,12 +272,39 @@ class CallLogsRepository(
             if (total == 0 || limit <= 0) return@use CallLogsPage(emptyList(), 0, 0, total)
 
             val columns = CallLogColumns(cursor)
-            fun numberAt(row: Int): String {
-                cursor.moveToPosition(row)
-                return cursor.getString(columns.number).orEmpty()
+            val marks = com.sosauce.cinnamon.core.utils.CallMarks.snapshot(context)
+            val formerKeys = buildSet<String> {
+                context.contentResolver.query(com.sosauce.cinnamon.core.book.PrivateBook.data, arrayOf("match_key"),
+                    "historic=1",null,null)?.use { c -> while (c.moveToNext()) c.getString(0)?.let { add(it) } }
             }
-
-            fun sameGroup(a: Int, b: Int) = groupSubsequent && numberAt(a) == numberAt(b)
+            val zone = java.time.ZoneId.systemDefault()
+            fun screening(time: Long, type: Int): ScreeningMark? {
+                if (type == CallLog.Calls.OUTGOING_TYPE) return null
+                return when (marks(time)) {
+                    true -> ScreeningMark.DECLINED
+                    false -> ScreeningMark.SILENCED
+                    null -> null
+                }
+            }
+            fun sameGroup(a: Int, b: Int): Boolean {
+                if (!groupSubsequent) return false
+                cursor.moveToPosition(a)
+                val number = cursor.getString(columns.number)
+                if (number.isNullOrBlank() || cursor.getInt(columns.presentation) != CallLog.Calls.PRESENTATION_ALLOWED) return false
+                val account = cursor.getString(columns.subId)
+                val time = cursor.getLong(columns.date)
+                val type = cursor.getInt(columns.callType)
+                val durationA = cursor.getLong(columns.duration)
+                cursor.moveToPosition(b)
+                val next = cursor.getLong(columns.date)
+                return number == cursor.getString(columns.number) &&
+                    cursor.getInt(columns.presentation) == CallLog.Calls.PRESENTATION_ALLOWED &&
+                    account == cursor.getString(columns.subId) && type == cursor.getInt(columns.callType) &&
+                    screening(time,type) == screening(next,type) &&
+                    explicitEnd(time,type,durationA) == explicitEnd(next,type,cursor.getLong(columns.duration)) &&
+                    java.time.Instant.ofEpochMilli(time).atZone(zone).toLocalDate() ==
+                        java.time.Instant.ofEpochMilli(next).atZone(zone).toLocalDate()
+            }
 
             // row ranges of each group, in display order
             val groups = ArrayDeque<IntRange>()
@@ -314,6 +339,9 @@ class CallLogsRepository(
             val logs = entities.map { (entity, rows) ->
                 GroupedCallLog(
                     log = entity.toDomain(context).copy(
+                        former = entity.presentation == CallLog.Calls.PRESENTATION_ALLOWED &&
+                            com.sosauce.cinnamon.core.book.PrivateBook.numberKey(entity.number) in formerKeys,
+                        screening = if (entity.type == USER_ENDED) null else screening(entity.date,entity.type),
                         noteKey = details[entity.date]?.callStartMillis ?: entity.date,
                         note = details[entity.date]?.note
                     ),
@@ -334,6 +362,22 @@ class CallLogsRepository(
     /**
      * Ids of the call logs whose name or number matches [query]
      */
+    // Only numeric IDs from the provider and computed epoch times enter the selection.
+    suspend fun searchSelection(input: String): String {
+        val spec = CallQuery.parse(input)
+        if (spec.start >= spec.end) return "0"
+        val conditions = mutableListOf<String>()
+        if (spec.start > 0) conditions += "${CallLog.Calls.DATE} >= ${spec.start}"
+        if (spec.end < Long.MAX_VALUE) conditions += "${CallLog.Calls.DATE} < ${spec.end}"
+        if (spec.inbound) conditions += "${CallLog.Calls.TYPE} != ${CallLog.Calls.OUTGOING_TYPE}"
+        for (term in spec.terms) {
+            val ids = searchCallLogIds(term)
+            if (ids.isEmpty()) return "0"
+            conditions += "${CallLog.Calls._ID} IN (${ids.joinToString(",")})"
+        }
+        return conditions.joinToString(" AND ").ifBlank { "0" }
+    }
+
     suspend fun searchCallLogIds(query: String): Set<Long> = withContext(Dispatchers.IO) {
         val like = "%${query.escapeLike()}%"
         val ids = mutableSetOf<Long>()

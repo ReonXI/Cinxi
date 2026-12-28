@@ -15,7 +15,8 @@ data class CuteConversation(
     /**
      * Amount of messages matching the current search query, 0 when not searching through messages
      */
-    val matchingMessagesCount: Int = 0
+    val matchingMessagesCount: Int = 0,
+    val starredChat: Boolean = false
 ) {
     val isGroupChat = participants.size > 1
 
@@ -52,7 +53,9 @@ data class Participant(
     /**
      * Full quality photo, prefer [photoUriString] unless a large avatar is shown
      */
-    val hqPhotoUriString: String? = null
+    val hqPhotoUriString: String? = null,
+    val self: Boolean = false,
+    val former: Boolean = false
 ) {
     val photoUri
         get() = photoUriString?.toUri()

@@ -13,11 +13,13 @@ import kotlinx.coroutines.*
 import org.koin.compose.koinInject
 
 internal object SimNames {
+    val changes = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     private fun prefs(c: Context) = c.getSharedPreferences("sim_names",0)
     fun label(c: Context, id: Int?, fallback: String) =
         if (id == null || id < 0) fallback else prefs(c).getString(id.toString(),null) ?: fallback
     fun save(c: Context,id: Int,value: String) {
         prefs(c).edit().putString(id.toString(),value.trim().ifEmpty { null }).apply()
+        changes.tryEmit(Unit)
     }
 }
 
