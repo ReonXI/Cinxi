@@ -26,10 +26,11 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 
 internal val swatches = listOf(Color.Unspecified,Color(0xFF9082FF),Color(0xFF3BBFA4),Color(0xFFF49773),
     Color(0xFFFFCD54),Color(0xFFEE79AA),Color(0xFF4397F7),Color.White,Color.Black)
-internal data class Pen(val kind: Int = 0,val color: Int = 0)
+internal data class Pen(val kind: Int = 0,val color: Int = 0,val tone:Tone?=null)
 private data class Stroke(val points: List<Offset>,val pen: Pen,val id: Long = 0L): List<Offset> by points
 private fun List<Offset>.restyle(points: List<Offset>) = (this as? Stroke)?.copy(points=points) ?: Stroke(points,Pen())
 private typealias Frame = List<List<Offset>>
@@ -37,10 +38,13 @@ private data class Book(val pages: List<Frame> = listOf(emptyList()),val wobble:
     fun write(file: File) {
         val array = JSONArray()
         val styles = JSONArray()
+        val tones = JSONArray()
         val ids = JSONArray()
         pages.forEach { page ->
             val row = JSONArray()
             styles.put(row)
+            val paints=JSONArray()
+            tones.put(paints)
             val keys = JSONArray()
             ids.put(keys)
             val lines = JSONArray()
@@ -49,6 +53,7 @@ private data class Book(val pages: List<Frame> = listOf(emptyList()),val wobble:
                 line.forEach { pts.put((it.x*10000).toInt()).put((it.y*10000).toInt()) }
                 val pen = (line as? Stroke)?.pen ?: Pen()
                 keys.put((line as? Stroke)?.id ?: 0L)
+                paints.put(pen.tone?.json() ?: JSONObject.NULL)
                 row.put(pen.kind*10+pen.color)
                 lines.put(pts)
             }
@@ -56,7 +61,7 @@ private data class Book(val pages: List<Frame> = listOf(emptyList()),val wobble:
         }
         file.parentFile?.mkdirs()
         val tmp = File(file.parentFile,file.name+".tmp")
-        tmp.writeText(JSONObject().put("frames",array).put("styles",styles).put("ids",ids).put("wobble",wobble).put("interval",interval).put("ratio",ratio.toDouble()).toString())
+        tmp.writeText(JSONObject().put("frames",array).put("styles",styles).put("tones",tones).put("ids",ids).put("wobble",wobble).put("interval",interval).put("ratio",ratio.toDouble()).toString())
         check(tmp.length() <= 1000000L && tmp.renameTo(file))
     }
 }
@@ -65,7 +70,7 @@ internal fun hasNoteDrawing(file: File): Boolean = file.isFile && runCatching {
     readBook(file).pages.any { frame -> frame.any { stroke -> stroke.isNotEmpty() } }
 }.getOrDefault(true)
 
-private fun readBook(file: File): Book {
+private fun readBook(file: File, wall: Boolean = false): Book {
     if (!file.exists()) return Book()
     require(file.length() <= 1000000)
     val data = JSONObject(file.readText())
@@ -82,10 +87,10 @@ private fun readBook(file: File): Book {
             val style = data.optJSONArray("styles")?.optJSONArray(i)?.optInt(j,0) ?: 0
             Stroke(List(pts.length()/2) { k ->
                 Offset(pts.getInt(k*2).coerceIn(0,10000)/10000f,pts.getInt(k*2+1).coerceIn(0,10000)/10000f)
-            },Pen((style/10).coerceIn(0,3),(style%10).coerceIn(swatches.indices)),
+            },Pen((style/10).coerceIn(0,3),(style%10).coerceIn(swatches.indices),data.optJSONArray("tones")?.optJSONArray(i)?.optJSONArray(j).tone()),
                 data.optJSONArray("ids")?.optJSONArray(i)?.optLong(j) ?: (1L+i*500+j))
         }
-    },data.optBoolean("wobble"),data.optInt("interval",235).coerceIn(80,1200),
+    },!wall && data.optBoolean("wobble"),data.optInt("interval",235).coerceIn(80,1200),
         data.optDouble("ratio",-1.0).toFloat().takeIf { it.isFinite() && it in 0f..40f } ?: -1f)
 }
 
@@ -93,20 +98,21 @@ private fun Book.shakes() = wobble || pages.any { page -> page.any { (it as? Str
 
 @Composable
 internal fun Brushes(pen: Pen,select: (Pen) -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),verticalAlignment = Alignment.CenterVertically) {
-        listOf(R.string.ten_pen15,R.string.ten_marker15,R.string.ten_fine15,R.string.ten_wiggle,R.string.ten_erase15).forEachIndexed { i,label ->
-            FilterChip(selected = pen.kind == i,onClick = { select(pen.copy(kind=i)) },
-                modifier = Modifier.padding(horizontal=3.dp),label = { Text(stringResource(label)) })
-        }
-    }
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-        swatches.forEachIndexed { i,color ->
-            val label = stringResource(R.string.ten_swatches,i+1)
-            IconToggleButton(modifier=Modifier.semantics { contentDescription = label },checked = i == pen.color,onCheckedChange = { select(Pen(if (pen.kind == 4) 0 else pen.kind,i)) }) {
-                Box(Modifier.size(32.dp).border(if (i == pen.color) 3.dp else 1.dp,colors.onSurface,androidx.compose.foundation.shape.CircleShape)
-                    .padding(4.dp).background(if (i == 0) colors.primary else color,androidx.compose.foundation.shape.CircleShape))
+    var pickerVisible by remember { mutableStateOf(false) }
+    val kinds=listOf(R.string.ten_pen15,R.string.ten_marker15,R.string.ten_fine15,R.string.ten_wiggle,R.string.ten_erase15)
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically) {
+        Box(Modifier.weight(1f,fill=false)) {
+            FilledTonalButton(onClick={ pickerVisible=true },contentPadding=PaddingValues(horizontal=10.dp)) {
+                Text(stringResource(kinds[pen.kind]),maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
+            DropdownMenu(expanded=pickerVisible,onDismissRequest={ pickerVisible=false }) {
+                kinds.forEachIndexed { i,label ->
+                    DropdownMenuItem(text={ Text(stringResource(label)) },onClick={ select(pen.copy(kind=i)); pickerVisible=false })
+                }
+            }
+        }
+        QuickColors(pen.tone ?: Tone((if(pen.color==0) MaterialTheme.colorScheme.primary else swatches[pen.color]).toArgb())) {
+            select(Pen(if(pen.kind==4) 0 else pen.kind,0,it))
         }
     }
 }
@@ -127,15 +133,23 @@ private fun Paper(book: Book,index: Int,play: Boolean,modifier: Modifier,stroke:
         }
         fun drawLineStrip(line: List<Offset>,ghost: Boolean = false) {
             val style = (line as? Stroke)?.pen ?: Pen()
-            val base = if (style.color == 0) pen else swatches[style.color]
+            val base = style.tone?.let { Color(it.first) } ?: if (style.color == 0) pen else swatches[style.color]
             val ink = base.copy(alpha = if (ghost) .2f else if (style.kind == 1) .36f else 1f)
             val width = when(style.kind) { 1 -> 11.dp; 2 -> 1.5.dp; else -> 3.2.dp }.toPx()
             if (line.isEmpty()) return
+            val gradient=style.tone?.takeIf { it.first!=it.last }
+            val brush=gradient?.let { tone ->
+                val start=if(tone.vertical) line.minOf { it.y }*size.height else line.minOf { it.x }*size.width
+                val end=if(tone.vertical) line.maxOf { it.y }*size.height else line.maxOf { it.x }*size.width
+                val shades=listOf(ink,Color(tone.last).copy(alpha=ink.alpha))
+                if(tone.vertical) androidx.compose.ui.graphics.Brush.verticalGradient(shades,start,maxOf(start+1f,end))
+                else androidx.compose.ui.graphics.Brush.horizontalGradient(shades,start,maxOf(start+1f,end))
+            }
             var a = point(line.first(),0,style.kind == 3)
             drawCircle(ink,width/2,a)
             for (i in 1 until line.size) {
                 val b = point(line[i],i,style.kind == 3)
-                drawLine(ink,a,b,width,StrokeCap.Round)
+                if(brush==null) drawLine(ink,a,b,width,StrokeCap.Round) else drawLine(brush,a,b,width,StrokeCap.Round)
                 a = b
             }
         }
@@ -204,7 +218,7 @@ internal fun FlipEditor(file: File,wall: Boolean,handwriting: Boolean,
     var ratio by remember(file) { mutableFloatStateOf(0f) }
     LaunchedEffect(file) {
         current = withContext(inkDispatcher) {
-            runCatching { readBook(file) }.getOrNull()
+            runCatching { readBook(file, wall) }.getOrNull()
         }
         val initial = current
         if (initial != null && appendFrame && initial.pages.size < 3 && initial.pages.all { it.isNotEmpty() }) {
@@ -269,7 +283,7 @@ internal fun FlipEditor(file: File,wall: Boolean,handwriting: Boolean,
     val colors = MaterialTheme.colorScheme
     var pan by remember { mutableStateOf(false) }
     var pen by remember { mutableStateOf(Pen()) }
-    var top by remember { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val minArea = maxHeight
@@ -315,78 +329,92 @@ internal fun FlipEditor(file: File,wall: Boolean,handwriting: Boolean,
         }
     }
     }
-    Surface(Modifier.align(if (top) Alignment.TopCenter else Alignment.BottomCenter)
-        .safeDrawingPadding().padding(top = if (top) 62.dp else 0.dp,bottom = 12.dp).padding(horizontal = 10.dp).fillMaxWidth(),
+    Surface(Modifier.align(Alignment.BottomCenter).safeDrawingPadding()
+        .padding(horizontal = 12.dp,vertical = 12.dp).fillMaxWidth(),
         color = colors.surfaceContainerHigh,shape = MaterialTheme.shapes.extraLarge,shadowElevation = 3.dp) {
-    Column(Modifier.padding(6.dp).heightIn(max=320.dp).verticalScroll(rememberScrollState()),
-        horizontalAlignment = Alignment.CenterHorizontally) {
-        if (options && !playing) Brushes(pen) { pen = it; pan = false }
-        if (book.pages.size > 1) Surface(shape = MaterialTheme.shapes.extraLarge,
-            color = colors.surfaceContainerHigh,tonalElevation = 2.dp) {
-            Row(verticalAlignment = Alignment.CenterVertically,modifier = Modifier.padding(horizontal = 6.dp)) {
-                book.pages.indices.forEach { i ->
-                    IconButton(onClick = { playing = false; index = i }) {
-                        Box(Modifier.size(32.dp).background(if (index == i) colors.primary else colors.surface,
-                            MaterialTheme.shapes.small),contentAlignment = Alignment.Center) {
-                            Text((i+1).toString(),color = if (index == i) colors.onPrimary else colors.onSurface)
+        Column(Modifier.padding(horizontal = 6.dp,vertical = 2.dp),
+            horizontalAlignment = Alignment.CenterHorizontally) {
+            if (options && !playing) Brushes(pen) { pen = it; pan = false }
+            if (book.pages.size > 1) Surface(color = Color.Transparent) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    book.pages.indices.forEach { i ->
+                        IconButton(onClick = { playing = false; index = i }) {
+                            Box(Modifier.size(32.dp).background(if (index == i) colors.primary else colors.surface,
+                                MaterialTheme.shapes.small),contentAlignment = Alignment.Center) {
+                                Text((i+1).toString(),color = if (index == i) colors.onPrimary else colors.onSurface)
+                            }
                         }
                     }
+                    if (book.playable()) IconButton(onClick = { options = false; playing = !playing }) {
+                        Icon(painterResource(if (playing) R.drawable.pause else R.drawable.play),
+                            stringResource(if (playing) R.string.ten_pause else R.string.ten_play))
+                    }
                 }
-                if (book.playable()) IconButton(onClick = { playing = !playing }) {
-                    Icon(painterResource(if (playing) R.drawable.pause else R.drawable.play),
-                        stringResource(if (playing) R.string.ten_pause else R.string.ten_play))
+            }
+            Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically) {
+                PenButton(!pan,editable,{ pan = !pan; options = false },{ options = !options; pan = false })
+                IconButton(enabled = editable && undo.isNotEmpty(),onClick = {
+                    redo.add(book to index)
+                    val last = undo.removeAt(undo.lastIndex)
+                    applyPage(last.first,last.second)
+                }) { Icon(painterResource(R.drawable.notes_undo),stringResource(R.string.b7_undo)) }
+                IconButton(enabled = editable && redo.isNotEmpty(),onClick = {
+                    undo.add(book to index)
+                    val last = redo.removeAt(redo.lastIndex)
+                    applyPage(last.first,last.second)
+                }) { Icon(painterResource(R.drawable.notes_redo),stringResource(R.string.ten_redo)) }
+                IconButton(enabled = editable && book.pages.size < 3 && book.pages.all { it.isNotEmpty() },
+                    onClick = {
+                        onion = true
+                        pan = false
+                        options = false
+                        update(book.copy(pages = book.pages + listOf(emptyList<List<Offset>>())),book.pages.size)
+                    }) { Icon(painterResource(R.drawable.notes_add_frame),stringResource(R.string.ten_next)) }
+                Box {
+                    IconButton(enabled = editable,onClick = { options = false; menu = true }) {
+                        Icon(painterResource(R.drawable.more_vert),stringResource(R.string.ten_frame_options))
+                    }
+                    DropdownMenu(expanded = menu,onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(text = { Text(stringResource(R.string.ten_brushes)) },
+                            onClick = { menu = false; pan = false; options = true })
+                        if (book.pages.size > 1) {
+                            DropdownMenuItem(text = { Text(stringResource(R.string.ten_speed,book.interval)) },
+                                onClick = {
+                                    update(book.copy(interval = when(book.interval) {
+                                        120 -> 235; 235 -> 400; 400 -> 700; else -> 120
+                                    }))
+                                })
+                            if (index > 0) DropdownMenuItem(text = { Text(stringResource(R.string.ten_onion)) },
+                                trailingIcon = { Checkbox(checked = onion,onCheckedChange = null) },
+                                onClick = { onion = !onion })
+                        }
+                        HorizontalDivider()
+                        DropdownMenuItem(enabled = page.isNotEmpty(),text = { Text(stringResource(R.string.ten_blank)) },
+                            onClick = { menu = false; replace(emptyList()) })
+                        if (book.pages.size > 1) DropdownMenuItem(
+                            text = { Text(stringResource(R.string.ten_remove_frame),color = colors.error) },
+                            onClick = {
+                                menu = false
+                                update(book.copy(pages = book.pages.filterIndexed { i,_ -> i != index }),maxOf(0,index-1))
+                            })
+                    }
                 }
             }
         }
-        if (options || book.pages.size > 1) HorizontalDivider()
-        Box {
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            if (book.pages.size < 3 && !playing) FilledTonalIconButton(
-                enabled = editable && book.pages.all { it.isNotEmpty() },
-                onClick = {
-                    onion = true
-                    pan = false
-                    update(book.copy(pages = book.pages + listOf(emptyList<List<Offset>>())),book.pages.size)
-                }) { Icon(painterResource(R.drawable.add),stringResource(R.string.ten_next)) }
-        if (undo.isNotEmpty()) TextButton(enabled = editable,onClick = {
-            redo.add(book to index)
-            val last = undo.removeAt(undo.lastIndex)
-            applyPage(last.first,last.second)
-        }) { Text(stringResource(R.string.b7_undo)) }
-        if (redo.isNotEmpty()) TextButton(enabled = editable,onClick = {
-            undo.add(book to index)
-            val last = redo.removeAt(redo.lastIndex)
-            applyPage(last.first,last.second)
-        }) { Text(stringResource(R.string.ten_redo)) }
-
-        PenButton(!pan,editable,{ pan = !pan; options = false },{ options = !options; pan = false })
-        if (book.pages.size > 1) TextButton(enabled = editable,onClick = {
-            update(book.copy(interval = when(book.interval) { 120 -> 235; 235 -> 400; 400 -> 700; else -> 120 }))
-        }) { Text("${book.interval} ms") }
-        if (index > 0) FilterChip(selected = onion,onClick = { onion = !onion },label = { Text(stringResource(R.string.ten_onion)) })
-        val moveLabel = stringResource(R.string.ten_movebar)
-        IconButton(onClick = { top = !top },modifier=Modifier.semantics { contentDescription = moveLabel }) { Text(if (top) "↓" else "↑") }
-        TextButton(enabled = editable && page.isNotEmpty(),onClick = { replace(emptyList()) }) { Text(stringResource(R.string.ten_blank)) }
-        if (book.pages.size > 1) TextButton(enabled = editable,onClick = {
-            update(book.copy(pages = book.pages.filterIndexed { i,_ -> i != index }),maxOf(0,index-1))
-        }) { Text(stringResource(R.string.ten_remove_frame)) }
-        }
-        }
-    }
     }
     }
 }
 
 @Composable
-internal fun InkLayer(file: File,revision: Int,modifier: Modifier,animate: Boolean = false) {
+internal fun InkLayer(file: File,revision: Int,modifier: Modifier,wall: Boolean = false) {
     val data by produceState<Book?>(null,file,revision) {
-        value = withContext(inkDispatcher) { runCatching { readBook(file) }.getOrNull() }
+        value = withContext(inkDispatcher) { runCatching { readBook(file, wall) }.getOrNull() }
     }
     val book = data ?: return
     val i = book.pages.indexOfFirst { it.isNotEmpty() }
     if (i < 0) return
-    if (animate) Paper(book,i,true,modifier,preview = true)
+    if (wall) Paper(book,i,true,modifier,preview = true)
     else BoxWithConstraints(modifier,contentAlignment=Alignment.Center) {
         val ratio = book.ratio.takeIf { it>0f } ?: 1.55f
         val frame = book.pages[i]
@@ -450,7 +478,7 @@ private fun Frame.adjust(pick: Int,b: Bounds,delta: Offset,resize: Boolean): Fra
 
 @Composable
 private fun TouchPaper(data: Book,index: Int,playing: Boolean,enabled: Boolean,modifier: Modifier,
-    pen: Pen = Pen(),onion: Boolean = false,scrollGutter: Boolean = false,selected: (Long) -> Unit = {},change: (Frame,Float) -> Unit,
+    pen: Pen = Pen(),onion: Boolean = false,scrollGutter: Boolean = false,behind:Boolean=false,selected: (Long) -> Unit = {},change: (Frame,Float) -> Unit,
     content: @Composable () -> Unit = {}) {
     val latest by rememberUpdatedState(data)
     val commit by rememberUpdatedState(change)
@@ -512,7 +540,7 @@ private fun TouchPaper(data: Book,index: Int,playing: Boolean,enabled: Boolean,m
                     }
                     if (changed) {
                         touch.consume()
-                        if (drag && b != null) moving = page.adjust(pick,b,Offset(delta.x/w,delta.y/h),resize)
+                        if (drag) moving = page.adjust(pick,b,Offset(delta.x/w,delta.y/h),resize)
                         else if (live.size < 16000 && live.lastOrNull() != unit(touch.position)) live.add(unit(touch.position))
                     }
                     if (!touch.pressed) {
@@ -530,8 +558,9 @@ private fun TouchPaper(data: Book,index: Int,playing: Boolean,enabled: Boolean,m
             } finally { live.clear(); moving = null }
         }
     }) {
-        content()
+        if(!behind) content()
         Paper(visible,index,playing,Modifier.matchParentSize(),Stroke(live,pen),onion)
+        if(behind) content()
         val b = frame.boundsOf(pick)
         if (b != null && !playing) Canvas(Modifier.matchParentSize()) {
             val a = Offset(b.left*size.width,b.top*size.height)
@@ -583,36 +612,15 @@ internal class PageInk(private val file: File) {
     fun undo() {
         if (canUndo) { book = history.removeAt(history.lastIndex); edited = true }
     }
+    fun anchor(id:Long):Offset? = book?.pages?.firstOrNull { it.isNotEmpty() }
+        ?.firstOrNull { (it as? Stroke)?.id==id }?.firstOrNull()
     @Composable fun Draw(modifier: Modifier,play: Boolean,enabled: Boolean,pen: Pen,changed: () -> Unit,selected: (Long) -> Unit,
-        linked:Long?=null,content: @Composable () -> Unit = {}) {
+        behind:Boolean=false,content: @Composable () -> Unit = {}) {
         val data = book
         if (data == null) return
         val page = data.pages.indexOfFirst { it.isNotEmpty() }.coerceAtLeast(0)
         val density = androidx.compose.ui.platform.LocalDensity.current.density
-        val choose by rememberUpdatedState(selected)
-        val linkedStroke=data.pages[page].firstOrNull { linked!=null && (it as? Stroke)?.id==linked }
-        val hit=if(enabled || play || linkedStroke==null || linked==null) Modifier else Modifier.pointerInput(linkedStroke,linked) {
-            awaitEachGesture {
-                val down=awaitFirstDown(requireUnconsumed=false,pass=androidx.compose.ui.input.pointer.PointerEventPass.Initial)
-                val point=down.position
-                val w=size.width.toFloat()
-                val h=size.height.toFloat()
-                var previous=Offset.Zero
-                val near=linkedStroke.indices.any { i ->
-                    val pt=Offset(linkedStroke[i].x*w,linkedStroke[i].y*h)
-                    val v=pt-previous
-                    val u=point-previous
-                    val t=if(i==0) 1f else ((u.x*v.x+u.y*v.y)/(v.x*v.x+v.y*v.y).coerceAtLeast(.001f)).coerceIn(0f,1f)
-                    previous=pt
-                    (u-v*t).getDistance()<=12.dp.toPx()
-                }
-                if(near) {
-                    down.consume()
-                    if(waitForUpOrCancellation()!=null) choose(linked)
-                }
-            }
-        }
-        TouchPaper(data,page,play,enabled,modifier.then(hit).onSizeChanged { pageHeight = it.height/density },pen = pen,scrollGutter = true,selected = selected,change = { lines,aspect ->
+        TouchPaper(data,page,play,enabled,modifier.onSizeChanged { pageHeight = it.height/density },pen = pen,scrollGutter = true,behind=behind,selected = selected,change = { lines,aspect ->
             history.add(data)
             if (history.size > 25) history.removeAt(0)
             book = data.copy(pages = data.pages.mapIndexed { i,p -> if (i == page) lines else p },ratio = aspect)

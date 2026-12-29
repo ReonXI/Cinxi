@@ -7,6 +7,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.*
@@ -19,8 +20,8 @@ import com.sosauce.cinnamon.R
 import org.json.JSONArray
 
 internal data class TypeRun(val start:Int,val end:Int,val face:Int=0,val color:Int=0,val size:Int=16,
-    val bold:Boolean=false,val italic:Boolean=false,val line:Boolean=false) {
-    fun json() = JSONArray(listOf(start,end,face,color,size,bold,italic,line))
+    val bold:Boolean=false,val italic:Boolean=false,val line:Boolean=false,val tone:Tone?=null) {
+    fun json() = JSONArray(listOf(start,end,face,color,size,bold,italic,line,tone?.json()))
     fun span() = SpanStyle(color=swatches[color],fontSize=size.sp,
         fontFamily=when(face) { 1 -> FontFamily.Serif; 2 -> FontFamily.Monospace; else -> FontFamily.SansSerif },
         fontWeight=if(bold) FontWeight.Bold else FontWeight.Normal,
@@ -35,7 +36,7 @@ internal fun readRuns(data:JSONArray?,length:Int):List<TypeRun> = buildList {
         val end = a.optInt(1)
         if (start < 0 || end <= start || end > length) continue
         add(TypeRun(start,end,a.optInt(2).coerceIn(0,2),a.optInt(3).coerceIn(swatches.indices),
-            a.optInt(4,16).coerceIn(10,56),a.optBoolean(5),a.optBoolean(6),a.optBoolean(7)))
+            a.optInt(4,16).coerceIn(10,56),a.optBoolean(5),a.optBoolean(6),a.optBoolean(7),a.optJSONArray(8).tone()))
     }
 }
 
@@ -85,16 +86,20 @@ internal fun List<TypeRun>.afterEdit(old:String,new:String,typing:TypeRun?):List
     return if (inherit==null || a==end) kept else kept.applyStyle(a,end,inherit) { it }
 }
 
-internal fun richText(body:String,runs:List<TypeRun>,audio:TextRange?) = buildAnnotatedString {
+internal fun richText(body:String,runs:List<TypeRun>,audio:List<TextRange>) = buildAnnotatedString {
     append(body)
-    if (audio!=null && audio.max<=body.length) addStyle(SpanStyle(color=swatches[1],textDecoration=TextDecoration.Underline),audio.min,audio.max)
-    runs.forEach { if (it.end<=body.length) addStyle(it.span(),it.start,it.end) }
+    runs.forEach { run ->
+        if(run.end<=body.length) {
+            addStyle(run.span(),run.start,run.end)
+            run.tone?.let { addStyle(SpanStyle(brush=it.brush()),run.start,run.end) }
+        }
+    }
+    audio.forEach { if(it.max<=body.length) addStyle(SpanStyle(textDecoration=TextDecoration.Underline),it.min,it.max) }
 }
 
 @Composable
 internal fun TypeTools(value:TextFieldValue,runs:List<TypeRun>,font:Int,typing:TypeRun?,
-    bullets:()->Unit, pair:(()->Unit)?, paired:Boolean,
-    update:(List<TypeRun>,TypeRun?)->Unit) {
+    pair:(()->Unit)?,update:(List<TypeRun>,TypeRun?)->Unit) {
     val cursor=value.selection.min
     val a=cursor
     val b=value.selection.max
@@ -104,40 +109,58 @@ internal fun TypeTools(value:TextFieldValue,runs:List<TypeRun>,font:Int,typing:T
         if (a==b) update(runs,change(style))
         else update(runs.applyStyle(a,b,base,change),null)
     }
-    Column(Modifier.fillMaxWidth().padding(horizontal=10.dp)) {
-        Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(5.dp),
-            verticalAlignment=Alignment.CenterVertically) {
-            listOf(R.string.ten_body16,R.string.ten_sub16,R.string.ten_head16).forEachIndexed { i,label ->
-                val size=listOf(16,21,27)[i]
-                FilterChip(selected=style.size==size,onClick={ val left=value.text.lastIndexOf('\n',cursor-1)+1
-                    val right=value.text.indexOf('\n',b).let { if(it<0) value.text.length else it }
-                    if(left==right) edit { it.copy(size=size,bold=i>0) }
-                    else update(runs.applyStyle(left,right,base) { it.copy(size=size,bold=i>0) },null) },
-                    label={ Text(stringResource(label)) })
+    var panel by remember { mutableIntStateOf(0) }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val narrow=maxWidth<304.dp
+    Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally) {
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceEvenly) {
+            Box(Modifier.weight(1f,fill=false)) {
+                TextButton(onClick={ panel=1 },contentPadding=PaddingValues(4.dp)) { Text(stringResource(R.string.notes22_style)) }
+                DropdownMenu(expanded=panel==1,onDismissRequest={ panel=0 }) {
+                    if(narrow && pair!=null) DropdownMenuItem(text={ Text(stringResource(R.string.ten_word17)) },onClick={ panel=0; pair() })
+                    listOf(R.string.ten_body16,R.string.ten_sub16,R.string.ten_head16).forEachIndexed { i,label ->
+                        val size=listOf(16,21,27)[i]
+                        DropdownMenuItem(text={ Text(stringResource(label),fontSize=size.sp) },onClick={
+                            val left=value.text.lastIndexOf('\n',cursor-1)+1
+                            val right=value.text.indexOf('\n',b).let { if(it<0) value.text.length else it }
+                            if(left==right) edit { it.copy(size=size,bold=i>0) }
+                            else update(runs.applyStyle(left,right,base) { it.copy(size=size,bold=i>0) },null)
+                            panel=0
+                        })
+                    }
+                }
             }
-            listOf(R.string.ten_sans16,R.string.ten_serif16,R.string.ten_mono16).forEachIndexed { index,label ->
-                FilterChip(selected=style.face==index,onClick={ edit { it.copy(face=index) } },
-                    label={ Text(stringResource(label),fontFamily=listOf(FontFamily.SansSerif,FontFamily.Serif,FontFamily.Monospace)[index]) })
+            Box(Modifier.weight(1f,fill=false)) {
+                TextButton(onClick={ panel=2 },contentPadding=PaddingValues(4.dp)) { Text(stringResource(R.string.notes22_fonts)) }
+                DropdownMenu(expanded=panel==2,onDismissRequest={ panel=0 }) {
+                    listOf(R.string.ten_sans16,R.string.ten_serif16,R.string.ten_mono16).forEachIndexed { i,label ->
+                        DropdownMenuItem(text={ Text(stringResource(label),fontFamily=listOf(FontFamily.SansSerif,FontFamily.Serif,FontFamily.Monospace)[i]) },
+                            trailingIcon={ if(i==style.face) Icon(painterResource(R.drawable.check),null) },
+                            onClick={ edit { it.copy(face=i) }; panel=0 })
+                    }
+                }
             }
-        }
-        Row(Modifier.horizontalScroll(rememberScrollState()),verticalAlignment=Alignment.CenterVertically,
-            horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-            if (pair!=null) FilledTonalButton(onClick=pair) { Text(stringResource(if(paired) R.string.ten_unpair else R.string.ten_word17)) }
             FilledTonalIconToggleButton(style.bold,{ v -> edit { it.copy(bold=v) } }) { Text(stringResource(R.string.ten_bold17),fontWeight=FontWeight.Bold) }
             FilledTonalIconToggleButton(style.italic,{ v -> edit { it.copy(italic=v) } }) { Text(stringResource(R.string.ten_italic17),fontStyle=FontStyle.Italic) }
             FilledTonalIconToggleButton(style.line,{ v -> edit { it.copy(line=v) } }) { Text(stringResource(R.string.ten_under17),textDecoration=TextDecoration.Underline) }
-            FilledTonalButton(onClick=bullets) { Text("• "+stringResource(R.string.ten_bullets17)) }
-            IconButton(onClick={ edit { it.copy(size=(it.size-2).coerceAtLeast(10)) } }) { Text("−") }
-            Text(style.size.toString())
-            IconButton(onClick={ edit { it.copy(size=(it.size+2).coerceAtMost(56)) } }) { Text("+") }
-            swatches.forEachIndexed { i,color ->
-                IconToggleButton(style.color==i,{ edit { it.copy(color=i) } }) {
-                    Box(Modifier.size(30.dp).border(if(i==style.color) 3.dp else 1.dp,MaterialTheme.colorScheme.onSurface,
-                        androidx.compose.foundation.shape.CircleShape).padding(4.dp)
-                        .background(if(i==0) MaterialTheme.colorScheme.onSurface else color,androidx.compose.foundation.shape.CircleShape))
+        }
+        Row(verticalAlignment=Alignment.CenterVertically) {
+            Box {
+                TextButton(onClick={ panel=3 },modifier=Modifier.width(48.dp),contentPadding=PaddingValues(2.dp)) { Text(style.size.toString()) }
+                DropdownMenu(expanded=panel==3,onDismissRequest={ panel=0 }) {
+                    Row(verticalAlignment=Alignment.CenterVertically) {
+                        IconButton(onClick={ edit { it.copy(size=(it.size-1).coerceAtLeast(10)) } }) { Text("−") }
+                        Text(style.size.toString())
+                        IconButton(onClick={ edit { it.copy(size=(it.size+1).coerceAtMost(56)) } }) { Text("+") }
+                    }
                 }
             }
+            QuickColors(style.tone ?: Tone((if(style.color==0) MaterialTheme.colorScheme.onSurface else swatches[style.color]).toArgb())) { tone ->
+                edit { it.copy(color=0,tone=tone) }
+            }
+            if(!narrow && pair!=null) IconButton(onClick=pair) { Icon(painterResource(R.drawable.speaker),stringResource(R.string.ten_word17)) }
         }
+    }
     }
 }
 
@@ -156,22 +179,19 @@ internal fun PenButton(active:Boolean,enabled:Boolean,tap:()->Unit,hold:()->Unit
 
 internal fun TextFieldValue.continueList(next:TextFieldValue):TextFieldValue {
     val i=selection.min
-    if(!selection.collapsed || next.text.length!=text.length+1 || next.text.getOrNull(i)!='\n') return next
+    if(!selection.collapsed || next.text.length!=text.length+1 || next.selection.min!=i+1) return next
     val start=text.lastIndexOf('\n',i-1)+1
-    if(!text.startsWith("• ",start) || i<start+2) return next
-    return if(i==start+2) TextFieldValue(text.removeRange(start,i),TextRange(start))
-    else TextFieldValue(next.text.replaceRange(i+1,i+1,"• "),TextRange(i+3))
+    val ch=next.text.getOrNull(i)
+    if(ch==' ' && i==start+1 && text[start] in "-*")
+        return TextFieldValue(next.text.replaceRange(start,i,"•"),TextRange(i+1))
+    if(ch!='\n') return next
+    val prefix=Regex("""^(•|[0-9]{1,8}[.]) """).find(text.substring(start,i))?.value ?: return next
+    if(i==start+prefix.length && (i==text.length || text[i]=='\n'))
+        return TextFieldValue(text.removeRange(start,i),TextRange(start))
+    val marker=if(prefix=="• ") prefix else (prefix.dropLast(2).toInt()+1).toString()+". "
+    return TextFieldValue(next.text.replaceRange(i+1,i+1,marker),TextRange(i+1+marker.length))
 }
 
-internal fun TextFieldValue.listEdits():List<Pair<Int,Int>> {
-    val first=text.lastIndexOf('\n',selection.min-1)+1
-    val rows=mutableListOf(first)
-    for(i in first until (selection.max-1)) if(text[i]=='\n') rows.add(i+1)
-    val remove=rows.all { text.startsWith("• ",it) }
-    return rows.asReversed().mapNotNull {
-        if(remove) it to -2 else if(!text.startsWith("• ",it)) it to 2 else null
-    }
-}
 internal fun String.wordRange(text:String):TextRange? {
     if(!startsWith("word:")) return null
     val a=substringAfter(':').substringBefore(':').toIntOrNull() ?: return null

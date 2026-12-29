@@ -8,6 +8,10 @@ import android.net.Uri
 import android.util.LruCache
 import android.widget.Toast
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -132,10 +136,11 @@ private fun clock(ms:Long):String {
     return "%d:%02d".format(seconds/60,seconds%60)
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-internal fun VoiceCard(dir:File,active:Boolean,revision:Int,onPlay:(Boolean)->Unit) {
+internal fun VoiceCard(dir:File,active:Boolean,revision:Int,clip:Clip,onPlay:(Boolean)->Unit) {
     val context=LocalContext.current
-    val file=remember(dir) { File(dir,"voice") }
+    val file=remember(dir,clip.id) { File(dir,clip.id) }
     val key=remember(dir,revision) { "${file.path}:${file.length()}:${file.lastModified()}" }
     val play by rememberUpdatedState(onPlay)
     val wave by produceState<Envelope?>(null,key) {
@@ -143,7 +148,7 @@ internal fun VoiceCard(dir:File,active:Boolean,revision:Int,onPlay:(Boolean)->Un
     }
     var position by remember(key) { mutableLongStateOf(0L) }
     var duration by remember(key) { mutableLongStateOf(0L) }
-    var speed by remember(key) { mutableFloatStateOf(1f) }
+    var speed by remember(key) { mutableFloatStateOf(clip.rate) }
     var engine by remember(key) { mutableStateOf<ExoPlayer?>(null) }
     val total=duration.takeIf { it>0 } ?: wave?.ms ?: 0L
     val ratio=if(total>0) (position.toFloat()/total).coerceIn(0f,1f) else 0f
@@ -192,35 +197,66 @@ internal fun VoiceCard(dir:File,active:Boolean,revision:Int,onPlay:(Boolean)->Un
         engine?.seekTo(position)
     }
     val colors=MaterialTheme.colorScheme
-    val seekLabel=stringResource(R.string.voice_scrub20)
-    Column(Modifier.fillMaxWidth().padding(top=5.dp)) {
-        Canvas(Modifier.fillMaxWidth().height(48.dp).semantics {
-            contentDescription=seekLabel
-            progressBarRangeInfo=ProgressBarRangeInfo(ratio,0f..1f)
-            setProgress { seek(it); total>0 }
-        }.pointerInput(total) { detectTapGestures { seek(it.x/size.width) } }) {
-            val step=size.width/BARS
-            val bars=wave?.bars
-            repeat(BARS) { i ->
-                val x=(i+.5f)*step
-                val h=1.dp.toPx()+(bars?.get(i) ?: 0f)*size.height*.40f
-                val color=if(x<=size.width*ratio) colors.onPrimaryContainer else colors.onPrimaryContainer.copy(alpha=if(position>0) .34f else .73f)
-                drawLine(color,Offset(x,center.y-h),Offset(x,center.y+h),step*.61f,StrokeCap.Round)
+    val seekLabel=stringResource(R.string.voice_scrub20) + if(total>0) " " + clock(total) else ""
+    var rates by remember(key) { mutableStateOf(false) }
+    // The first 48 dp belong to the transport. Map the entire track onto the exposed bars.
+    CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
+    Box(Modifier.fillMaxWidth()) {
+        val bars=wave?.bars
+        Canvas(Modifier.fillMaxWidth().height(48.dp)) {
+            val start=48.dp.toPx().coerceAtMost(size.width)
+            val span=size.width-start
+            val count=(span/3.dp.toPx()).toInt().coerceIn(1,BARS)
+            val step=span/count
+            val pending=colors.onPrimaryContainer.copy(alpha=if(position>0) .34f else .73f)
+            // A muted continuation behind the floating button connects it to the waveform.
+            drawLine(pending.copy(alpha=.28f),Offset(0f,center.y),Offset(start,center.y),2.dp.toPx())
+            repeat(count) { i ->
+                val x=start+(i+.5f)*step
+                var peak=0f
+                if(bars!=null) {
+                    for(j in (i*BARS/count) until ((i+1)*BARS/count)) {
+                        peak=maxOf(peak,bars[j])
+                    }
+                }
+                val h=1.dp.toPx()+peak*size.height*.40f
+                val tint=if(x<=start+span*ratio) colors.onPrimaryContainer else pending
+                drawLine(tint,Offset(x,center.y-h),Offset(x,center.y+h),step*.60f,StrokeCap.Round)
             }
         }
-        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-            FilledIconButton(onClick={ play(!active) },modifier=Modifier.size(40.dp)) {
-                Icon(painterResource(if(active) R.drawable.pause else R.drawable.play),
-                    stringResource(if(active) R.string.voice_pause20 else R.string.voice_resume20))
+        Row(Modifier.fillMaxWidth().height(48.dp)) {
+            Box(Modifier.size(48.dp),contentAlignment=Alignment.Center) {
+                Box(Modifier.size(48.dp).clip(CircleShape).combinedClickable(
+                    role=Role.Button,onClick={ play(!active) },
+                    onLongClickLabel=stringResource(R.string.voice_rate21),
+                    onLongClick={ rates=true }
+                ),contentAlignment=Alignment.Center) {
+                    Box(Modifier.size(40.dp).background(colors.primary,CircleShape),contentAlignment=Alignment.Center) {
+                        Icon(painterResource(if(active) R.drawable.pause else R.drawable.play),
+                            stringResource(if(active) R.string.voice_pause20 else R.string.voice_resume20),
+                            tint=colors.onPrimary)
+                    }
+                }
+                DropdownMenu(expanded=rates,onDismissRequest={ rates=false }) {
+                    listOf(1f,1.5f,2f).forEach { rate ->
+                        DropdownMenuItem(text={ Text(stringResource(R.string.voice_speed20,rate.toString())) },
+                            trailingIcon={ if(rate==speed) Icon(painterResource(R.drawable.check),null) },
+                            onClick={
+                                rates=false
+                                speed=rate
+                                engine?.setPlaybackSpeed(rate)
+                            })
+                    }
+                }
             }
-            Text(if(active || position>0) clock(position) else if(total>0) clock(total) else "–:––",
-                modifier=Modifier.weight(1f).padding(start=5.dp),style=MaterialTheme.typography.labelMedium,maxLines=1)
-            if(active) TextButton(onClick={
-                speed=if(speed>=2f) 1f else speed+.5f
-                engine?.setPlaybackSpeed(speed)
-            },modifier=Modifier.width(44.dp),contentPadding=PaddingValues(0.dp)) {
-                Text(stringResource(R.string.voice_speed20,speed.toString()),style=MaterialTheme.typography.labelSmall)
-            }
+            Spacer(Modifier.weight(1f).height(48.dp).semantics {
+                contentDescription=seekLabel
+                progressBarRangeInfo=ProgressBarRangeInfo(ratio,0f..1f)
+                setProgress { seek(it); total>0 }
+            }.pointerInput(total) {
+                detectTapGestures { if(size.width>0) seek(it.x/size.width) }
+            })
         }
+    }
     }
 }

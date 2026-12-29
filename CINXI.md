@@ -1,4 +1,4 @@
-# Cinxi Beta 20
+# Cinxi Beta 22
 
 This personal fork continues Cinnamon Privacy Alpha 2. The original GPL license and upstream credits are included. Changes were made with AI assistance.
 
@@ -8,6 +8,25 @@ This personal fork continues Cinnamon Privacy Alpha 2. The original GPL license 
 2. Extract this archive to a new folder. Open the Cinxi folder containing settings.gradle.kts in Android Studio.
 3. Sync using compile SDK 37.2. This release selects Android Gradle plugin 9.4.0 for the Studio version that reported that limit. The Gradle wrapper is unchanged.
 4. Use the same build variant and signing key as your working build. For a normal Android Studio debug build, use the same Windows user and PC, select your phone and press Shift + F10. The application ID remains com.sosauce.cinnamon.privacy with the usual .debug suffix for debug builds. If Android reports a signature mismatch, stop and locate the old signing key. Uninstalling can erase local data.
+
+## Beta 22 • 1.6.0-cinxi-beta.22 (55)
+
+Apply the changes archive at the Beta 21 project root or open the full source separately. Export Notes before upgrading. Older versions cannot read all new attachments or formatting.
+
+- Text begins independently of drawings and attachments. Hold empty space with the keyboard closed and drawing off to add a movable caption. Use its handles to move it or change its width. The main text keeps its formatting controls.
+- Hold the keyboard for Style, Fonts, size and the palette. Type a dash or asterisk followed by a space at the beginning of a line for bullets. Numbered lists continue from “1. ”. Press Enter on an empty item to finish.
+- Choose one of three theme colors or open the palette for shades, recent colors, RGB and two-color gradients. Tap the top check to close the tools.
+- Select a picture to resize or cut it. Hold scissors for corners. The overflow menu includes layer order, restore and delete. Layer order applies to the whole drawing or both parts of the photo.
+- Each recording gets a separate speaker. Drag it onto a word, picture or stroke and release when the target appears. Tap the linked item to play or pause. Hold past the normal selection delay for speed. The Recordings menu lets you play, detach or delete individual clips. Each target plays one clip at a time. Replacing a pairing releases the earlier clip onto the canvas.
+- Complete single-field codes such as *121# skip confirmation on explicit dial actions. Extra parameters still prompt. An automatically supplied trailing # retains the earlier SIM trust rules.
+
+On-device checks should cover a narrow display, opening and closing the keyboard, multiple linked recordings after a backup round trip, and long presses with Android touch delay customized.
+
+## Beta 21 • 1.6.0-cinxi-beta.21 (54)
+
+Apply the patch over Beta 20 with the Notes update. Recording cards keep Play and the waveform together. Tap the waveform to seek or hold Play or Pause to change speed.
+
+Tap the grid and pencil above Notes to draw on the wall. Hold the pen to select a brush. Only strokes made with the wobbly brush move on their own. The stacked frames button adds a frame once each existing frame contains a drawing. The three-dot menu holds frame timing, the previous frame overlay, clear and remove. Undo can restore a cleared or removed frame while the editor stays open.
 
 ## Beta 20 • 1.6.0-cinxi-beta.20 (53)
 

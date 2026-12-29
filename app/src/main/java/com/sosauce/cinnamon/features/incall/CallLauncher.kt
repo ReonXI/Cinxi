@@ -103,14 +103,19 @@ class CallLauncher(
             if (dial.service) {
                 val guard = confirmation ?: return LaunchCallResult.Failed
                 val label = phoneAccountHandle?.let { simsRepository.displayLabel(it) }
-                // Never infer trust from a contact, an external intent or a parameterized payment.
-                val key = if (trigger == CallTrigger.EXPLICIT && phoneAccountHandle != null &&
-                    number.matches(Regex("""\*[0-9]{2,6}#"""))) {
-                    simsRepository.subIdFor(phoneAccountHandle)?.takeIf { it >= 0 }?.let { "$it|$number" }
-                } else null
-                if (key == null) guard.awaitConfirmation(number, label)
-                else if (!context.getSharedPreferences("code_trust",0).getBoolean(key,false))
-                    guard.awaitConfirmation(number,label,key)
+                // Only skip the prompt on a deliberate, complete, single-field dial.
+                val simple = trigger == CallTrigger.EXPLICIT && entered.endsWith('#') &&
+                    number.matches(Regex("""[*][0-9]+#"""))
+                if (!simple) {
+                    // An inferred trailing # still needs confirmation unless trusted on this SIM.
+                    val key = if (trigger == CallTrigger.EXPLICIT && phoneAccountHandle != null &&
+                        number.matches(Regex("""[*][0-9]{2,6}#"""))) {
+                        simsRepository.subIdFor(phoneAccountHandle)?.takeIf { it >= 0 }?.let { "$it|$number" }
+                    } else null
+                    if (key == null) guard.awaitConfirmation(number, label)
+                    else if (!context.getSharedPreferences("code_trust",0).getBoolean(key,false))
+                        guard.awaitConfirmation(number,label,key)
+                }
                 if (telecomManager.isInCall || (phoneAccountHandle != null &&
                     phoneAccountHandle !in telecomManager.callCapablePhoneAccounts.orEmpty())) return LaunchCallResult.Failed
                 val wasMmi = if (phoneAccountHandle != null) {

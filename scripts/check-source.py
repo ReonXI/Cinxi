@@ -338,7 +338,7 @@ assert 'LazyVerticalGrid' in notes and 'MixedPage(page' in notes
 assert 'note|file|ink|cover|voice|overlay|photo' in notes
 assert 'listOf("note","file","ink","cover","voice","overlay","photo")' in notes
 assert 'changed.save()' in notes and 'rollback.renameTo(live)' in notes
-assert 'inkHeight + 8f' in notes and 'detectDragGestures' in notes
+assert 'inkHeight + 8f' not in notes and 'overlay.bottomDp' not in notes and 'CaptionBox(' in notes
 assert 'under = if (sheet == "overlay")' in notes and 'under?.invoke()' in ink
 assert 'if (book.pages.size > 1) Surface' in ink and 'overlay.animated || legacyInk.animated' in notes
 print('Beta 14 game entry, note layers, rollback, layout and archive wiring checked.')
@@ -346,7 +346,7 @@ print('Beta 14 game entry, note layers, rollback, layout and archive wiring chec
 # Beta 15
 assert 'RECORD_SOUND_ACTION' not in notes and 'MediaRecorder()' in single('NoteMedia')
 assert 'overlay.Draw(' in notes and 'appendFrame = append' in notes
-assert 'clipPath(outline' in single('NoteMedia') and 'voice.delete()' in notes
+assert 'clipPath(outline' in single('NoteMedia') and 'File(dir,deleting).delete()' in notes
 assert 'page.adjust(pick' in ink and 'hitAt(start)' in ink and 'optJSONArray("styles")' in ink
 assert 'ten_pick_game' not in games and 'deadline -= 2000L' in games
 assert 'if (!added) return@LaunchedEffect' in single('DialCat')
@@ -362,7 +362,7 @@ print('Beta 16 memorial, alert and animation checks passed')
 
 assert "pages.count { frame -> frame.any { it.isNotEmpty() } } >= 2" in ink
 assert "if (book.playable()) IconButton" in ink
-assert "if((!ime || recording) && !cutting)" in notes and "title=title,photoPos=main" in notes
+assert "if((!ime || recording) && !cutting && !contextBar" in notes and "title=title,photoPos=main" in notes
 assert "onLongClick=toggle" in memory and "menuOpen" not in memory
 assert "continueList" in notes and "trackWord" in notes
 assert "pieceMask" in single("NoteMedia") and "scrap=main" in notes
@@ -375,9 +375,9 @@ for field in ("photoPos", "scrap", "sound", "title", "typeRuns", "link"):
 media = single("NoteMedia")
 assert "VoiceButton(quickVoice" in notes and "VoiceCard(note.dir,wallPlayer==note.id" in notes
 assert "maxAmplitude" in media and "elapsedRealtime()" in media
-assert "hover=hitAt(it)" in notes and "link=hover" in notes and "wordRange(text)" in notes
+assert "hover=hitAt(it)" in notes and "bind(clip.id,hover)" in notes and "wordRange(text)" in notes
 assert "R.string.ten_invert" not in notes and "R.string.ten_trim17" not in notes
-assert "onLongClick={ startCut(true) }" in notes and "finish={ split(it) }" in notes
+assert "onLongClick={ startCut(true) }" in notes and "finish={ cuts=it }" in notes and "onClick={ split(cuts) }" in notes
 assert "PathEffect.dashPathEffect" in media and "pieceMask" in media
 print("Beta 18 quick voice, recording meter, drag targets and two-piece cuts wired.")
 
@@ -398,9 +398,38 @@ print('Beta 19 offline license copies, README icons and release link checked.')
 
 # Beta 20
 voice_card = single('VoiceCard')
-assert 'if (note.recordingOnly) VoiceCard(' in notes
+assert 'if (note.recordingOnly) {' in notes and 'VoiceCard(note.dir,wallPlayer==note.id,revision,clip)' in notes
 assert 'file.absolutePath' in voice_card and 'MediaCodec.createDecoderByType' in voice_card
 assert 'currentPosition' in voice_card and 'seekTo(position)' in voice_card
 assert 'notice.txt' in single('SettingsScreen') and '(NOTICE)' in readme
 assert (root/'LICENSE').read_text().lstrip().startswith('GNU GENERAL PUBLIC LICENSE')
 print('Beta 20 recording-only cards and separate Cinxi notices checked.')
+
+# Beta 21
+assert 'ten_movebar' not in ink and 'R.drawable.notes_add_frame' in ink and 'R.drawable.notes_add_frame' in notes
+assert '!wall && data.optBoolean("wobble")' in ink and ink.count('readBook(file, wall)') == 2
+assert 'style.kind == 3' in ink and 'Text(if(active || position' not in voice_card
+assert 'onLongClickLabel=stringResource(R.string.voice_rate21)' in voice_card
+print('Beta 21 wall brush, frame controls and recording card source checks passed.')
+
+# Beta 22
+objects=single('NoteObjects')
+palette=single('NoteColors')
+styles=single('NoteType')
+assert 'clips=clips.toList()' in notes and 'json.readClips(dir)' in notes
+assert 'page.clips.map { it.id }' in notes and 'note.clips.map { it.id }' in notes
+assert 'ids.add(id)' in objects and 'voice_[a-f0-9]{32}' in objects
+archive_path=re.search(r'val pattern = Regex\("([^"]+)"\)',notes)[1]
+folder='12345678-1234-1234-1234-123456789abc/'
+for path in ['voice','voice_'+'a'*32,'note','ink','overlay','file']:
+    assert re.fullmatch(archive_path,folder+path)
+for path in ['../voice','voice_','voice_../photo','voice_'+'a'*33,'voice/child','/note']:
+    assert not re.fullmatch(archive_path,folder+path)
+assert 'viewConfiguration.longPressTimeoutMillis' in objects
+assert 'if(!pickerVisible) return' in palette and 'heightIn(max=320.dp)' in palette
+assert 'QuickColors(' in ink and 'QuickColors(' in styles and 'listEdits' not in styles
+assert 'val simple = trigger == CallTrigger.EXPLICIT' in launcher
+simple=re.search(r'val simple = .*?number.matches\(Regex\("""(.*?)"""',launcher,re.S)[1]
+assert re.fullmatch(simple,'*121#')
+assert not any(re.fullmatch(simple,s) for s in ['#121#','*121*2#','*121*2*3#','*#06#','*121*','**21#'])
+print('Beta 22 clip storage, archive paths, gestures, palette and dial matching checked.')
