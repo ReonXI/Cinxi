@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <style name="Theme.CuteConnect" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Theme.CuteConnect" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/backgroundDark</item>
+    </style>
 
     <style name="Theme.CuteSplash" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/backgroundDark</item>

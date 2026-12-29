@@ -167,7 +167,7 @@ class CallLogsViewModel(
                 // no-op the first time, nothing is paged yet
                 pagingSourceFactory?.invalidate()
 
-                callLogsRepository.observeCallLogChanges().drop(1).collectLatest {
+                callLogsRepository.observeCallLogChanges().drop(1).debounce(90L).collectLatest {
                     pagingSourceFactory?.invalidate()
                 }
             }

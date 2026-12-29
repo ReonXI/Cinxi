@@ -112,22 +112,6 @@ internal object ToneAudio {
         } finally { extractor.release() }
     }
 
-    // The renderer always produces a 44-byte header followed by mono 16-bit PCM.
-    fun seam(file: File): File {
-        val raw = file.readBytes()
-        val header = ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN)
-        val side = minOf(header.getInt(24) * 6, (raw.size - 44) / 4 * 2)
-        header.putInt(4,36 + side * 2)
-        header.putInt(40,side * 2)
-        return File.createTempFile("join_",".wav",file.parentFile).also { result ->
-            result.outputStream().use {
-                it.write(raw,0,44)
-                it.write(raw,raw.size - side,side)
-                it.write(raw,44,side)
-            }
-        }
-    }
-
     fun publish(context: Context, file: File): Uri {
         check(Build.VERSION.SDK_INT >= 29)
         val resolver = context.contentResolver

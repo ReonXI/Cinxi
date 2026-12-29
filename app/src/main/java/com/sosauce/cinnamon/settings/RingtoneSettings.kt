@@ -56,7 +56,6 @@ internal fun RingtoneSettings() {
     var chosen by remember { mutableStateOf<Uri?>(null) }
     var busy by remember { mutableStateOf(false) }
     var preview by remember { mutableStateOf<File?>(null) }
-    var seam by remember { mutableStateOf<File?>(null) }
     var rendered by remember { mutableStateOf<Uri?>(null) }
     var duration by remember { mutableIntStateOf(0) }
     var start by remember { mutableIntStateOf(0) }
@@ -65,15 +64,13 @@ internal fun RingtoneSettings() {
     var pending by remember { mutableStateOf<Uri?>(null) }
 
     var slow by remember { mutableStateOf(false) }
-    var join by remember { mutableStateOf(false) }
+    var repeatClip by remember { mutableStateOf(false) }
     fun stop() {
         player?.release()
         player = null
     }
     fun invalidate() {
         stop()
-        seam?.delete()
-        seam = null
         preview?.delete()
         preview = null
         rendered = null
@@ -123,12 +120,14 @@ internal fun RingtoneSettings() {
         pending = null
         if (uri != null && Settings.System.canWrite(context)) setDefault(uri)
     }
+    var loaded by remember { mutableIntStateOf(0) }
     fun load(uri: Uri,ms: Int) {
+        loaded++
         invalidate()
         duration = ms
         start = 0
         length = minOf(25000,ms)
-        fade = 350
+        fade = minOf(350,length/3)
         chosen = uri
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -162,64 +161,88 @@ internal fun RingtoneSettings() {
             } })
     }
     val source = chosen ?: return
-    fun listen(join: Boolean) {
+    fun listen(loop: Boolean) {
         stop()
         runTask {
             val file = preview ?: withContext(Dispatchers.IO) {
                 ToneAudio.render(context,source,start,length,fade.coerceAtMost(minOf(3000,length/3)))
             }.also { preview = it }
-            val clip = if (join) seam ?: withContext(Dispatchers.IO) {
-                ToneAudio.seam(file)
-            }.also { seam = it } else file
-            play(Uri.fromFile(clip),join)
+            play(Uri.fromFile(file),loop)
         }
     }
     fun close() { if (!busy) { invalidate(); chosen = null } }
-    AlertDialog(onDismissRequest = { close() }, title = { Text(stringResource(R.string.ci8_tone)) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                TextButton(enabled = !busy,onClick = { stop(); picker.launch(arrayOf("audio/*")) }) { Text(stringResource(R.string.ten_edit)) }
-                LoopView(source,start,length,duration,fade,!busy,join) { a,b,f ->
-                    invalidate()
-                    start = a
-                    length = b-a
-                    fade = f.coerceIn(0,minOf(3000,length/3))
-                }
-                if (busy) LinearProgressIndicator()
-                Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    FilledIconButton(enabled = !busy,onClick = { if (player == null) listen(join) else stop() }) {
-                        if (player == null) Icon(androidx.compose.ui.res.painterResource(R.drawable.play),stringResource(R.string.ten_play))
-                        else Text("■")
+    val saved = rendered
+    if (saved != null) {
+        AlertDialog(onDismissRequest = { close() },
+            title = { Text(stringResource(R.string.trim_saved)) },
+            text = { Text(stringResource(R.string.ci8_grant)) },
+            dismissButton = { TextButton(enabled = !busy,onClick = { close() }) { Text(stringResource(android.R.string.ok)) } },
+            confirmButton = {
+                Button(enabled = !busy,onClick = {
+                    if (Settings.System.canWrite(context)) setDefault(saved)
+                    else {
+                        pending = saved
+                        try { access.launch(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS,Uri.parse("package:" + context.packageName))) }
+                        catch (_: android.content.ActivityNotFoundException) { pending = null; fail() }
                     }
-                    FilterChip(selected = slow,enabled = !busy,onClick = {
-                        slow = !slow
-                        player?.let { p -> runCatching { p.playbackParams = p.playbackParams.setSpeed(if (slow) .5f else 1f) }.onFailure { stop() } }
-                    },label = { Text(if (slow) "0.5×" else "1×") })
-                    FilterChip(selected = join,enabled = !busy,onClick = {
-                        val active = player != null
-                        join = !join
-                        if (active) listen(join)
-                    },label = { Text(stringResource(R.string.ten_repeatjoin)) })
-                }
-                val file = preview
-                if (file != null && rendered == null) Button(enabled = !busy,onClick = {
-                    stop()
-                    runTask { rendered = withContext(Dispatchers.IO) { ToneAudio.publish(context,file) } }
-                }) { Text(stringResource(R.string.ci8_publish)) }
-                rendered?.let { uri ->
-                    Text(stringResource(R.string.ten_simhint),style = MaterialTheme.typography.bodySmall)
-                    Text(stringResource(R.string.ci8_grant),style = MaterialTheme.typography.bodySmall)
-                    Button(enabled = !busy,onClick = {
-                        stop()
-                        if (Settings.System.canWrite(context)) setDefault(uri)
-                        else {
-                            pending = uri
-                            try { access.launch(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS,Uri.parse("package:" + context.packageName))) }
-                            catch (_: android.content.ActivityNotFoundException) { pending = null; fail() }
+                }) { Text(stringResource(R.string.ten_defaulttone)) }
+            })
+        return
+    }
+    val fields = remember(source,duration,loaded) { TrimInputs(start,start+length,fade,duration) }
+    androidx.compose.ui.window.Dialog(onDismissRequest = { close() },
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.widthIn(max = 560.dp).fillMaxWidth().imePadding().padding(8.dp),
+            shape = MaterialTheme.shapes.extraLarge,color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+            Column(Modifier.padding(12.dp)) {
+                Column(Modifier.weight(1f,fill = false).verticalScroll(rememberScrollState())) {
+                    Text(stringResource(R.string.ci8_tone),style = MaterialTheme.typography.titleLarge)
+                    FilledTonalButton(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),enabled = !busy,
+                        onClick = { stop(); picker.launch(arrayOf("audio/*")) }) {
+                        Icon(androidx.compose.ui.res.painterResource(R.drawable.music),null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.ten_edit))
+                    }
+                    LoopView(source,start,length,duration,fade,!busy,fields,player) { a,b,f ->
+                        if (a != start || b != start+length || f != fade) {
+                            invalidate()
+                            start = a
+                            length = b-a
+                            fade = f
                         }
-                    }) { Text(stringResource(R.string.ten_defaulttone)) }
+                    }
+                    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        FilledIconButton(enabled = !busy && (fields.valid || player != null),
+                            onClick = { if (player == null) listen(repeatClip) else stop() }) {
+                            if (player == null) Icon(androidx.compose.ui.res.painterResource(R.drawable.play),stringResource(R.string.ten_play))
+                            else Text("■")
+                        }
+                        FilterChip(selected = slow,enabled = !busy,onClick = {
+                            slow = !slow
+                            player?.let { p -> runCatching { p.playbackParams = p.playbackParams.setSpeed(if (slow) .5f else 1f) }.onFailure { stop() } }
+                        },label = { Text(if (slow) "0.5×" else "1×") })
+                        FilterChip(selected = repeatClip,enabled = !busy,onClick = {
+                            repeatClip = !repeatClip
+                            player?.let { p -> runCatching { p.isLooping = repeatClip }.onFailure { stop() } }
+                        },label = { Text(stringResource(R.string.trim_repeat)) })
+                    }
+                }
+                Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    TextButton(enabled = !busy,onClick = { close() }) { Text(stringResource(android.R.string.cancel)) }
+                    Button(enabled = !busy && fields.valid,onClick = {
+                        stop()
+                        runTask {
+                            val file = preview ?: withContext(Dispatchers.IO) {
+                                ToneAudio.render(context,source,start,length,fade)
+                            }.also { preview = it }
+                            rendered = withContext(Dispatchers.IO) { ToneAudio.publish(context,file) }
+                        }
+                    }) { Text(stringResource(R.string.trim_save)) }
                 }
             }
-        }, confirmButton = { TextButton(enabled = !busy,onClick = { close() }) { Text(stringResource(android.R.string.ok)) } })
+        }
+    }
 }

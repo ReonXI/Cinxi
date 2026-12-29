@@ -35,11 +35,19 @@ class SendMessageWorker(
                     scheduledMessagesDao.getScheduledMessageById(scheduledMessageId)
 
                 thread = scheduledMessage.threadId
+                val scheduledSim = inputData.getInt("chosen_subscription",-1)
+                if (!cuteTelephonyManager.isMessageSimActive(scheduledSim)) {
+                    // Keep the row for manual review. No automatic resend or second SIM-change alert.
+                    com.sosauce.cinnamon.core.system.receivers.MoreAlerts.failure(context,thread,true)
+                    return@withContext Result.failure(
+                        workDataOf(MESSAGE_NOT_SENT to context.getString(R.string.msg_sim_scheduled))
+                    )
+                }
                 val sent = cuteTelephonyManager.sendMessage(
                     addresses = scheduledMessage.addresses,
                     message = scheduledMessage.message,
                     attachments = emptyList(),
-                    selectedSim = inputData.getInt("chosen_subscription",-1).takeIf { it >= 0 }
+                    selectedSim = scheduledSim
                 )
                 // keep the scheduled message so it isn't lost
                 if (!sent) {

@@ -114,9 +114,9 @@ private fun AnimatedContentTransitionScope<Scene<NavKey>>.tabTransition(): Conte
     val to = targetState.metadata[TabIndex] ?: return null
     val direction = to.compareTo(from)
     return ContentTransform(
-        targetContentEnter = fadeIn(tween(145)) +
-            slideInHorizontally(tween(165)) { width -> direction * width / 24 },
-        initialContentExit = fadeOut(tween(110))
+        targetContentEnter = fadeIn(tween(120)) +
+            slideInHorizontally(tween(145)) { width -> direction * width / 42 },
+        initialContentExit = fadeOut(tween(120,delayMillis = 35))
     )
 }
 
@@ -134,11 +134,17 @@ fun Nav(
     // The four normal tabs belong to this host. Detail destinations and
     // prefilled dial intents keep their separate entry-scoped view models.
     val tabOwner = checkNotNull(androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner.current)
+    val wallSnapshot = remember { com.sosauce.cinnamon.features.messaging.presentation.WallSnapshot() }
+    LaunchedEffect(wallSnapshot) {
+        kotlinx.coroutines.delay(1500)
+        wallSnapshot.preload(context)
+    }
     val contactScroll = androidx.compose.foundation.lazy.rememberLazyListState()
     val callScroll = androidx.compose.foundation.lazy.rememberLazyListState()
     val requestGames = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     val dialScroll = androidx.compose.foundation.lazy.rememberLazyListState()
     val backStack = rememberNavBackStack(initialTab.tabToScreen())
+    WarmTabs(tabOwner,roles)
 
     // Launched when a call/message is refused because Cinnamon isn't the default app for it
     val dialerRoleLauncher = rememberRoleRequestLauncher(onGranted = {})
@@ -174,6 +180,10 @@ fun Nav(
         com.sosauce.cinnamon.core.utils.PermissionUtils.LocalRoles provides roles,
         com.sosauce.cinnamon.core.utils.LocalIcons provides rememberPreference(PreferencesKeys.BRAND_ICONS, false).value,
         com.sosauce.cinnamon.core.utils.LocalTags provides indexed,
+        com.sosauce.cinnamon.features.contacts.presentation.LocalOwner provides
+            com.sosauce.cinnamon.features.contacts.presentation.rememberProfileSnapshot(),
+        com.sosauce.cinnamon.core.ui.components.LocalTabFractions provides
+            com.sosauce.cinnamon.core.ui.components.tabFractions(backStack.last() as Screen),
         LocalScreen provides (backStack.last() as Screen)
     ) {
         NavDisplay(
@@ -584,7 +594,7 @@ fun Nav(
                 }
 
                 entry<Screen.Notebook> { key ->
-                    com.sosauce.cinnamon.features.messaging.presentation.Notebook(key.draft,backStack::navigateBack)
+                    com.sosauce.cinnamon.features.messaging.presentation.Notebook(key.draft,backStack::navigateBack,wallSnapshot)
                 }
                 entry<Screen.Saved> { key ->
                     com.sosauce.cinnamon.features.messaging.presentation.Starred(key.threads,backStack::navigateBack,backStack::navigate)
@@ -720,4 +730,41 @@ private fun showConversationEventToast(
     }
 
     Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+}
+
+
+// Prime cachedIn(viewModelScope) with one first-page collector at a time.
+// Never compose an offscreen screen or run its mark-read / notification effects.
+@Composable
+private fun WarmTabs(owner: androidx.lifecycle.ViewModelStoreOwner,
+    roles: com.sosauce.cinnamon.core.utils.PermissionUtils.Roles) {
+    val context = LocalContext.current
+    var step by remember { mutableStateOf(0) }
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(400)
+        step = 1
+        kotlinx.coroutines.delay(450)
+        step = 2
+        kotlinx.coroutines.delay(450)
+        step = 3
+        kotlinx.coroutines.delay(600)
+        step = 4
+    }
+    when (step) {
+        1 -> if (roles.sms.value && com.sosauce.cinnamon.core.utils.PermissionUtils.hasSmsPermission(context)) {
+            val vm = koinViewModel<ConversationsViewModel>(viewModelStoreOwner = owner)
+            vm.state.collectAsStateWithLifecycle()
+            vm.conversations.collectAsLazyPagingItems()
+        }
+        2 -> if (com.sosauce.cinnamon.core.utils.PermissionUtils.hasContactsReadPermission(context)) {
+            val vm = koinViewModel<ContactsViewModel>(viewModelStoreOwner = owner)
+            vm.state.collectAsStateWithLifecycle()
+            vm.contacts.collectAsLazyPagingItems()
+        }
+        3 -> if (roles.phone.value && com.sosauce.cinnamon.core.utils.PermissionUtils.hasCallLogReadPermission(context)) {
+            val vm = koinViewModel<CallLogsViewModel>(viewModelStoreOwner = owner)
+            vm.state.collectAsStateWithLifecycle()
+            vm.callLogs.collectAsLazyPagingItems()
+        }
+    }
 }

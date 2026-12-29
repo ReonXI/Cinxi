@@ -154,7 +154,7 @@ class ConversationDetailsViewModel(
     init {
         viewModelScope.launch {
             // first emission is the initial value, the paging source is already fresh
-            messagesRepository.observeMessageChanges().drop(1).collect {
+            messagesRepository.observeMessageChanges().drop(1).debounce(90L).collect {
                 pagingSourceFactory.invalidate()
             }
         }

@@ -4,6 +4,7 @@ import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 
 fun NavBackStack<NavKey>.navigate(element: NavKey) {
+    if (lastOrNull() == element) return
     remove(element)
     add(element)
 }

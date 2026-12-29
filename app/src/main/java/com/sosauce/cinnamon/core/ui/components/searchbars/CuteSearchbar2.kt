@@ -12,10 +12,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -36,6 +37,7 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
@@ -47,6 +49,7 @@ import com.sosauce.cinnamon.core.ui.components.ScreenSelection
 
 @Composable
 fun CuteSearchbar2(
+    tab: Screen,
     modifier: Modifier = Modifier,
     textFieldState: TextFieldState = rememberTextFieldState(),
     compact: Boolean = false,
@@ -61,7 +64,6 @@ fun CuteSearchbar2(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                val tab = com.sosauce.cinnamon.core.utils.LocalScreen.current
                 val focus = remember { androidx.compose.ui.focus.FocusRequester() }
                 val contactsTab = tab == Screen.Contacts
                 var focused by remember { mutableStateOf(false) }
@@ -85,7 +87,7 @@ fun CuteSearchbar2(
                     ),
                     placeholder = {
                         Text(
-                            text = stringResource(if (tab == Screen.Calls) R.string.b5_hint else R.string.search_here),
+                            text = stringResource(R.string.search_here),
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                             maxLines = 1
                         )
@@ -96,10 +98,7 @@ fun CuteSearchbar2(
                     trailingIcon = {
                         Row {
 
-                            AnimatedContent(
-                                targetState = textFieldState.text.isNotEmpty()
-                            ) {
-                                if (it) {
+                            if (textFieldState.text.isNotEmpty()) {
                                     IconButton(
                                         onClick = textFieldState::clearText,
                                         shapes = IconButtonDefaults.shapes()
@@ -109,9 +108,8 @@ fun CuteSearchbar2(
                                             contentDescription = stringResource(R.string.clear_search)
                                         )
                                     }
-                                } else {
-                                    sortingMenu?.invoke()
-                                }
+                            } else {
+                                sortingMenu?.invoke()
                             }
                             if (textFieldState.text.isEmpty() && (tab == Screen.Calls || tab == Screen.Conversations)) {
                                 val calls = tab == Screen.Calls
@@ -124,19 +122,22 @@ fun CuteSearchbar2(
                                     com.sosauce.cinnamon.features.messaging.presentation.InboxMenu(onNavigate)
                                 }
                             }
-                            if (!contactsTab) IconButton(
-                                onClick = { onNavigate(Screen.Settings) },
-                                shapes = IconButtonDefaults.shapes()
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.settings_filled),
-                                    contentDescription = stringResource(R.string.settings)
-                                )
-                            }
                         }
                     }
                 )
-                if (contactsTab) com.sosauce.cinnamon.features.contacts.presentation.MyProfileCard(onNavigate)
+                val progress = com.sosauce.cinnamon.core.ui.components.LocalTabFractions.current[Screen.Contacts]
+                Box(Modifier.size(48.dp).graphicsLayer {
+                    val t = progress?.value ?: (if (contactsTab) 1f else 0f)
+                    val amount = if (contactsTab) 1f-t else t
+                    scaleX = 1f - .35f * amount
+                    scaleY = scaleX
+                    rotationZ = if (contactsTab) -24f * amount else 65f * amount
+                },contentAlignment = Alignment.Center) {
+                    if (contactsTab) com.sosauce.cinnamon.features.contacts.presentation.MyProfileCard(onNavigate)
+                    else IconButton(onClick = { onNavigate(Screen.Settings) }, shapes = IconButtonDefaults.shapes()) {
+                        Icon(painterResource(R.drawable.settings_filled),stringResource(R.string.settings))
+                    }
+                }
             }
         }
     }

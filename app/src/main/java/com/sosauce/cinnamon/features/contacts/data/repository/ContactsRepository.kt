@@ -68,10 +68,16 @@ class ContactsRepository(
 ) {
 
     @OptIn(kotlinx.coroutines.FlowPreview::class)
-    fun suggestionChanges() = kotlinx.coroutines.flow.merge(
-        observeContactChanges(),
-        context.contentResolver.observe(android.provider.CallLog.Calls.CONTENT_URI)
-    ).debounce(250L)
+    fun suggestionChanges() = kotlinx.coroutines.flow.flow<Unit> {
+        var initial = true
+        kotlinx.coroutines.flow.merge(
+            observeContactChanges(),
+            context.contentResolver.observe(android.provider.CallLog.Calls.CONTENT_URI)
+        ).debounce { if (initial) 0L else 250L }.collect {
+            initial = false
+            emit(Unit)
+        }
+    }
 
     // Rank a bounded sample on IO. Never suggest a raw unknown number.
     @android.annotation.SuppressLint("MissingPermission")

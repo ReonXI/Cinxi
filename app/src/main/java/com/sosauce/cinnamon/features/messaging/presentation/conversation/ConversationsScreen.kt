@@ -127,8 +127,8 @@ fun ConversationsScreen(
         topBar = {
             androidx.compose.foundation.layout.Column {
                 com.sosauce.cinnamon.core.ui.components.searchbars.CuteSearchbar2(
+                    tab = com.sosauce.cinnamon.app.navigation.Screen.Conversations,
                     textFieldState = textFieldState,
-                    sortingMenu = {},
                     onNavigate = onNavigate
                 )
                 if (isDefaultSmsApp && state.searchQuery.trim().lowercase() in
@@ -389,7 +389,11 @@ private fun LazyListScope.threadsList(
         val isSelected by sweetSelectState.isSelectedAsState(conversation)
 
         SelectOverlayItem(
-            modifier = Modifier,
+            modifier = Modifier.animateItem(
+                fadeInSpec = androidx.compose.animation.core.tween(125),
+                placementSpec = androidx.compose.animation.core.tween(165),
+                fadeOutSpec = androidx.compose.animation.core.tween(90)
+            ),
             enabled = !sweetSelectState.isInSelectionMode,
             actions = conversationSelectActions(
                 conversation = conversation,

@@ -136,6 +136,7 @@ import org.koin.core.parameter.parametersOf
 
 @Composable
 internal fun ConversationBottomBar(
+    selfChat: com.sosauce.cinnamon.features.messaging.presentation.conversation.SelfChat?,
     startDrawing: () -> Unit,
     drawingAttachment: Uri?,
     consumed: () -> Unit,
@@ -179,6 +180,9 @@ internal fun ConversationBottomBar(
     var typo by remember(state.threadId,bottomBarState.message,bottomBarState.attachments,bottomBarState.scheduledTime) {
         mutableStateOf<Triple<List<String>, Int?, Pair<String,String>>?>(null)
     }
+    var pendingSim by remember(outgoing,state.threadId,bottomBarState.message,bottomBarState.attachments,bottomBarState.scheduledTime) {
+        mutableStateOf<Triple<List<String>,String,Int?>?>(null)
+    }
     fun submit(raw: List<String>, sim: Int?, approved: Boolean = false, reviewedText: Boolean = false) {
         val differentPeer = raw.size != 1 || peer == null ||
             com.sosauce.cinnamon.core.book.PrivateBook.numberKey(raw.first()) != peer
@@ -203,18 +207,24 @@ internal fun ConversationBottomBar(
         }
         confirm = false
         if (numbers.isEmpty()) return
-        val at = bottomBarState.scheduledTime
-        if (at != null && bottomBarState.attachments.isEmpty()) {
-            if (at <= System.currentTimeMillis()) { viewModel.removeScheduledTime(); return }
-            onHandleConversationActions(ConversationActions.ScheduleMessage(
-                ScheduledMessageEntity(threadId = state.threadId,addresses = numbers,
-                    message = payload,sendAt = at),sim))
-        } else {
-            onHandleConversationActions(ConversationActions.SendMessage(
-                numbers,payload,bottomBarState.attachments,sim))
+        pendingSim = Triple(numbers,payload,sim)
+    }
+    pendingSim?.let { (numbers,payload,requested) ->
+        MessageSimCheck(requested,{ pendingSim=null }) { sim ->
+            pendingSim=null
+            val at = bottomBarState.scheduledTime
+            if (at != null && bottomBarState.attachments.isEmpty()) {
+                if (at <= System.currentTimeMillis()) { viewModel.removeScheduledTime(); return@MessageSimCheck }
+                onHandleConversationActions(ConversationActions.ScheduleMessage(
+                    ScheduledMessageEntity(threadId = state.threadId,addresses = numbers,
+                        message = payload,sendAt = at),sim))
+            } else {
+                onHandleConversationActions(ConversationActions.SendMessage(
+                    numbers,payload,bottomBarState.attachments,sim))
+            }
+            reply.value = null
+            viewModel.resetState()
         }
-        reply.value = null
-        viewModel.resetState()
     }
     typo?.let { (numbers, sim, words) ->
         androidx.compose.material3.AlertDialog(
@@ -343,6 +353,7 @@ internal fun ConversationBottomBar(
         modifier = Modifier
             .fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer)
     ) {
+        if (selfChat != null) com.sosauce.cinnamon.features.messaging.presentation.conversation.SelfMode(selfChat)
         reply.value?.let { target ->
             ReplyStrip(target, { reply.value = null }) { reaction ->
                 viewModel.textFieldState.setTextAndPlaceCursorAtEnd(reaction + viewModel.textFieldState.text)
@@ -417,7 +428,23 @@ internal fun ConversationBottomBar(
                     },
                     onClick = {
                         haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                        if (state.participants.size == 1) confirm = true
+                        if (selfChat != null && !selfChat.carrier) {
+                            if (bottomBarState.attachments.isNotEmpty() || bottomBarState.scheduledTime != null) {
+                                Toast.makeText(context,R.string.self_unsupported,Toast.LENGTH_LONG).show()
+                            } else if (selfChat.ready && !selfChat.busy) {
+                                val body = viewModel.textFieldState.text.toString()
+                                scope.launch {
+                                    if (selfChat.save(body)) {
+                                        if (viewModel.textFieldState.text.toString() == body && viewModel.state.value.attachments.isEmpty()) {
+                                            reply.value = null
+                                            viewModel.resetState()
+                                            onSaveDraft("")
+                                        }
+                                    } else Toast.makeText(context,R.string.self_unsaved,Toast.LENGTH_LONG).show()
+                                }
+                            }
+                        } else if (selfChat != null) submit(listOf(state.participants.single().rawNumber),null)
+                        else if (state.participants.size == 1) confirm = true
                         else if (state.participants.size > 1) submit(state.participants.fastMap { it.rawNumber },null)
                     }
                 )

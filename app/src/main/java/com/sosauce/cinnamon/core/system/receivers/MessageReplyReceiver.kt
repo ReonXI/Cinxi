@@ -24,10 +24,12 @@ class MessageReplyReceiver : BroadcastReceiver(), KoinComponent {
             .setName(context.getString(R.string.me))
             .build()
 
-        messagesNotificationManager.reply(
+        val manager = messagesNotificationManager
+        val pending = goAsync()
+        manager.reply(
             threadId = threadId,
             message = input,
             person = person
-        )
+        ).invokeOnCompletion { pending.finish() }
     }
 }

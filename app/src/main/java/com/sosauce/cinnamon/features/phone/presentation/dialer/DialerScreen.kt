@@ -6,6 +6,7 @@ import com.sosauce.cinnamon.core.ui.components.rowDivider
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -149,7 +150,8 @@ fun DialerScreen(
         else com.sosauce.cinnamon.features.incall.serviceDial(entered,guardDial.value)
     com.sosauce.cinnamon.features.phone.presentation.dialer.AdaptiveDialer(
         mascot = if (special == true) entered else null,
-        invalidNumber = invalidHint,
+        invalidNumber = invalidHint == NumberHint.INVALID,
+        completeNumber = invalidHint == NumberHint.COMPLETE,
         gameActions = if (pad == null) null else {
             { com.sosauce.cinnamon.settings.GameActions(pad,{ game.value = null },{ game.value = -1 }) }
         },
@@ -210,10 +212,14 @@ fun DialerScreen(
                                         textFieldState.text.toString(), compact = true
                                     )
                                 }
-                            IconButton(
-                                onClick = { textFieldState.backspace() },
-                                shapes = IconButtonDefaults.shapes(),
-                                enabled = textFieldState.text.isNotEmpty()
+                            Box(
+                                Modifier.size(48.dp).combinedClickable(
+                                    enabled = textFieldState.text.isNotEmpty(),
+                                    role = androidx.compose.ui.semantics.Role.Button,
+                                    onLongClickLabel = stringResource(R.string.clear_dialed_number),
+                                    onLongClick = { textFieldState.edit { replace(0,length,"") } },
+                                    onClick = { textFieldState.backspace() }
+                                ), contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     painter = painterResource(R.drawable.backspace),
@@ -364,7 +370,7 @@ fun DialerScreen(
                     contactsList(
                         favorites = state.favorites,
                         suggestions = if (digits.isBlank()) state.recent else null,
-                        inlineFavorites = textFieldState.text.isNotBlank(),
+                        inlineFavorites = state.filtering,
                         contacts = contacts,
                         emptyState = {
                             if (textFieldState.text.isEmpty()) {

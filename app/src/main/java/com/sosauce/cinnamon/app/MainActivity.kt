@@ -40,6 +40,8 @@ open class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        // A launcher tap should resume the live stack. Other intents still route normally.
+        if (intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_LAUNCHER)) return
         setIntent(intent)
         pendingOpen = intent
     }
@@ -50,9 +52,9 @@ open class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
         super.onCreate(savedInstanceState)
         if (savedInstanceState?.getBoolean("cinxi_consumed") != true) pendingOpen = intent
-        installSplashScreen()
         enableEdgeToEdge()
         bindAppLockSecureFlag(appLockManager)
 

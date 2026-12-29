@@ -517,10 +517,12 @@ class ConversationsRepository(
             }
         }
 
+        val selfNumber = PrivateBook.numberKey(number) in PrivateBook.ownNumbers(context)
         return Participant(
             rawNumber = number,
+            self = selfNumber,
             former = PrivateBook.isFormer(context,number),
-            displayName = if (number.any(Char::isLetter)) number else number.beautifyNumber(),
+            displayName = if (selfNumber) context.getString(R.string.b6_me) else if (number.any(Char::isLetter)) number else number.beautifyNumber(),
             photoUriString = null,
             isBlocked = isBlocked
         )

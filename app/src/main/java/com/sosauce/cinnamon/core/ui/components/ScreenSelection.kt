@@ -30,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -100,14 +101,15 @@ fun ScreenSelection(
 
             val pressed by interactionSource.collectIsPressedAsState()
             val pressScale = animateFloatAsState(
-                targetValue = if (pressed) .94f else 1f,
+                targetValue = if (pressed) .98f else 1f,
                 animationSpec = tween(if (pressed) 75 else 140),
                 label = "Tab press"
             )
-            val weight = if (active) 2.2f else 1f
+            val fraction = LocalTabFractions.current[screen.screen]?.value ?: (if (active) 1f else 0f)
+            val weight = 1f + 1.2f * fraction
             val corner = 24.dp
-            val containerColor = if (active) colors.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent
-            val contentColor = if (active) colors.onSecondaryContainer else colors.onSurfaceVariant
+            val containerColor = androidx.compose.ui.graphics.lerp(colors.surfaceContainer,colors.secondaryContainer,fraction)
+            val contentColor = androidx.compose.ui.graphics.lerp(colors.onSurfaceVariant,colors.onSecondaryContainer,fraction)
 
             val calls = screen.screen == Screen.Calls
             val canMark = calls || screen.screen == Screen.Conversations
@@ -159,13 +161,17 @@ fun ScreenSelection(
                         Icon(painter = painterResource(icon),
                             contentDescription = if (active) null else stringResource(screen.name))
                     }
-                    if (active) {
-                        Spacer(Modifier.width(if (badges && count > 0) (if (count > 99) 28.dp else 20.dp) else 6.dp))
+                    if (fraction > 0f) {
+                        Spacer(Modifier.width((if (badges && count > 0) (if (count > 99) 28.dp else 20.dp) else 6.dp) * fraction))
                         Text(
                             text = stringResource(screen.name),
+                            modifier = Modifier.graphicsLayer { alpha = fraction }.layout { child, bounds ->
+                                val label = child.measure(bounds.copy(minWidth = 0))
+                                layout((label.width * fraction).toInt(),label.height) { label.placeRelative(0,0) }
+                            },
                             style = MaterialTheme.typography.labelMediumEmphasized,
                             maxLines = 1,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, softWrap = false
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Clip, softWrap = false
                         )
                     }
                 }
@@ -181,3 +187,19 @@ private data class ScreenCategory(
     val unselectedIcon: Int,
     val selectedIcon: Int
 )
+
+
+// Both sides of a NavDisplay transition observe the same animation clock.
+internal val LocalTabFractions = androidx.compose.runtime.staticCompositionLocalOf<Map<Screen, androidx.compose.runtime.State<Float>>> { emptyMap() }
+
+@Composable
+internal fun tabFractions(target: Screen): Map<Screen, androidx.compose.runtime.State<Float>> {
+    val tabs = com.sosauce.cinnamon.core.ui.components.searchbars.MainTabs
+    val result = mutableMapOf<Screen, androidx.compose.runtime.State<Float>>()
+    for (tab in tabs) {
+        result[tab] = animateFloatAsState(
+            if (tab::class == target::class) 1f else 0f, tween(220), label = "Tab expansion"
+        )
+    }
+    return result
+}

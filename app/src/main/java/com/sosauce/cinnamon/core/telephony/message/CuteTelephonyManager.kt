@@ -49,6 +49,28 @@ class CuteTelephonyManager(
     private val pendingIntentRequestCodes = AtomicInteger(System.currentTimeMillis().toInt())
 
 
+    // Notification replies, retries and scheduled work must also respect local-only self chats.
+    private suspend fun permitsCarrier(addresses: List<String>): Boolean = withContext(Dispatchers.IO) {
+        val own = PrivateBook.ownNumbers(context)
+        addresses.none { address ->
+            val key = PrivateBook.numberKey(address)
+            key in own && !context.getSharedPreferences("self_chat_" + key,android.content.Context.MODE_PRIVATE)
+                .getBoolean("carrier",false)
+        }
+    }
+
+    // SIM-change notifications are delayed and optional. Sending always checks live state.
+    @android.annotation.SuppressLint("MissingPermission")
+    internal suspend fun isMessageSimActive(id: Int): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val cards = context.getSystemService(android.telephony.SubscriptionManager::class.java)
+                ?.activeSubscriptionInfoList
+            usableMessageSim(id, cards?.map { it.subscriptionId })
+        } catch (_: RuntimeException) {
+            false
+        }
+    }
+
     private fun getSmsManager(subId: Int): SmsManager {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             context.getSystemService(SmsManager::class.java).createForSubscriptionId(subId)
@@ -75,7 +97,9 @@ class CuteTelephonyManager(
         if (!PermissionUtils.isDefaultSmsApp(context)) return false
 
         return try {
-            sendSmsOrMms(addresses, message, attachments, selectedSim)
+            val sim = selectedSim ?: userPreferences.defaultMessagesSim.first()
+            if (!permitsCarrier(addresses) || !isMessageSimActive(sim)) return false
+            sendSmsOrMms(addresses, message, attachments, sim)
             true
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -100,12 +124,14 @@ class CuteTelephonyManager(
         if (!PermissionUtils.isDefaultSmsApp(context)) return false
 
         return try {
+            val sim = selectedSim ?: message.subId?.takeIf { it >= 0 } ?: userPreferences.defaultMessagesSim.first()
+            if (!permitsCarrier(addresses) || !isMessageSimActive(sim)) return false
             if (message.isMms) {
                 sendSmsOrMms(
                     addresses = addresses,
                     message = message.body,
                     attachments = message.attachment?.attachmentDetails.orEmpty().fastMap { it.uri },
-                    selectedSim = selectedSim
+                    selectedSim = sim
                 )
                 // parts are gone with the row, so only now can the failed one be removed
                 context.contentResolver.delete(
@@ -114,7 +140,7 @@ class CuteTelephonyManager(
                     null
                 )
             } else {
-                retrySms(message,addresses.singleOrNull(),selectedSim)
+                retrySms(message,addresses.singleOrNull(),sim)
             }
             true
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -224,7 +250,6 @@ class CuteTelephonyManager(
         size > getMaxAttachmentSize(getMaxMessageSize(), "")
     }
 
-    // TODO, check if saved default sim is still active, if not, set back to default device sim?
     private suspend fun sendSms(
         address: String,
         message: String,
@@ -274,6 +299,7 @@ class CuteTelephonyManager(
                 }.toCollection(ArrayList())
             } else null
 
+            check(isMessageSimActive(sendingSim))
             if (parts.size == 1) {
                 smsManager.sendTextMessage(
                     address,
@@ -306,10 +332,11 @@ class CuteTelephonyManager(
     ) = withContext(Dispatchers.IO) {
 
         check(addresses.none { PrivateBook.isRestricted(context,it) })
+        val sendingSim = selectedSim ?: userPreferences.defaultMessagesSim.first()
         val maxMessageSize = getMaxMessageSize()
 
         val settings = Settings().apply {
-            subscriptionId = selectedSim ?: userPreferences.defaultMessagesSim.first()
+            subscriptionId = sendingSim
             useSystemSending = true
             deliveryReports = userPreferences.enableDeliveryReports.first()
             sendLongAsMms = true
@@ -345,6 +372,7 @@ class CuteTelephonyManager(
         val mmsSentIntent = Intent(context, CuteMmsSentReceiver::class.java)
         transaction.setExplicitBroadcastForSentMms(mmsSentIntent)
         //transaction.sendNewMessage(message, addresses.getThreadIdOrCreate(context))
+        check(isMessageSimActive(sendingSim))
         transaction.sendNewMessage(message)
     }
 

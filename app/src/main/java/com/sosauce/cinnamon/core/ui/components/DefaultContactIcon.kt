@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.sosauce.cinnamon.R
+import coil3.request.crossfade
 
 
 @Composable
@@ -68,7 +69,7 @@ fun DefaultContactIcon(
             )
         }
         if (contactPfp != null) AsyncImage(
-            model = contactPfp,
+            model = avatarRequest(contactPfp,size),
             contentDescription = null,
             modifier = if (directoryIcon) Modifier.fillMaxSize().background(Color.White).padding(size * 0.19f)
                 else Modifier.fillMaxSize(),
@@ -84,3 +85,13 @@ private val avatarColors = listOf(
     Color(0xFF514589), Color(0xFF395C93), Color(0xFF724776), Color(0xFF416339)
 )
 internal fun contactTint(id: Long): Color = avatarColors[(id.hashCode() and Int.MAX_VALUE) % avatarColors.size]
+
+
+@Composable
+internal fun avatarRequest(uri: Uri, size: Dp): coil3.request.ImageRequest {
+    val app = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    val px = with(androidx.compose.ui.platform.LocalDensity.current) { size.roundToPx().coerceAtLeast(1) }
+    return androidx.compose.runtime.remember(app,uri,px) {
+        coil3.request.ImageRequest.Builder(app).data(uri).size(px,px).crossfade(false).build()
+    }
+}

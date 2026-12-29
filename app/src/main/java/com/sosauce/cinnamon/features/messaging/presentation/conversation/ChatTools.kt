@@ -98,7 +98,7 @@ internal fun ReplyStrip(ref: ChatReference, clear: () -> Unit, insert: (String) 
 internal fun IntroNotice(state: ConversationDetailsState, count: Int) {
     val text = when {
         state.participants.any { it.former } -> R.string.b6_former
-        state.participants.singleOrNull()?.self == true -> R.string.b6_memo
+        state.participants.singleOrNull()?.self == true -> R.string.b6_me
         state.isShortCode -> R.string.b8_sender
         count == 0 -> R.string.b6_new
         else -> R.string.b7_notice

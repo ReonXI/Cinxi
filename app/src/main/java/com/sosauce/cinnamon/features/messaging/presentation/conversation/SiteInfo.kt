@@ -9,8 +9,8 @@ import java.net.*
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.SSLSocketFactory
 
-// Only metadata and same-origin thumbnails. No cookies, redirects or script execution.
-internal data class SiteInfo(val title: String?,val description: String?,val image: android.graphics.Bitmap? = null) {
+// Only metadata and same-origin thumbnails. Only explicit previews can follow checked HTTPS redirects. No cookies or scripts.
+internal data class SiteInfo(val title: String?,val description: String?,val image: android.graphics.Bitmap? = null,val destination: String? = null) {
     companion object {
         private val cache = object : LruCache<String,SiteInfo>(6144) {
             override fun sizeOf(key: String,value: SiteInfo) = 4 + (value.image?.allocationByteCount ?: 0) / 1024
@@ -27,26 +27,42 @@ internal data class SiteInfo(val title: String?,val description: String?,val ima
             return a in 1..223 && !(a == 100 && b in 64..127) && !(a == 192 && b in listOf(0,88)) &&
                 !(a == 198 && b in listOf(18,19,51)) && !(a == 203 && b == 0)
         }
-        suspend fun fetch(url: URI): SiteInfo? {
-            val host = url.host ?: return null
-            if (!url.scheme.equals("https",true) || url.port !in listOf(-1,443) || url.userInfo != null ||
-                !host.matches(Regex("""(?i)[a-z0-9.-]+\.[a-z]{2,63}""")) || url.rawQuery != null ||
-                host.endsWith(".local",true) || sensitive.containsMatchIn(url.path.orEmpty())) return null
-            val path = URI(url.toASCIIString()).rawPath.orEmpty().ifBlank { "/" }
-            if (!path.startsWith("/") || path.startsWith("//") || path.length > 512) return null
-            val key = host + path
-            cache.get(key)?.let { return it }
-            return slots.withPermit {
-                withContext(Dispatchers.IO) {
-                    cache.get(key) ?: try {
-                        val addresses = InetAddress.getAllByName(host)
-                        if (addresses.isEmpty() || addresses.any { !publicAddress(it) }) return@withContext null
+        private class Redirect(val target: String): Exception()
+
+        suspend fun fetch(url: URI, follow: Boolean = false): SiteInfo? = slots.withPermit {
+            withContext(Dispatchers.IO) {
+                var current = url
+                val visited = mutableSetOf<String>()
+                try {
+                    for (hop in 0..4) {
                         ensureActive()
-                        val info = read(host,path,addresses.firstOrNull { it is Inet4Address } ?: addresses.first())
-                        cache.put(key,info)
-                        info
-                    } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
-                }
+                        val host = current.host ?: break
+                        if (!current.scheme.equals("https",true) || current.port !in listOf(-1,443) ||
+                            current.rawUserInfo != null || !host.matches(Regex("""(?i)[a-z0-9.-]+\.[a-z]{2,63}""")) ||
+                            host.endsWith(".local",true) || current.toASCIIString().length > 2048 ||
+                            sensitive.containsMatchIn(current.path.orEmpty()) ||
+                            sensitive.containsMatchIn(current.query.orEmpty()) ||
+                            (current.rawQuery != null && !follow)) break
+                        val ascii = URI(current.toASCIIString())
+                        val path = ascii.rawPath.orEmpty().ifBlank { "/" } + (ascii.rawQuery?.let { "?$it" } ?: "")
+                        if (!path.startsWith("/") || path.startsWith("//") || !visited.add(host+path)) break
+                        val key = host+path
+                        cache.get(key)?.let { return@withContext it }
+                        val addresses = InetAddress.getAllByName(host)
+                        if (addresses.isEmpty() || addresses.any { !publicAddress(it) }) break
+                        val address = addresses.firstOrNull { it is Inet4Address } ?: addresses.first()
+                        try {
+                            val info = read(host,path,address).copy(destination=host)
+                            if (info.title == null && info.description == null && info.image == null) break
+                            if (ascii.rawQuery == null) cache.put(key,info)
+                            return@withContext info
+                        } catch (r: Redirect) {
+                            if (!follow || hop == 4) break
+                            current = current.resolve(r.target).normalize()
+                        }
+                    }
+                    null
+                } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
             }
         }
 
@@ -77,6 +93,11 @@ internal data class SiteInfo(val title: String?,val description: String?,val ima
             }
             val raw = String(data,0,used,Charsets.ISO_8859_1)
             val header = raw.substringBefore("\r\n\r\n","")
+            if (!image && header.substringBefore('\n').split(' ').getOrNull(1) in setOf("301","302","303","307","308")) {
+                val location = header.lineSequence().firstOrNull { it.startsWith("Location:",true) }
+                    ?.substringAfter(':')?.trim()?.takeIf { it.length in 1..2048 } ?: return null
+                throw Redirect(location)
+            }
             if (!header.startsWith("HTTP/1.1 200 ") && !header.startsWith("HTTP/1.0 200 ")) return null
             val mime = header.lines().firstOrNull { it.startsWith("Content-Type:",true) }
                 ?.substringAfter(':')?.substringBefore(';')?.trim()?.lowercase()

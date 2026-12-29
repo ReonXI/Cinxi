@@ -12,6 +12,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.IntOffset
@@ -48,7 +49,7 @@ internal fun readLayer(file: File): InkLayer = runCatching {
         (2 until a.length()).map { a.getJSONArray(it).let { p -> p.getString(0) to p.getInt(1) } })
 }.getOrElse { InkLayer(file,1,0,emptyList()) }
 
-internal fun saveInk(dir: File,bitmap: Bitmap,rows: List<InkRow>) {
+internal fun saveInk(dir: File,bitmap: Bitmap,rows: List<InkRow>,wobble: Boolean = false): File? {
     check(dir.isDirectory || dir.mkdirs())
     var left = bitmap.width
     var right = -1
@@ -64,7 +65,7 @@ internal fun saveInk(dir: File,bitmap: Bitmap,rows: List<InkRow>) {
             bottom = y
         }
     }
-    check(right >= left && bottom >= top)
+    if (right < left || bottom < top) return null
     val center = (top+bottom)/2
     val data = JSONArray().put(bitmap.width).put(left)
     val messageRows = rows.filter { it.key.startsWith("sms_") || it.key.startsWith("mms_") || it.key.startsWith("scheduled_") }
@@ -73,13 +74,15 @@ internal fun saveInk(dir: File,bitmap: Bitmap,rows: List<InkRow>) {
     for (row in ordered) data.put(JSONArray().put(row.key).put(top-row.y))
     if (ordered.isEmpty()) data.put(JSONArray().put("cinxi_intro").put(top))
     val cropped = Bitmap.createBitmap(bitmap,left,top,right-left+1,bottom-top+1)
-    val file = File(dir,"stroke_"+java.util.UUID.randomUUID()+".png")
+    val prefix = if (wobble) "stroke_wave_" else "stroke_"
+    val file = File(dir,prefix+java.util.UUID.randomUUID()+".png")
     val tmp = File.createTempFile("pending",".tmp",dir)
     val meta = File(dir,file.name+".json")
     try {
         tmp.outputStream().use { check(cropped.compress(Bitmap.CompressFormat.PNG,100,it)) }
         meta.writeText(data.toString())
         check(tmp.renameTo(file))
+        return file
     } finally {
         if (!file.exists()) meta.delete()
         tmp.delete()
@@ -161,10 +164,30 @@ internal fun RenderInk(ink: InkState,list: LazyListState) {
                     onDispose { ink.loaded.remove(layer) }
                 }
                 val image = remember(b) { b.asImageBitmap() }
+                val animated = layer.file.name.startsWith("stroke_wave_")
+                val phase = remember(layer) { mutableIntStateOf(0) }
+                if (animated) LaunchedEffect(layer) {
+                    while (true) {
+                        kotlinx.coroutines.delay(160L)
+                        phase.intValue = (phase.intValue + 1) % 6
+                    }
+                }
+                val cols = (b.width / 40).coerceIn(1,32)
+                val rows = (b.height / 40).coerceIn(1,48)
+                val vertices = remember(b) { if (animated) FloatArray(2*(cols+1)*(rows+1)) else null }
                 Canvas(Modifier.fillMaxSize()) {
                     val scale = size.width/layer.width
                     val origin = layer.origin(list.layoutInfo.rows(),scale) ?: return@Canvas
-                    drawImage(image,dstOffset = origin,dstSize = IntSize(
+                    if (vertices != null) {
+                        val t = phase.intValue * 1.0471976f
+                        val amplitude = minOf(1.3f * density, b.width * scale / cols / 4, b.height * scale / rows / 4)
+                        var index = 0
+                        for (y in 0..rows) for (x in 0..cols) {
+                            vertices[index++] = origin.x + x * (b.width * scale / cols) + amplitude * kotlin.math.sin(t + y * 1.7f + x)
+                            vertices[index++] = origin.y + y * (b.height * scale / rows) + amplitude * kotlin.math.cos(t + x * 1.9f - y)
+                        }
+                        drawContext.canvas.nativeCanvas.drawBitmapMesh(b,cols,rows,vertices,0,null,0,null)
+                    } else drawImage(image,dstOffset = origin,dstSize = IntSize(
                         (b.width*scale).roundToInt().coerceAtLeast(1),(b.height*scale).roundToInt().coerceAtLeast(1)))
                 }
             }

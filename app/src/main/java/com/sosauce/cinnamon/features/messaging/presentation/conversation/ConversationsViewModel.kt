@@ -211,7 +211,7 @@ class ConversationsViewModel(
                 // no-op the first time, nothing is paged yet
                 pagingSourceFactory?.invalidate()
 
-                conversationsRepository.observeConversationChanges().drop(1).collectLatest {
+                conversationsRepository.observeConversationChanges().drop(1).debounce(90L).collectLatest {
                     pagingSourceFactory?.invalidate()
                 }
             }

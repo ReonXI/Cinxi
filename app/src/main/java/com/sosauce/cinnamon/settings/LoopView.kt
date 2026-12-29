@@ -3,8 +3,14 @@ package com.sosauce.cinnamon.settings
 import android.content.Context
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import android.net.Uri
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
@@ -22,14 +28,10 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.*
 
-private data class Wave(val peaks: FloatArray,val match: Int?)
-
-// Compare the first 40 ms to possible loop boundaries in the last two seconds.
-private suspend fun analyze(c: Context,uri: Uri,start: Int,length: Int): Wave {
+private suspend fun analyze(c: Context,uri: Uri,start: Int,length: Int): FloatArray {
     val file = ToneAudio.render(c,uri,start,length,0)
     val bytes = try { file.readBytes() } finally { file.delete() }
     val buffer = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
-    val rate = buffer.getInt(24)
     buffer.position(44)
     val pcm = ShortArray(buffer.remaining()/2)
     buffer.asShortBuffer().get(pcm)
@@ -38,130 +40,235 @@ private suspend fun analyze(c: Context,uri: Uri,start: Int,length: Int): Wave {
         val n = (i.toLong()*bins.size/pcm.size).toInt()
         bins[n] = max(bins[n],abs(pcm[i].toInt())/32768f)
     }
-    val window = rate/25
-    val stride = max(1,rate/8000)
-    var best = .62
-    var match: Int? = null
-    for (j in max(rate,pcm.size-2*rate) until pcm.size-window step max(1,rate/2000)) {
-        currentCoroutineContext().ensureActive()
-        var power = 0.0
-        var cross = 0.0
-        for (k in 0 until window step stride) {
-            val a = pcm[k].toDouble()
-            val b = pcm[j+k].toDouble()
-            cross += a*b
-            power += a*a+b*b
-        }
-        val score = 2*cross/(power+1)
-        if (score > best && power > 1000000) {
-            best = score
-            match = (j*1000L/rate).toInt()
-        }
+    return bins
+}
+
+private fun seconds(ms: Int) = "${ms/1000}.${(ms%1000).toString().padStart(3,'0')}"
+
+private fun millis(input: String): Int? {
+    val parts = input.replace(',','.').split('.')
+    if (parts.size > 2 || input.none { it in '0'..'9' }) return null
+    val whole = parts.first().ifEmpty { "0" }.toLongOrNull() ?: return null
+    val fraction = parts.getOrNull(1).orEmpty()
+    if (whole !in 0L..2147483L || fraction.length > 3 || parts.any { s -> s.any { it !in '0'..'9' } }) return null
+    return (whole*1000L + fraction.padEnd(3,'0').toInt()).takeIf { it <= Int.MAX_VALUE }?.toInt()
+}
+
+internal class TrimInputs(start: Int,end: Int,fade: Int,private val duration: Int) {
+    var a by mutableStateOf(seconds(start))
+    var b by mutableStateOf(seconds(end))
+    var blend by mutableStateOf(seconds(fade))
+    val rangeOK: Boolean get() {
+        val left = millis(a) ?: return false
+        val right = millis(b) ?: return false
+        return right <= duration && right-left in 1000..30000
     }
-    return Wave(bins,match)
+    val valid: Boolean get() = rangeOK && (millis(blend) ?: Int.MAX_VALUE) <= min(3000,(millis(b)!!-millis(a)!!)/3)
+    fun commit(edit: (Int,Int,Int)->Unit) {
+        if (valid) edit(millis(a)!!,millis(b)!!,millis(blend)!!)
+    }
 }
 
 @Composable
-internal fun LoopView(uri: Uri,start: Int,length: Int,duration: Int,fade: Int,enabled: Boolean,join: Boolean,
-    edit: (Int,Int,Int) -> Unit) {
+private fun TimeField(label: String,value: String,color: androidx.compose.ui.graphics.Color,
+                      enabled: Boolean,limit: IntRange,change: (String)->Unit) {
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    val ms = millis(value)
+    val ink = if (ms == null || ms !in limit) MaterialTheme.colorScheme.error else color
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(label,color = ink,style = MaterialTheme.typography.labelMedium)
+        Surface(shape = MaterialTheme.shapes.medium,color = color.copy(alpha = .12f)) {
+            Row(verticalAlignment = Alignment.CenterVertically,modifier = Modifier.heightIn(min = 44.dp)) {
+                @Composable fun Step(step: Int) {
+                    val next = ms?.toLong()?.plus(step)
+                    Box(Modifier.width(36.dp).height(44.dp).clickable(
+                        enabled = enabled && next != null && next in limit.first.toLong()..limit.last.toLong(),
+                        role = androidx.compose.ui.semantics.Role.Button,
+                        onClickLabel = stringResource(if (step < 0) R.string.trim_less else R.string.trim_more,label)
+                    ) { focus.clearFocus(); change(seconds(requireNotNull(next).toInt())) },
+                        contentAlignment = Alignment.Center) {
+                        Text(if (step < 0) "−" else "+",color = color,style = MaterialTheme.typography.titleMedium)
+                    }
+                }
+                Step(-10)
+                androidx.compose.foundation.text.BasicTextField(
+                    value = value, enabled = enabled, singleLine = true,
+                    modifier = Modifier.weight(1f).semantics { contentDescription = label }
+                        .onFocusChanged { if (!it.isFocused && ms != null && value != seconds(ms)) change(seconds(ms)) },
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = ink,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,fontFeatureSettings = "tnum"),
+                    cursorBrush = androidx.compose.ui.graphics.SolidColor(color),
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                        keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal,
+                        imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { focus.clearFocus() }),
+                    onValueChange = { if (it.length <= 11 && (it.isEmpty() || it == "." || it == "," || millis(it) != null)) change(it) }
+                )
+                Step(10)
+            }
+        }
+    }
+}
+
+private data class WaveWindow(val from: Int,val width: Int,val peaks: FloatArray)
+
+@Composable
+internal fun LoopView(uri: Uri,start: Int,length: Int,duration: Int,fade: Int,enabled: Boolean,
+                      fields: TrimInputs,player: android.media.MediaPlayer?,edit: (Int,Int,Int) -> Unit) {
     val c = LocalContext.current
-    var zoom by remember(uri) { mutableIntStateOf(1) }
-    var field by remember(uri) { mutableIntStateOf(0) }
-    var wave by remember(uri) { mutableStateOf<Wave?>(null) }
-    var failed by remember(uri) { mutableStateOf(false) }
-    var ready by remember(uri,start,length) { mutableStateOf(false) }
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
     val end = start+length
-    val span = if (join) minOf(6000,length)/zoom else length/zoom
-    val color = MaterialTheme.colorScheme.primary
-    val bg = MaterialTheme.colorScheme.surfaceContainerHighest
-    val accent = MaterialTheme.colorScheme.onSurface
-    var shift by remember { mutableIntStateOf(0) }
-    var grabbing by remember { mutableIntStateOf(-1) }
-    fun apply(which: Int,delta: Int) {
-        when (which) {
-            0 -> {
-                val a = (start+delta).coerceIn(0,duration-1000)
-                edit(a,end.coerceIn(a+1000,minOf(duration,a+30000)),fade)
+    var zoom by remember(fields) { mutableIntStateOf(1) }
+    var right by remember(fields) { mutableStateOf(false) }
+    val span = min(duration,min(30000,length+max(1000,length/5))/zoom).coerceAtLeast(1000)
+    val origin = (if (zoom == 1) start-(span-length)/2 else (if (right) end else start)-span/2).coerceIn(0,duration-span)
+    var window by remember(fields) { mutableStateOf<WaveWindow?>(null) }
+    LaunchedEffect(fields,origin,span) {
+        val old = window
+        if (old != null && old.peaks.isNotEmpty() && origin >= old.from && origin+span <= old.from+old.width && span*2 >= old.width) return@LaunchedEffect
+        delay(150)
+        val decoded = try { withContext(Dispatchers.IO) { analyze(c,uri,origin,span) } }
+        catch (e: CancellationException) { throw e } catch (_: Exception) { floatArrayOf() }
+        window = WaveWindow(origin,span,decoded)
+    }
+    val position = remember(player) { mutableIntStateOf(-1) }
+    LaunchedEffect(player) {
+        val p = player ?: return@LaunchedEffect
+        while (isActive) {
+            runCatching { if (p.isPlaying) position.intValue = p.currentPosition }
+            delay(32)
+        }
+    }
+    val dark = MaterialTheme.colorScheme.surfaceContainer.luminance() < .45f
+    val green = if (dark) Color(0xff63e4c6) else Color(0xff006451)
+    val orange = if (dark) Color(0xffffb481) else Color(0xff913800)
+    val violet = if (dark) Color(0xffc5acff) else Color(0xff59219c)
+    val ink = MaterialTheme.colorScheme.onSurface
+    var draft by remember(fields) { mutableStateOf<Pair<Int,Int>?>(null) }
+    val left = draft?.first ?: start
+    val last = draft?.second ?: end
+    val blend = min(fade,(last-left)/3)
+    val canEdit = enabled && fields.valid
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer,shape = MaterialTheme.shapes.large) {
+        Column(Modifier.padding(8.dp),verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.trim_source,seconds(duration)),style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.weight(1f))
+                if (zoom > 1) TextButton(onClick = { right = !right }) {
+                    Text(stringResource(if (right) R.string.trim_end else R.string.trim_start),color = if (right) orange else green)
+                }
+                TextButton(onClick = { zoom = if (zoom == 4) 1 else zoom*2 }) {
+                    Text(stringResource(R.string.trim_zoom,zoom))
+                }
             }
-            1 -> edit(start,(end+delta).coerceIn(start+1000,minOf(duration,start+30000)),fade)
-            else -> edit(start,end,fade+delta)
-        }
-    }
-    LaunchedEffect(uri,start,length) {
-        delay(200)
-        failed = false
-        try { wave = withContext(Dispatchers.IO) { analyze(c,uri,start,length) }; ready = true }
-        catch (e: CancellationException) { throw e } catch (_: Exception) { failed = true }
-    }
-    val data = wave
-    val tail = field != 0
-    Canvas(Modifier.fillMaxWidth().height(110.dp).pointerInput(enabled,start,length,fade,zoom,join,field) {
-        if (!enabled) return@pointerInput
-        var origin = 0f
-        var which = 0
-        detectDragGestures(onDragStart = {
-            origin = it.x
-            which = when {
-                it.y > size.height*.78f -> 2
-                join -> if (it.x < size.width/2) 1 else 0
-                zoom > 1 -> if (tail) 1 else 0
-                it.x < size.width/2 -> 0
-                else -> 1
+            Canvas(Modifier.fillMaxWidth().height(122.dp).clipToBounds().pointerInput(player,origin,span,start,end,fade) {
+                detectTapGestures { point ->
+                    val t = origin+(span*point.x/size.width).roundToInt()
+                    if (player != null) runCatching {
+                        val time = if (t in start until start+fade) length-2*fade+(t-start) else t-start-fade
+                        player.seekTo(time.coerceIn(0,length-fade-1))
+                    }
+                    else if (zoom == 1) right = abs(t-end) < abs(t-start)
+                }
+            }.pointerInput(fields,canEdit,start,end,fade,origin,span,zoom,right) {
+                if (!canEdit) return@pointerInput
+                var tail = false
+                var anchor = 0f
+                detectDragGestures(
+                    onDragStart = {
+                        focus.clearFocus()
+                        anchor = it.x
+                        val t = origin+span*it.x/size.width
+                        tail = if (zoom > 1) right else abs(t-end) < abs(t-start)
+                    },
+                    onDragCancel = { draft = null },
+                    onDragEnd = {
+                        val range = draft
+                        draft = null
+                        if (range != null) {
+                            right = tail
+                            fields.a = seconds(range.first)
+                            fields.b = seconds(range.second)
+                            fields.blend = seconds(min(fade,(range.second-range.first)/3))
+                            fields.commit(edit)
+                        }
+                    }
+                ) { change,_ ->
+                    change.consume()
+                    val delta = ((change.position.x-anchor)*span/size.width).roundToInt()
+                    draft = if (tail) start to (end.toLong()+delta).coerceIn(start+1000L,min(duration.toLong(),start+30000L)).toInt()
+                        else (start+delta).coerceIn(max(0,end-30000),end-1000) to end
+                }
+            }) {
+                val w = size.width
+                val h = size.height
+                fun x(t: Int) = (t-origin).toFloat()/span*w
+                val a = x(left)
+                val b = x(last)
+                fun shade(lo: Float,hi: Float,col: Color) {
+                    if (hi > lo) drawRect(col,Offset(lo,0f),androidx.compose.ui.geometry.Size(hi-lo,h))
+                }
+                shade(a,b,ink.copy(alpha = .055f))
+                val region = window
+                if (region != null && region.peaks.isNotEmpty()) {
+                    val data = region.peaks
+                    val bars = max(1,(w/2.dp.toPx()).toInt())
+                    for (i in 0 until bars) {
+                        val px = (i+.5f)*w/bars
+                        val sample = ((origin-region.from)+px/w*span)/region.width
+                        if (sample < 0f || sample >= 1f) continue
+                        val peak = data[(sample*data.size).toInt()]
+                        val y = max(1f,peak*h*.47f)
+                        val col = when {
+                            px !in a..b -> ink.copy(alpha = .2f)
+                            px < x(left+blend) || px > x(last-blend) -> violet
+                            else -> androidx.compose.ui.graphics.lerp(green,orange,(px-a)/(b-a))
+                        }
+                        drawLine(col,Offset(px,h/2-y),Offset(px,h/2+y),1.2.dp.toPx())
+                    }
+                }
+                if (blend > 0) {
+                    shade(a,x(left+blend),violet.copy(alpha = .35f))
+                    shade(x(last-blend),b,violet.copy(alpha = .35f))
+                    drawLine(violet,Offset(a,h),Offset(x(left+blend),0f),2.dp.toPx())
+                    drawLine(violet,Offset(x(last-blend),0f),Offset(b,h),2.dp.toPx())
+                }
+                fun handle(px: Float,color: Color,direction: Int) {
+                    if (px !in 0f..w) return
+                    val edge = px.coerceIn(2.dp.toPx(),w-2.dp.toPx())
+                    drawLine(color,Offset(edge,0f),Offset(edge,h),4.dp.toPx())
+                    drawLine(color,Offset(edge,h/2),Offset(edge+direction*6.dp.toPx(),h/2),26.dp.toPx())
+                }
+                handle(a,green,1)
+                handle(b,orange,-1)
+                if (position.intValue >= 0) {
+                    val cursor = x(start+fade+position.intValue)
+                    drawLine(ink,Offset(cursor,0f),Offset(cursor,h),2.dp.toPx())
+                    drawCircle(ink,4.dp.toPx(),Offset(cursor,4.dp.toPx()))
+                }
             }
-            grabbing = which
-        },onDragCancel = { shift = 0; grabbing = -1 },onDragEnd = {
-            apply(which,shift)
-            grabbing = -1
-            field = which
-            shift = 0
-        }) { event,_ ->
-            event.consume()
-            shift = ((event.position.x-origin)/size.width*(if (which == 2) 3000 else span)).roundToInt()
-        }
-    }) {
-        drawRect(bg)
-        val center = size.height*.39f
-        if (data != null) {
-            val n = data.peaks.size
-            val visible = max(2,n*span/length)
-            val first = if (join) n-visible/2 else if (tail) n-visible else 0
-            val scale = center/(data.peaks.maxOrNull() ?: 1f).coerceAtLeast(.01f)
-            for (i in 0 until visible) {
-                val x = size.width*i/visible
-                val h = max(1f,data.peaks[(first+i)%n]*scale)
-                drawLine(color,Offset(x,center-h),Offset(x,center+h),max(1f,size.width/visible))
+            if (window == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+            else if (window?.peaks?.isEmpty() == true) Text(stringResource(R.string.ci8_tone_error))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.weight(1f)) {
+                    TimeField(stringResource(R.string.trim_start),if (draft == null) fields.a else seconds(left),green,
+                        enabled,0..duration-1000) { fields.a = it; fields.commit(edit) }
+                }
+                Box(Modifier.weight(1f)) {
+                    TimeField(stringResource(R.string.trim_end),if (draft == null) fields.b else seconds(last),orange,
+                        enabled,1000..duration) { fields.b = it; fields.commit(edit) }
+                }
             }
         }
-        fun marker(x: Float) = drawLine(accent,Offset(x,0f),Offset(x,center*2),4.dp.toPx())
-        val delta = size.width*shift/span
-        if (join) {
-            marker(size.width/2)
-            if (grabbing in 0..1) marker((size.width/2+delta).coerceIn(0f,size.width))
-        } else {
-            if (zoom == 1 || !tail) marker(if (grabbing == 0) delta.coerceIn(0f,size.width) else 0f)
-            if (zoom == 1 || tail) marker(if (grabbing == 1) (size.width+delta).coerceIn(0f,size.width) else size.width)
-        }
-        val y = size.height*.9f
-        drawLine(accent.copy(alpha=.25f),Offset(0f,y),Offset(size.width,y),4.dp.toPx())
-        drawCircle(color,7.dp.toPx(),Offset(size.width*(fade+if (grabbing == 2) shift else 0).coerceIn(0,minOf(3000,length/3))/3000f,y))
     }
-    Text(stringResource(if (failed) R.string.ci8_tone_error else if (join) R.string.ten_joinhelp else R.string.ten_trimhelp),
-        style = MaterialTheme.typography.labelSmall)
-    Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        listOf(R.string.ten_start,R.string.ten_end,R.string.ten_fade).forEachIndexed { i,label ->
-            FilterChip(selected = field == i,onClick = { field = i },label = {
-                Text(stringResource(label)+" "+ "%.2f".format(listOf(start,end,fade)[i]/1000.0))
-            })
+    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp),verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(stringResource(R.string.trim_mix_hint),style = MaterialTheme.typography.bodySmall,modifier = Modifier.weight(1f))
+        Box(Modifier.weight(1.15f)) {
+            TimeField(stringResource(R.string.trim_mix),if (draft == null) fields.blend else seconds(blend),violet,
+                enabled,0..min(3000,length/3)) { fields.blend = it; fields.commit(edit) }
         }
     }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        IconButton(enabled = enabled,onClick = { apply(field,-100/zoom) }) { Text("−") }
-        Text(if (shift == 0) "%.3f s".format(listOf(start,end,fade)[field]/1000.0) else "%+d ms".format(shift))
-        IconButton(enabled = enabled,onClick = { apply(field,100/zoom) }) { Text("+") }
-        TextButton(onClick = { zoom = if (zoom == 8) 1 else zoom*2 }) { Text("×$zoom "+stringResource(R.string.ten_zoom)) }
-    }
-    val match = data?.match
-    if (ready && match != null) TextButton(enabled = enabled,onClick = { edit(start,start+match,fade) }) {
-        Text(stringResource(R.string.ten_seam,"%.2f".format((start+match)/1000.0)))
-    }
+    if (!fields.valid) Text(stringResource(if (!fields.rangeOK) R.string.trim_range_error else R.string.trim_mix_error),
+        color = MaterialTheme.colorScheme.error,style = MaterialTheme.typography.bodySmall)
 }

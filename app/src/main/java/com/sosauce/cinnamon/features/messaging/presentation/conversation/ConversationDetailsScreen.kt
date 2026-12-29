@@ -204,7 +204,13 @@ fun ConversationDetailsScreen(
     }
 
     if (MemoryHistory(state,messages,onNavigateUp)) return
-    val scheduledCount = state.scheduledMessages.size
+    val selfNumber = state.participants.singleOrNull()?.takeIf { it.self && !it.former && !it.isBlocked }
+        ?.let { com.sosauce.cinnamon.core.book.PrivateBook.numberKey(it.rawNumber) }
+        ?.takeIf { it.matches(Regex("""\+?[0-9]+""")) }
+    val selfChat = remember(selfNumber,state.threadId) { selfNumber?.let { SelfChat(app,it) } }
+    LaunchedEffect(selfChat) { selfChat?.load() }
+    val localRows = selfChat?.messages.orEmpty()
+    val scheduledCount = state.scheduledMessages.size + localRows.size
     val totalCount = scheduledCount + messages.itemCount
 
     /**
@@ -213,7 +219,8 @@ fun ConversationDetailsScreen(
      */
     fun messageAt(listIndex: Int): CuteMessage? = when {
         listIndex < 0 || listIndex >= totalCount -> null
-        listIndex < scheduledCount -> state.scheduledMessages[listIndex]
+        listIndex < localRows.size -> null
+        listIndex < scheduledCount -> state.scheduledMessages[listIndex-localRows.size]
         else -> messages.peek(listIndex - scheduledCount)
     }
 
@@ -231,7 +238,7 @@ fun ConversationDetailsScreen(
             return@LaunchedEffect
         }
         if (index in 0 until messages.itemCount) {
-            listState.scrollToItem(index + state.scheduledMessages.size)
+            listState.scrollToItem(index + scheduledCount)
             jumped = true
         }
     }
@@ -241,7 +248,7 @@ fun ConversationDetailsScreen(
 
     // Scroll to the bottom when a new message shows up (sent, received or scheduled).
     // Ignores the key going null -> non-null, which happens when pages get dropped by a search jump.
-    val newestMessageKey = messageAt(0)?.listKey
+    val newestMessageKey = localRows.firstOrNull()?.first ?: messageAt(0)?.listKey
     var lastNewestMessageKey by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(newestMessageKey) {
         if (newestMessageKey == null) return@LaunchedEffect
@@ -256,13 +263,13 @@ fun ConversationDetailsScreen(
     }
 
     // Bring the focused search match into view, unloaded pages get loaded once we land on them
-    LaunchedEffect(search.currentMatch) {
+    LaunchedEffect(search.currentMatch,localRows.size) {
         val match = search.currentMatch ?: return@LaunchedEffect
-        val distance = abs(listState.firstVisibleItemIndex - match.listIndex)
+        val distance = abs(listState.firstVisibleItemIndex - (match.listIndex + localRows.size))
         if (distance > SEARCH_ANIMATED_SCROLL_MAX_DISTANCE) {
-            listState.scrollToItem(match.listIndex)
+            listState.scrollToItem(match.listIndex + localRows.size)
         } else {
-            listState.animateScrollToItem(match.listIndex)
+            listState.animateScrollToItem(match.listIndex + localRows.size)
         }
     }
 
@@ -333,6 +340,7 @@ fun ConversationDetailsScreen(
 
                     else -> {
                         ConversationBottomBar(
+                            selfChat = selfChat,
                             startDrawing = { drawing = true },
                             drawingAttachment = attachment,
                             consumed = { attachment = null },
@@ -448,12 +456,15 @@ fun ConversationDetailsScreen(
                                 )
                             }
 
+                        if (selfChat != null) itemsIndexed(localRows,key={ _, row -> row.first }) { _, row ->
+                            LocalText(selfChat,row)
+                        }
                         itemsIndexed(
                             items = state.scheduledMessages,
                             key = { _, message -> message.listKey },
                             contentType = { _, _ -> "scheduled" }
                         ) { index, message ->
-                            messageItem(index, message)
+                            messageItem(index + localRows.size, message)
                         }
 
                         items(
@@ -554,16 +565,25 @@ private fun LazyItemScope.ConversationMessageItem(
     val isSelected by sweetSelectState.isSelectedAsState(message)
     var isTimestampVisible by remember { mutableStateOf(false) }
     var confirmRetry by remember(message.listKey) { mutableStateOf(false) }
+    var retrySim by remember(message.listKey) { mutableStateOf<Pair<String?,Int?>?>(null) }
+    retrySim?.let { (number,requested) ->
+        com.sosauce.cinnamon.features.messaging.presentation.conversation.components.bottombar.MessageSimCheck(
+            requested,{ retrySim=null }
+        ) { sim ->
+            retrySim=null
+            onHandleConversationActions(ConversationActions.RetryMessage(message,number,sim))
+        }
+    }
     fun retry() {
         if (participants.size == 1) confirmRetry = true
-        else if (participants.size > 1) onHandleConversationActions(ConversationActions.RetryMessage(message))
+        else if (participants.size > 1) retrySim = null to message.subId
     }
     if (confirmRetry) participants.singleOrNull()?.let { person ->
         com.sosauce.cinnamon.features.messaging.presentation.conversation.components.bottombar.RecipientPicker(
             person,{ confirmRetry = false }
         ) { number,sim ->
             confirmRetry = false
-            onHandleConversationActions(ConversationActions.RetryMessage(message,number,sim))
+            retrySim = number to sim
         }
     }
 

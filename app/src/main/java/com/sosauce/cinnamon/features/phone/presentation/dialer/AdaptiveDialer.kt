@@ -31,6 +31,7 @@ internal fun AdaptiveDialer(
     onCall: () -> Unit,
     mascot: String? = null,
     invalidNumber: Boolean = false,
+    completeNumber: Boolean = false,
     gameActions: (@Composable () -> Unit)? = null,
     navigation: (@Composable () -> Unit)? = null,
     input: @Composable () -> Unit,
@@ -88,7 +89,7 @@ internal fun AdaptiveDialer(
                             contentAlignment = Alignment.Center
                         ) {
                             if (gameActions != null) gameActions() else {
-                                mascot?.let { DialCat(it,Modifier.align(Alignment.CenterStart).size(48.dp),invalidNumber) }
+                                mascot?.let { DialCat(it,Modifier.align(Alignment.CenterStart).size(48.dp),invalidNumber,complete = completeNumber) }
                                 val presses = remember { MutableInteractionSource() }
                                 val down by presses.collectIsPressedAsState()
                                 val scale = animateFloatAsState(if (down) .91f else 1f,

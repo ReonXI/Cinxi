@@ -99,6 +99,34 @@ private fun MmsAttachmentRouter(
             details.attachmentType == AttachmentType.VIDEO ||
             details.attachmentType == AttachmentType.AUDIO
 
+    val card by produceState<LocalCard?>(null,uri,isMedia) {
+        value = null
+        if (isMedia || details.size > 65536 || uri.scheme != "content" || uri.authority != "mms") return@produceState
+        value = withContext(Dispatchers.IO) {
+            try {
+                context.contentResolver.openInputStream(uri)?.buffered()?.use { input ->
+                    val bytes = ByteArray(65537)
+                    var used = 0
+                    while (used < bytes.size) {
+                        val n = input.read(bytes,used,bytes.size-used)
+                        if (n <= 0) break
+                        used += n
+                    }
+                    if (used > 65536) null else parseLocalCard(String(bytes,0,used,Charsets.UTF_8))
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
+        }
+    }
+    card?.let { item ->
+        Column(Modifier.background(bubbleColor, MaterialTheme.shapes.large).padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (item.title.isNotBlank()) Text(item.title,style=MaterialTheme.typography.titleMedium)
+            if (item.body.isNotBlank()) Text(item.body)
+            for ((label,host) in item.actions) {
+                Text(label + " · " + host,style=MaterialTheme.typography.labelMedium)
+            }
+        }
+    }
     // vCard name, or null if not a vCard (or not resolved yet).
     val vcardName by produceState<String?>(initialValue = null, uri, isMedia) {
         if (isMedia) return@produceState
@@ -195,4 +223,29 @@ private fun FileAttachment(
             }
         }
     }
+}
+
+// Display stored rich-card text only. Never fetch a media URL, submit a postback or infer identity.
+private data class LocalCard(val title: String,val body: String,val actions: List<Pair<String,String>>)
+private fun parseLocalCard(raw: String): LocalCard? {
+    val text = raw.trimStart { it.isWhitespace() || it == '\uFEFF' }
+    if (!text.startsWith('{')) return null
+    val content = org.json.JSONObject(text).optJSONObject("message")
+        ?.optJSONObject("generalPurposeCard")?.optJSONObject("content") ?: return null
+    fun org.json.JSONObject.field(key: String) = (opt(key) as? String).orEmpty().trim()
+    val title = content.field("title").take(300)
+    val body = content.field("description").take(4000)
+    if (title.isBlank() && body.isBlank()) return null
+    val suggestions = content.optJSONArray("suggestions")
+    val actions = buildList {
+        if (suggestions != null) for (i in 0 until minOf(5,suggestions.length())) {
+            val action = suggestions.optJSONObject(i)?.optJSONObject("action") ?: continue
+            val link = action.optJSONObject("urlAction")?.optJSONObject("openUrl")?.field("url") ?: continue
+            val url = runCatching { java.net.URI(link) }.getOrNull() ?: continue
+            val host = url.host ?: continue
+            if (url.scheme.equals("https",true) && url.rawUserInfo == null)
+                add(action.field("displayText").take(90) to host)
+        }
+    }
+    return LocalCard(title,body,actions)
 }

@@ -71,7 +71,7 @@ import java.io.*
 import java.util.UUID
 import java.util.zip.*
 
-private data class Note(val dir: File,val time: Long,val body: String,val file: String,val star: Boolean,val pin: Boolean,val x: Float = 0f,val y: Float = -1f,
+internal data class Note(val dir: File,val time: Long,val body: String,val file: String,val star: Boolean,val pin: Boolean,val x: Float = 0f,val y: Float = -1f,
     val font: Int = 16,val scale: Float = 1f,val cuts: List<Float> = emptyList(),val inverse: Boolean = false,
     val link: String = "",val runs:List<TypeRun> = emptyList(),
     val title:String="",val photoPos:Placement=Placement(),val scrap:Placement?=null,
@@ -211,8 +211,26 @@ class NoteReminder(c: Context,p: WorkerParameters): CoroutineWorker(c,p) {
     }
 }
 
+internal class WallSnapshot {
+    var cards: List<Note> = emptyList()
+    var opened = false
+
+    suspend fun preload(context: Context) {
+        if (opened) return
+        val cardsOnDisk = withContext(Dispatchers.IO) {
+            loadCards(File(context.noBackupFilesDir,"notebook"))
+        }
+        if (!opened) cards = cardsOnDisk
+    }
+}
+
+private fun loadCards(root: File) = root.listFiles().orEmpty()
+    .filter { it.isDirectory && !it.name.startsWith(".") }
+    .mapNotNull { runCatching { readNote(it).forWall() }.getOrNull() }
+    .sortedWith(compareByDescending<Note> { it.pin }.thenByDescending { it.time })
+
 @Composable
-internal fun Notebook(initial: String,back: () -> Unit) {
+internal fun Notebook(initial: String,back: () -> Unit, snapshot: WallSnapshot) {
     val c = LocalContext.current
     val root = remember { File(c.noBackupFilesDir,"notebook") }
     val scope = rememberCoroutineScope()
@@ -220,7 +238,8 @@ internal fun Notebook(initial: String,back: () -> Unit) {
     var query by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf<Uri?>(null) }
     var label by remember { mutableStateOf("") }
-    var notes by remember { mutableStateOf<List<Note>>(emptyList()) }
+    var notes by remember(snapshot) { mutableStateOf(snapshot.cards) }
+    SideEffect { snapshot.opened = true }
     var busy by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<Note?>(null) }
     var alarm by remember { mutableStateOf<Note?>(null) }
@@ -236,10 +255,9 @@ internal fun Notebook(initial: String,back: () -> Unit) {
                 notes = withContext(Dispatchers.IO) {
                     root.mkdirs()
                     block()
-                    root.listFiles().orEmpty().filter { it.isDirectory && !it.name.startsWith(".") }
-                        .mapNotNull { runCatching { readNote(it).forWall() }.getOrNull() }
-                        .sortedWith(compareByDescending<Note> { it.pin }.thenByDescending { it.time })
+                    loadCards(root)
                 }
+                snapshot.cards = notes
                 success()
             } catch (e: CancellationException) { throw e } catch (_: Exception) { Toast.makeText(c,R.string.x18_noteerror,Toast.LENGTH_LONG).show() }
             finally { busy = false }
@@ -404,7 +422,7 @@ internal fun Notebook(initial: String,back: () -> Unit) {
                         }
                     }
             }
-            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (busy && notes.isEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (searching) OutlinedTextField(query,{ query = it },Modifier.fillMaxWidth(),singleLine = true,
                     placeholder = { Text(stringResource(R.string.search_here)) })
                 val visibleNotes = notes.filter { (!starredOnly || it.star) && (it.title.contains(query,true) || it.body.contains(query,true) || it.captions.any { caption -> caption.body.contains(query,true) } || it.file.contains(query,true)) }
@@ -480,7 +498,10 @@ internal fun Notebook(initial: String,back: () -> Unit) {
                             }
                             }
                         }
-                        InkLayer(File(note.dir,"overlay"),revision,Modifier.matchParentSize())
+                        // The dedicated drawing thumbnail above already shows this layer on ink-only cards.
+                        if (note.body.isNotBlank() || File(note.dir,"cover").isFile) {
+                            InkLayer(File(note.dir,"overlay"),revision,Modifier.matchParentSize())
+                        }
                         }
                         }
                     }

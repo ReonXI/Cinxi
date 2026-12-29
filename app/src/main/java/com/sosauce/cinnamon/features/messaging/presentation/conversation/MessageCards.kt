@@ -112,9 +112,14 @@ internal fun SiteCards(body: String) {
             val url = remember(raw) { runCatching { java.net.URI(raw) }.getOrNull() }
             val host = url?.host
             if (url != null && host != null && url.rawUserInfo == null) {
-                val card by produceState<SiteInfo?>(null,raw) {
-                    kotlinx.coroutines.delay(400)
-                    value = SiteInfo.fetch(url)
+                val manual = LocalManualSites.current != null
+                var requested by remember(raw,manual) { mutableStateOf(manual) }
+                var loading by remember(raw) { mutableStateOf(true) }
+                val card by produceState<SiteInfo?>(null,raw,requested) {
+                    loading = true
+                    if (!requested) kotlinx.coroutines.delay(400)
+                    value = SiteInfo.fetch(url,follow = requested)
+                    loading = false
                 }
                 Surface(modifier = Modifier.padding(horizontal = 16.dp,vertical = 3.dp).widthIn(max = 300.dp),
                     shape = MaterialTheme.shapes.medium,color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -129,7 +134,12 @@ internal fun SiteCards(body: String) {
                                 contentScale = androidx.compose.ui.layout.ContentScale.Crop)
                         }
                         Column(Modifier.padding(12.dp)) {
-                        Text("↗  " + host,style = MaterialTheme.typography.labelMedium,color = MaterialTheme.colorScheme.primary,
+                        if (card == null && !loading) {
+                            if (!requested) TextButton(onClick = { requested = true }) {
+                                Text(stringResource(R.string.load_redirect_preview))
+                            } else Text(stringResource(R.string.preview_missing),style=MaterialTheme.typography.labelSmall)
+                        }
+                        Text("↗  " + host + (card?.destination?.takeUnless { it.equals(host,true) }?.let { " → $it" } ?: ""),style = MaterialTheme.typography.labelMedium,color = MaterialTheme.colorScheme.primary,
                             maxLines = 1,overflow = TextOverflow.Ellipsis)
                         Text(card?.title ?: url.rawPath.orEmpty().ifBlank { stringResource(R.string.b8_open) },style = MaterialTheme.typography.titleSmall,
                             maxLines = 2,overflow = TextOverflow.Ellipsis)

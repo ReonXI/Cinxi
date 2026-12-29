@@ -69,23 +69,36 @@ fun ServiceLabel(name: String, id: Long?, address: String? = null, profile: Bool
     }
 }
 
-private data class Owner(val id: Long,val name: String,val photo: String)
+internal data class Owner(val id: Long,val name: String,val photo: String)
+
+internal data class ProfileSnapshot(val owner: Owner?, val fallback: String)
+internal val LocalOwner = staticCompositionLocalOf<ProfileSnapshot?> { null }
+
+@Composable
+internal fun rememberProfileSnapshot(): ProfileSnapshot {
+    val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    val resolver = context.contentResolver
+    val owner by produceState<Owner?>(null,context) {
+        resolver.observe(PrivateBook.contacts).collect {
+            value = withContext(Dispatchers.IO) {
+                try { resolver.query(PrivateBook.me,null,null,null,null)?.use { c ->
+                    if (c.moveToFirst()) Owner(c.getLong(0),c.getString(1).orEmpty(),c.getString(2).orEmpty()) else null
+                } } catch (_: SecurityException) { null }
+            }
+        }
+    }
+    val previous by rememberPreference(PreferencesKeys.PROFILE_URI,"")
+    return remember(owner,previous) { ProfileSnapshot(owner,previous) }
+}
 
 @Composable
 fun MyProfileCard(onNavigate: (Screen) -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val resolver = context.contentResolver
     val scope = rememberCoroutineScope()
-    val owner by produceState<Owner?>(null,context) {
-        resolver.observe(PrivateBook.contacts).collect {
-            value = withContext(Dispatchers.IO) {
-                resolver.query(PrivateBook.me,null,null,null,null)?.use { c ->
-                    if (c.moveToFirst()) Owner(c.getLong(0),c.getString(1).orEmpty(),c.getString(2).orEmpty()) else null
-                }
-            }
-        }
-    }
-    val previous by rememberPreference(PreferencesKeys.PROFILE_URI,"")
+    val profile = LocalOwner.current
+    val owner = profile?.owner
+    val previous = profile?.fallback.orEmpty()
     var busy by remember { mutableStateOf(false) }
     fun openProfile() {
         if (busy) return
@@ -249,7 +262,7 @@ fun AddContactNote(save: (String) -> Unit) {
 private fun ProfilePhoto(uri: String) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Icon(painterResource(R.drawable.person_filled), stringResource(R.string.my_profile))
-        if (uri.isNotBlank()) coil3.compose.AsyncImage(model = uri, contentDescription = null,
+        if (uri.isNotBlank()) coil3.compose.AsyncImage(model = com.sosauce.cinnamon.core.ui.components.avatarRequest(android.net.Uri.parse(uri),48.dp), contentDescription = null,
             modifier = Modifier.matchParentSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
     }
 }

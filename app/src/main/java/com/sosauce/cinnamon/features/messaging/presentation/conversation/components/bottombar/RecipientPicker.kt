@@ -1,6 +1,8 @@
 package com.sosauce.cinnamon.features.messaging.presentation.conversation.components.bottombar
 
 import com.sosauce.cinnamon.settings.SimNames
+import com.sosauce.cinnamon.core.telephony.message.chooseMessageSim
+import com.sosauce.cinnamon.features.phone.domain.CuteSimCard
 import android.content.Context
 import android.provider.ContactsContract.CommonDataKinds.Phone
 import androidx.compose.foundation.layout.*
@@ -67,27 +69,38 @@ internal fun RecipientPicker(person: Participant, dismiss: () -> Unit, send: (St
     val c = LocalContext.current
     val repository = koinInject<SimsRepository>()
     val prefs = koinInject<UserPreferences>()
-    val accounts by rememberPreference(PreferencesKeys.NUMBER_ACCOUNTS,emptySet<String>())
+
     val numbers by produceState<List<String>?>(null,person) {
         value = withContext(Dispatchers.IO) { try { options(c,person) } catch (_: SecurityException) { emptyList() } }
     }
     val sims by produceState<List<com.sosauce.cinnamon.features.phone.domain.CuteSimCard>?>(null) {
-        value = withContext(Dispatchers.IO) { repository.fetchSims() }
+        value = withContext(Dispatchers.IO) { repository.messageCards() }
     }
     var selected by remember(person) { mutableIntStateOf(0) }
     val address = numbers?.getOrNull(selected)
-    val preferred by produceState<Int?>(null,address,accounts,sims) {
-        value = withContext(Dispatchers.IO) {
-            val prefix = dialKey(address.orEmpty()) + "|"
-            val saved = accounts.firstOrNull { it.startsWith(prefix) }?.substringAfterLast('|')
-            val handle = saved ?: runCatching { prefs.getDefaultPhoneHandle().first()?.id }.getOrNull()
-            val sub = handle?.let { repository.accountIdToSubId()[it] }
-            val sms = prefs.defaultMessagesSim.first()
-            val active = sims.orEmpty().map { it.subId }
-            sub?.takeIf { it in active } ?: sms.takeIf { it in active } ?: active.singleOrNull()
+    val choice by produceState<Pair<String,Int?>?>(null,address,sims) {
+        val number = address ?: return@produceState
+        val cards = sims ?: return@produceState
+        val id = withContext(Dispatchers.IO) {
+            try {
+                val settings = c.dataStore.data.first()
+                val prefix = dialKey(number) + "|"
+                val saved = settings[PreferencesKeys.NUMBER_ACCOUNTS].orEmpty()
+                    .firstOrNull { it.startsWith(prefix) }?.substringAfterLast('|')
+                val phone = settings[PreferencesKeys.DEFAULT_PHONE_HANDLE_ID]
+                    ?.takeUnless { it.isBlank() || it == "ask_every_time" }
+                val handle = saved ?: phone ?: prefs.getDefaultPhoneHandle().first()?.id
+                val sub = handle?.let { repository.accountIdToSubId()[it] }
+                chooseMessageSim(cards.map { it.subId }.toSet(),saved!=null,sub,
+                    settings[PreferencesKeys.DEFAULT_MESSAGES_SIM],if (phone != null && sub == null) -1 else sub,
+                    prefs.defaultMessagesSim.first())
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
         }
+        value = number to id
     }
-    var chosen by remember(address,preferred) { mutableStateOf(preferred) }
+    val preferred = choice?.takeIf { it.first==address }?.second
+    var manual by remember(address) { mutableStateOf<Int?>(null) }
+    val chosen = manual ?: preferred
     AlertDialog(onDismissRequest = dismiss,
         title = { Text(stringResource(R.string.ci9_choose)) },
         text = {
@@ -103,9 +116,11 @@ internal fun RecipientPicker(person: Participant, dismiss: () -> Unit, send: (St
                     }
                 }
                 Text(stringResource(R.string.ci9_use_sim),style = MaterialTheme.typography.labelLarge)
-                if (sims?.isEmpty() == true) Text(stringResource(R.string.ci9_auto))
+                if (sims?.isEmpty() == true) Text(stringResource(R.string.msg_sim_none))
+                else if (choice?.first==address && chosen==null && address!=null)
+                    Text(stringResource(R.string.msg_sim_choose))
                 sims.orEmpty().forEach { sim ->
-                    TextButton(onClick = { chosen = sim.subId }) {
+                    TextButton(onClick = { manual = sim.subId }) {
                         RadioButton(chosen == sim.subId,null)
                         Spacer(Modifier.width(8.dp))
                         Text(SimNames.label(c,sim.subId,sim.name))
@@ -113,8 +128,41 @@ internal fun RecipientPicker(person: Participant, dismiss: () -> Unit, send: (St
                 }
             }
         },
-        confirmButton = { Button(enabled = address != null && sims != null &&
-            (sims.isNullOrEmpty() || chosen != null), onClick = { address?.let { send(it,chosen) } }) {
+        confirmButton = { Button(enabled = address != null && chosen != null && sims.orEmpty().any { it.subId==chosen }, onClick = { address?.let { send(it,chosen) } }) {
             Text(stringResource(R.string.ci9_confirm))
         } }, dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(android.R.string.cancel)) } })
+}
+
+private fun SimsRepository.messageCards(): List<CuteSimCard> = try {
+    fetchSims().filter { it.subId in 0 until Int.MAX_VALUE }
+} catch (_: RuntimeException) { emptyList() }
+
+// Recheck after recipient, spelling and cost dialogs, before clearing the composer.
+// A replacement applies to this send only. Never rewrite a contact's preference.
+@Composable
+internal fun MessageSimCheck(requested: Int?, dismiss: () -> Unit, confirmed: (Int) -> Unit) {
+    val repository = koinInject<SimsRepository>()
+    val prefs = koinInject<UserPreferences>()
+    var candidate by remember(requested) { mutableStateOf(requested) }
+    var alternatives by remember { mutableStateOf<List<CuteSimCard>?>(null) }
+    val submit by rememberUpdatedState(confirmed)
+    LaunchedEffect(candidate) {
+        val (id,cards) = withContext(Dispatchers.IO) {
+            val sim = candidate ?: try { prefs.defaultMessagesSim.first() }
+                catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
+            sim to repository.messageCards()
+        }
+        if (id!=null && cards.any { it.subId==id }) submit(id)
+        else alternatives=cards
+    }
+    val cards = alternatives ?: return
+    AlertDialog(onDismissRequest=dismiss,title={ Text(stringResource(R.string.ci9_use_sim)) },
+        text={
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(stringResource(if(cards.isEmpty()) R.string.msg_sim_none else R.string.msg_sim_choose))
+                cards.forEach { sim ->
+                    TextButton(onClick={ alternatives=null; candidate=sim.subId }) { Text(sim.name) }
+                }
+            }
+        },confirmButton={ TextButton(onClick=dismiss) { Text(stringResource(android.R.string.cancel)) } })
 }

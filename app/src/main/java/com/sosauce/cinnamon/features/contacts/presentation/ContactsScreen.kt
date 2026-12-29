@@ -102,6 +102,7 @@ fun ContactsScreen(
     Scaffold(
         topBar = {
             com.sosauce.cinnamon.core.ui.components.searchbars.CuteSearchbar2(
+                    tab = com.sosauce.cinnamon.app.navigation.Screen.Contacts,
                 textFieldState = textFieldState,
                 sortingMenu = {
                     SortingDropdownMenu(

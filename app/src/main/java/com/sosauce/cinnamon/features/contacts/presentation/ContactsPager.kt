@@ -1,8 +1,9 @@
-@file:OptIn(ExperimentalCoroutinesApi::class)
+@file:OptIn(ExperimentalCoroutinesApi::class,kotlinx.coroutines.FlowPreview::class)
 
 package com.sosauce.cinnamon.features.contacts.presentation
 
 import kotlinx.coroutines.flow.shareIn
+import kotlinx.coroutines.flow.debounce
 import android.provider.ContactsContract
 import androidx.compose.ui.util.fastMap
 import androidx.paging.InvalidatingPagingSourceFactory
@@ -48,6 +49,7 @@ class ContactsPager(
     selection: Flow<String?>,
     sortAscending: Flow<Boolean>,
     refresh: Flow<*> = flowOf(Unit),
+    favoriteSelection: Flow<String?>? = null,
 ) {
 
     // The private provider excludes cards moved to Me, even for search and favorites.
@@ -63,7 +65,8 @@ class ContactsPager(
     /**
      * Favorite contacts, null until loaded
      */
-    val favorites: StateFlow<List<CuteContact>?> = combine(query, refresh) { query, _ -> query }
+    private val favoriteQuery = favoriteSelection?.let { combine(it,sortAscending,::Pair).distinctUntilChanged() } ?: query
+    val favorites: StateFlow<List<CuteContact>?> = combine(favoriteQuery, refresh) { query, _ -> query }
         .flatMapLatest { (selection, ascending) ->
             contactsRepository
                 .observeContactChanges()
@@ -119,7 +122,7 @@ class ContactsPager(
                 pagingSourceFactory?.invalidate()
 
                 // first emission is the initial value, the paging source is already fresh
-                contactsRepository.observeContactChanges().drop(1).collectLatest {
+                contactsRepository.observeContactChanges().drop(1).debounce(90L).collectLatest {
                     pagingSourceFactory?.invalidate()
                 }
             }

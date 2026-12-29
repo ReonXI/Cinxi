@@ -81,17 +81,36 @@ class MessageNotificationManager(
         threadId: Long,
         message: String,
         person: Person
-    ) {
-        // Nullable tho if we're replying to a notification obviously it should exist
-        val threadIdAsNotif =
-            notificationManager.activeNotifications.find { it.tag == conversationId(threadId) && it.id == threadId.toInt() }
-        val messageStyle =
-            NotificationCompat.MessagingStyle.Message(message, System.currentTimeMillis(), person)
+    ): kotlinx.coroutines.Job = scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+        // A successful handoff is enough for a preview. Delivery callbacks still own later failures.
+        val accepted = try {
+            val address = threadId.getAddressFromThreadId(context)
+            address.isNotBlank() && cuteTelephonyManager.sendMessage(
+                addresses = listOf(address),
+                message = message,
+                attachments = emptyList()
+            )
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            false
+        }
+        if (!accepted) {
+            FailedDrafts.save(context, threadId, "local-" + java.util.UUID.randomUUID(), message)
+            com.sosauce.cinnamon.core.system.receivers.MoreAlerts.failure(context, threadId)
+            return@launch
+        }
 
-        scope.launch {
+        // Only refresh a still-visible notification. A preview failure must never queue a resend.
+        try {
+            val threadIdAsNotif = notificationManager.activeNotifications.find {
+                it.tag == conversationId(threadId) && it.id == threadId.toInt()
+            } ?: return@launch
+            val messageStyle =
+                NotificationCompat.MessagingStyle.Message(message, System.currentTimeMillis(), person)
             val maxMessages = userPreferences.maxMessagesPerNotification.first()
             val actions = userPreferences.notificationActions.first()
-            threadIdAsNotif?.takeUnless { userPreferences.appLockEnabled.first() || privateThread(threadId) }?.let { notification ->
+            threadIdAsNotif.takeUnless { userPreferences.appLockEnabled.first() || privateThread(threadId) }?.let { notification ->
                 val activeStyle = NotificationCompat.MessagingStyle
                     .extractMessagingStyleFromNotification(notification.notification)
                     ?.let { style ->
@@ -108,11 +127,10 @@ class MessageNotificationManager(
                         .build()
                 )
             }
-            cuteTelephonyManager.sendMessage(
-                addresses = listOf(threadId.getAddressFromThreadId(context)),
-                message = message,
-                attachments = emptyList()
-            )
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            android.util.Log.w("Cinxi", "Reply preview unavailable")
         }
     }
 

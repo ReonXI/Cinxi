@@ -2,7 +2,6 @@
 
 package com.sosauce.cinnamon.features.phone.presentation.dialer
 
-import kotlinx.coroutines.flow.onStart
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.snapshotFlow
@@ -86,6 +85,7 @@ class DialerViewModel(
         scope = viewModelScope,
         // only contacts that can be called
         selection = searchResults.map { if (it == null) "has_phone_number = 1 AND starred = 1" else it.toPhoneContactsSelection() },
+        favoriteSelection = flowOf("has_phone_number = 1"),
         sortAscending = flowOf(true)
     )
 
@@ -95,17 +95,21 @@ class DialerViewModel(
     val contacts: Flow<PagingData<ContactsListItem>> = pager.contacts
 
     private val frequent = contactsRepository.suggestionChanges()
-        .mapLatest { contactsRepository.frequent() }.onStart { emit(emptyList()) }
+        .mapLatest { contactsRepository.frequent() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000),emptyList())
     val state = combine(
         frequent,
-        pager.favorites,
+        combine(pager.favorites,searchResults) { favorites, ids ->
+            (if (ids == null) favorites else favorites?.filter { it.id in ids }) to (ids != null)
+        },
         pager.loaded,
         userPreferences.speedDials
-    ) { recent, favorites, loaded, speedDials ->
+    ) { recent, result, loaded, speedDials ->
+        val (favorites, filtering) = result
         DialerState(
             isLoading = !loaded || favorites == null,
             favorites = favorites.orEmpty(),
+            filtering = filtering,
             recent = recent,
             speedDials = speedDials
         )
@@ -114,6 +118,10 @@ class DialerViewModel(
         SharingStarted.WhileSubscribed(5000),
         DialerState(isLoading = true)
     )
+
+    private fun clearIfUnchanged(number: String) {
+        if (textFieldState.text.toString() == number) textFieldState.edit { replace(0,length,"") }
+    }
 
     fun handleDialerAction(action: DialerAction) {
         when (action) {
@@ -124,6 +132,7 @@ class DialerViewModel(
                         confirmation = callConfirmation,
                         trigger = action.trigger
                     )) {
+                        LaunchCallResult.Started, LaunchCallResult.ServiceCodeSent -> clearIfUnchanged(action.number)
                         LaunchCallResult.NotAllowed -> _events.send(DialerEvent.RequestDefaultDialer)
                         is LaunchCallResult.NeedsSimSelection -> _simPicker.update {
                             SimPickerState(action.number, result.choices)
@@ -138,8 +147,11 @@ class DialerViewModel(
                 val number = _simPicker.value?.number ?: return
                 _simPicker.update { null }
                 viewModelScope.launch {
-                    if (callLauncher.launchCall(number, action.sim.handle, confirmation = if (com.sosauce.cinnamon.features.incall.serviceDial(number).service) callConfirmation else null) == LaunchCallResult.NotAllowed) {
-                        _events.send(DialerEvent.RequestDefaultDialer)
+                    when (callLauncher.launchCall(number, action.sim.handle,
+                        confirmation = if (com.sosauce.cinnamon.features.incall.serviceDial(number).service) callConfirmation else null)) {
+                        LaunchCallResult.Started, LaunchCallResult.ServiceCodeSent -> clearIfUnchanged(number)
+                        LaunchCallResult.NotAllowed -> _events.send(DialerEvent.RequestDefaultDialer)
+                        else -> Unit
                     }
                 }
             }
@@ -156,6 +168,7 @@ data class DialerState(
      * Favorite contacts aren't paged, the others are in [DialerViewModel.contacts]
      */
     val favorites: List<CuteContact> = emptyList(),
+    val filtering: Boolean = false,
     val recent: List<CuteContact> = emptyList(),
     val speedDials: Map<Int, String> = emptyMap()
 )

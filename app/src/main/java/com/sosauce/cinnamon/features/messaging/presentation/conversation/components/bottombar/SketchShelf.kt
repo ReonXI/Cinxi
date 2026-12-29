@@ -11,6 +11,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalContext
@@ -116,21 +118,60 @@ internal fun SketchShelf(id: Long, ink: InkState, list: androidx.compose.foundat
         } },dismissButton = { TextButton(onClick = { confirm = false }) { Text(stringResource(android.R.string.cancel)) } })
     if (drawing) {
         androidx.activity.compose.BackHandler { if (!busy) change(false) }
-        val controller = rememberSketchbookController()
-        LaunchedEffect(controller) { controller.setPaintColor(Color(0xFF6651D9)) }
-        var hasInk by remember { mutableStateOf(false) }
-        var redo by remember { mutableStateOf(false) }
+        val plain = rememberSketchbookController()
+        val wave = rememberSketchbookController()
+        var wobble by remember(id) { mutableStateOf(false) }
+        val controller = if (wobble) wave else plain
+        var palette by remember { mutableStateOf(false) }
+        var pen by remember { mutableStateOf(Color(0xFF6651D9)) }
+        var erasing by remember { mutableStateOf(false) }
+        LaunchedEffect(controller,pen,erasing) {
+            controller.setPaintColor(pen)
+            controller.setEraseMode(erasing)
+        }
+        var plainInk by remember { mutableStateOf(false) }
+        var waveInk by remember { mutableStateOf(false) }
+        var plainRedo by remember { mutableStateOf(false) }
+        var waveRedo by remember { mutableStateOf(false) }
+        val hasInk = if (wobble) waveInk else plainInk
+        val redo = if (wobble) waveRedo else plainRedo
+        val motion = remember { mutableIntStateOf(0) }
+        if (waveInk) LaunchedEffect(Unit) {
+            while (true) {
+                kotlinx.coroutines.delay(160)
+                motion.intValue = (motion.intValue + 1) % 6
+            }
+        }
         Box(Modifier.fillMaxSize()) {
-            Sketchbook(modifier = Modifier.fillMaxSize(),controller = controller,backgroundColor = Color.Transparent,
-                onRevisedListener = { a,b -> hasInk = a; redo = b })
-            var palette by remember { mutableStateOf(false) }
-            var pen by remember { mutableStateOf(Color(0xFF6651D9)) }
-            var erasing by remember { mutableStateOf(false) }
+            Sketchbook(modifier = Modifier.fillMaxSize().zIndex(if (wobble) -1f else 0f),
+                controller = plain,backgroundColor = Color.Transparent,
+                onRevisedListener = { a,b -> plainInk = a; plainRedo = b })
+            Sketchbook(modifier = Modifier.fillMaxSize().zIndex(if (wobble) 0f else -1f).graphicsLayer {
+                val t = motion.intValue * 1.0471976f
+                translationX = 1.dp.toPx() * kotlin.math.sin(t)
+                translationY = 1.dp.toPx() * kotlin.math.cos(t*2)
+            },controller = wave,backgroundColor = Color.Transparent,
+                onRevisedListener = { a,b -> waveInk = a; waveRedo = b })
             Surface(shape = MaterialTheme.shapes.large,modifier = Modifier.align(Alignment.BottomCenter)
                 .padding(6.dp),color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-                Row(Modifier.horizontalScroll(rememberScrollState()),verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically) {
                     IconButton(enabled = !busy,onClick = { change(false) }) {
                         Icon(androidx.compose.ui.res.painterResource(R.drawable.close),stringResource(android.R.string.cancel))
+                    }
+                    Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()),verticalAlignment = Alignment.CenterVertically) {
+                    FilledIconToggleButton(checked = wobble,enabled = !busy,onCheckedChange = {
+                        wobble = it
+                        erasing = false
+                    }) {
+                        val description = stringResource(R.string.ten_wiggle)
+                        val tint = LocalContentColor.current
+                        Canvas(Modifier.size(25.dp).semantics { contentDescription = description }) {
+                            val path = androidx.compose.ui.graphics.Path().apply {
+                                moveTo(0f,size.height*.65f)
+                                cubicTo(size.width*.28f,-size.height*.55f,size.width*.7f,size.height*1.55f,size.width,size.height*.35f)
+                            }
+                            drawPath(path,tint,style=androidx.compose.ui.graphics.drawscope.Stroke(2.7.dp.toPx(),cap=androidx.compose.ui.graphics.StrokeCap.Round))
+                        }
                     }
                     Box {
                         IconButton(onClick = { if (erasing) { erasing = false; controller.setEraseMode(false) } else palette = true }) {
@@ -157,13 +198,32 @@ internal fun SketchShelf(id: Long, ink: InkState, list: androidx.compose.foundat
                     }
                     TextButton(enabled = hasInk && !busy,onClick = { controller.undo() }) { Text(stringResource(R.string.b7_undo)) }
                     TextButton(enabled = redo && !busy,onClick = { controller.redo() }) { Text(stringResource(R.string.b7_redo)) }
-                    IconButton(enabled = hasInk && !busy,onClick = {
+                    }
+                    IconButton(enabled = (plainInk || waveInk) && !busy,onClick = {
                         perform {
                             val rows = list.layoutInfo.rows()
-                            val bitmap = controller.getSketchbookBitmap().asAndroidBitmap().copy(Bitmap.Config.ARGB_8888,false)
-                                ?: error("Empty drawing")
-                            try { withContext(Dispatchers.IO) { saveInk(dir,bitmap,rows) } }
-                            finally { bitmap.recycle() }
+                            val written = mutableListOf<File>()
+                            try {
+                                for ((brush,animated) in listOf(plain to false,wave to true)) {
+                                    val used = if (animated) waveInk else plainInk
+                                    if (!used) continue
+                                    val bitmap = brush.getSketchbookBitmap().asAndroidBitmap().copy(Bitmap.Config.ARGB_8888,false)
+                                        ?: error("Empty drawing")
+                                    try {
+                                        withContext(Dispatchers.IO) {
+                                            saveInk(dir,bitmap,rows,animated)?.let { written.add(it) }
+                                        }
+                                    } finally { bitmap.recycle() }
+                                }
+                            } catch (failure: Throwable) {
+                                withContext(NonCancellable + Dispatchers.IO) {
+                                    for (file in written) {
+                                        file.delete()
+                                        File(dir,file.name+".json").delete()
+                                    }
+                                }
+                                throw failure
+                            }
                             revision++
                             change(false)
                         }
