@@ -81,6 +81,12 @@ fun ContactsScreen(
     val swipeRight by rememberContactSwipeRight()
     val swipeLeft by rememberContactSwipeLeft()
     val sweetSelectState = rememberSweetSelectState<CuteContact>()
+    var merging by remember { mutableStateOf(emptyList<CuteContact>()) }
+    if (merging.size >= 2) MergeSelection(merging, close = { merging = emptyList() }) {
+        merging = emptyList()
+        sweetSelectState.clearSelected()
+        contacts.refresh()
+    }
     val isDefaultSmsApp by PermissionUtils.observeHasDefaultApp(PermissionUtils.SMS)
     val isDefaultDialer by PermissionUtils.observeHasDefaultApp(PermissionUtils.DIALER)
     // being either one is enough to access contacts
@@ -195,6 +201,9 @@ fun ContactsScreen(
                         modifier = Modifier.selfAlignHorizontally(),
                         items = state.favorites + contacts.loadedContacts(),
                         multiSelectState = sweetSelectState,
+                        onMergeContacts = {
+                            merging = sweetSelectState.selectedItems.distinctBy { it.id }
+                        },
                         onDeleteContacts = {
                             val ids = sweetSelectState.selectedItems.map { it.id }
                             onHandleContactsAction(ContactsAction.DeleteContacts(ids))

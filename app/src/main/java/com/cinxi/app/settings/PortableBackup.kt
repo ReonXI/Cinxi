@@ -11,6 +11,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.datastore.preferences.core.edit
 import com.cinxi.app.R
+import com.cinxi.app.core.book.*
 import com.cinxi.app.core.datastore.*
 import com.cinxi.app.core.utils.PermissionUtils
 import com.cinxi.app.features.messaging.data.local.conversationSettings.*
@@ -151,6 +152,7 @@ private suspend fun bundle(c: Context, vm: BackupViewModel, dao: ConversationSet
     val temp = File.createTempFile("transfer",".zip",c.cacheDir)
     try {
         ZipOutputStream(requireNotNull(c.contentResolver.openOutputStream(target,"wt")).buffered()).use { zip ->
+            snapshotMe(c)?.let { bytes -> zip.entry("Me.json") { zip.write(bytes) } }
             exportMovedNotes(c,Uri.fromFile(temp))
             zip.entry("notes.zip") { temp.inputStream().use { it.copyTo(zip) } }
             val sms = PermissionUtils.hasSmsPermission(c) && PermissionUtils.isDefaultSmsApp(c)
@@ -211,6 +213,15 @@ internal fun PortableBackup(vm: BackupViewModel) {
     val notes = rememberLauncherForActivityResult(CreateDocument("application/zip")) { uri ->
         runTask(uri) { exportMovedNotes(c,it); c.getString(R.string.notes64_done) }
     }
+    val me = rememberLauncherForActivityResult(OpenDocument()) { uri ->
+        runTask(uri) { file ->
+            val buffer = ByteArrayOutputStream()
+            requireNotNull(c.contentResolver.openInputStream(file)).use { it.copyBounded(buffer,ME_LIMIT.toLong()) }
+            val values = android.content.ContentValues().apply { put("snapshot",buffer.toByteArray()) }
+            val restored = c.contentResolver.update(PrivateBook.me,values,null,null)
+            c.getString(if (restored == 1) R.string.me66_done else R.string.me66_keep)
+        }
+    }
     val themes = rememberLauncherForActivityResult(OpenDocument()) { uri ->
         runTask(uri) { loadStyles(c,vm,dao,it) }
     }
@@ -219,16 +230,19 @@ internal fun PortableBackup(vm: BackupViewModel) {
             icon = R.drawable.download, onClick = { prompt = 1 })
         SettingsClickable(title = stringResource(R.string.notes64), description = stringResource(R.string.notes64_desc),
             icon = R.drawable.download, onClick = { prompt = 2 })
+        SettingsClickable(title = stringResource(R.string.me66), description = stringResource(R.string.me66_hint),
+            icon = R.drawable.person_filled, onClick = { prompt = 4 })
         SettingsClickable(title = stringResource(R.string.themes64), description = stringResource(R.string.themes64_desc),
             icon = R.drawable.archive, onClick = { prompt = 3 })
     }
     if (prompt != 0) AlertDialog(onDismissRequest = { prompt = 0 },
-        text = { Text(stringResource(if (prompt == 3) R.string.confirm64_theme else R.string.confirm64_file)) },
+        text = { Text(stringResource(when (prompt) { 4 -> R.string.me66_confirm; 3 -> R.string.confirm64_theme; else -> R.string.confirm64_file })) },
         dismissButton = { TextButton(onClick = { prompt = 0 }) { Text(stringResource(android.R.string.cancel)) } },
         confirmButton = { Button(onClick = {
             when (prompt) {
                 1 -> all.launch("Cinxi-${System.currentTimeMillis()}.zip")
                 2 -> notes.launch("notes.zip")
+                4 -> me.launch(arrayOf("application/json","text/plain","application/octet-stream"))
                 3 -> themes.launch(arrayOf("application/zip","application/x-zip-compressed","application/octet-stream"))
             }
             prompt = 0

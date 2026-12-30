@@ -314,6 +314,51 @@ private fun SQLiteDatabase.snapshot(context: Context) {
     execSQL("INSERT INTO meta VALUES('imported','1')")
 }
 
+private fun SQLiteDatabase.importMe(payload: ByteArray, legacyName: String): Int {
+    require(payload.size <= ME_LIMIT)
+    val profile = org.json.JSONObject(payload.toString(Charsets.UTF_8))
+    require(profile.getString("format") == "cinxi.me.1")
+    val items = profile.getJSONArray("items")
+    require(items.length() in 1..4096)
+    val existing = scalar("SELECT v FROM meta WHERE k='me'")
+    if (existing != null) {
+        // Opening a blank profile creates a single placeholder. Protect every edited card.
+        if (scalar("SELECT count(*) FROM items WHERE raw_contact_id=?",existing) != "1" ||
+            scalar("SELECT 1 FROM items WHERE raw_contact_id=? AND mimetype=? AND data1 IN ('Me',?) AND data2=data1 AND " +
+                fields.drop(2).joinToString(" AND ") { "$it IS NULL" }, existing, NAME, legacyName) == null ||
+            scalar("SELECT 1 FROM people WHERE _id=? AND (starred=1 OR send_to_voicemail=1 OR custom_ringtone IS NOT NULL)",existing) != null) return 0
+    }
+    val id = existing?.toLong() ?: addPerson()
+    if (existing != null) delete("items","raw_contact_id=?",arrayOf(existing))
+    execSQL("UPDATE people SET starred=?, send_to_voicemail=? WHERE _id=?",arrayOf(
+        profile.optInt("starred").coerceIn(0,1),profile.optInt("voicemail").coerceIn(0,1),id))
+    var count = 0
+    for (i in 0 until items.length()) {
+        val item = items.getJSONObject(i)
+        val kind = item.getString("mimetype")
+        if (kind == GROUP) continue // Group IDs only have meaning in the original address book.
+        require(kind in supported)
+        val row = ContentValues().apply {
+            put("raw_contact_id",id)
+            put("mimetype",kind)
+            for (key in fields) if (!item.isNull(key)) put(key,item.getString(key))
+            for (key in listOf("is_primary","is_super_primary","historic")) put(key,item.optInt(key).coerceIn(0,1))
+            if (kind == PHOTO) {
+                val bytes = android.util.Base64.decode(item.getString("photo"),android.util.Base64.DEFAULT)
+                val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.size,bounds)
+                require(bounds.outWidth > 0 && bounds.outHeight > 0 && bounds.outWidth.toLong()*bounds.outHeight <= 50000000)
+                put("data15",bytes)
+            }
+        }
+        addField(row)
+        count++
+    }
+    require(count > 0)
+    execSQL("INSERT OR REPLACE INTO meta VALUES('me',?)",arrayOf(id.toString()))
+    return 1
+}
+
 private fun SQLiteDatabase.merge(target: Long, source: Long) {
     require(target != source && target > 0 && source > 0)
     check(scalar("SELECT 1 FROM meta WHERE k IN (?,?)","memory:$target","memory:$source") == null)
@@ -509,7 +554,7 @@ class BookProvider : ContentProvider() {
                         if (kind == PHONE) put("data2",2)
                     },true)
                     val lines = row.getAsString("identity").orEmpty().lines()
-                    field(NAME,lines.first().ifBlank { app.getString(com.cinxi.app.R.string.my_profile) })
+                    field(NAME,lines.first().ifBlank { "Me" })
                     lines.drop(1).filter(String::isNotBlank).forEach { field(PHONE,it) }
                     row.getAsByteArray("picture")?.let { bytes ->
                         db.addField(ContentValues().apply {
@@ -534,6 +579,7 @@ class BookProvider : ContentProvider() {
         val row = requireNotNull(values)
         val table = uri.pathSegments.first()
         when (table) {
+            "me" -> db.importMe(requireNotNull(row.getAsByteArray("snapshot")),app.getString(com.cinxi.app.R.string.my_profile))
             "memory" -> {
                 val id = ContentUris.parseId(uri)
                 check(id > 0 && db.scalar("SELECT 1 FROM cards WHERE _id=? AND ${PrivateBook.LIST_ONLY}",id.toString()) != null)
@@ -543,8 +589,20 @@ class BookProvider : ContentProvider() {
                 1
             }
             "merge" -> {
-                db.merge(requireNotNull(row.getAsLong("target")),requireNotNull(row.getAsLong("source")))
-                1
+                val target = requireNotNull(row.getAsLong("target"))
+                val sources = row.getAsString("sources")
+                if (sources == null) {
+                    db.merge(target,requireNotNull(row.getAsLong("source")))
+                    1
+                } else {
+                    // write() wraps the complete selection and rebuild in one transaction.
+                    val ids = sources.split(',').map { it.toLong() }
+                    val owner = db.scalar("SELECT v FROM meta WHERE k='me'")?.toLongOrNull()
+                    require(target != owner && target !in ids && ids.none { it == owner })
+                    require(ids.distinct().size == ids.size)
+                    ids.forEach { source -> db.merge(target,source) }
+                    ids.size
+                }
             }
             "items","people","labels" -> {
                 if (table == "items" && row.containsKey("data4")) row.put("match_key",row.getAsString("data4"))

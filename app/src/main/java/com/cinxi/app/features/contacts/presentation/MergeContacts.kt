@@ -1,6 +1,7 @@
 package com.cinxi.app.features.contacts.presentation
 
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
 import com.cinxi.app.core.utils.displayPhone
 import android.content.ContentResolver
 import android.content.ContentUris
@@ -71,7 +72,7 @@ private fun ContentResolver.candidates(except: Long): List<Card> =
     }
 
 @Composable
-internal fun MergeContacts(contact: CuteContact,
+internal fun MergeContacts(contact: CuteContact, allowMerge: Boolean, onDelete: (() -> Unit)?,
     finished: () -> Unit) {
     val context = LocalContext.current
     val resolver = context.contentResolver
@@ -90,11 +91,14 @@ internal fun MergeContacts(contact: CuteContact,
     var all by remember { mutableStateOf(emptyList<Card>()) }
     Box {
         IconButton(onClick = { menu = true }) {
-            Icon(androidx.compose.ui.res.painterResource(R.drawable.more_vert), stringResource(R.string.ci5_merge))
+            Icon(androidx.compose.ui.res.painterResource(R.drawable.more_vert), stringResource(R.string.actions67))
         }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            DropdownMenuItem(text = { Text(stringResource(R.string.ci5_merge)) },
+            if (allowMerge) DropdownMenuItem(text = { Text(stringResource(R.string.ci5_merge)) },
                 onClick = { menu = false; picking = true })
+            if (onDelete != null) DropdownMenuItem(
+                text = { Text(stringResource(R.string.delete_contact),color = MaterialTheme.colorScheme.error) },
+                onClick = { menu = false; onDelete() })
         }
     }
     if (!picking && selected == null) return
@@ -179,4 +183,67 @@ internal fun MergeContacts(contact: CuteContact,
                 }
             }) { Text(stringResource(if (choice == Choice.DELETE) R.string.ci5_confirmdelete else R.string.ci5_merge)) }
         })
+}
+
+@Composable
+internal fun MergeSelection(cards: List<CuteContact>, close: () -> Unit, complete: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var target by remember(cards) { mutableStateOf<Long?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    val chosen = cards.firstOrNull { it.id == target }
+    AlertDialog(
+        onDismissRequest = { if (!busy) close() },
+        title = { Text(stringResource(R.string.keep67,cards.size)) },
+        text = {
+            Column {
+                Text(stringResource(R.string.merge67_hint))
+                if (failed) Text(stringResource(R.string.merge67_failed),color = MaterialTheme.colorScheme.error)
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 300.dp)) {
+                    items(cards,key = { it.id }) { card ->
+                        Row(Modifier.fillMaxWidth().selectable(
+                            selected = card.id == target, enabled = !busy,
+                            role = androidx.compose.ui.semantics.Role.RadioButton,
+                            onClick = { target = card.id; failed = false }
+                        ).padding(vertical = 10.dp),
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            RadioButton(selected = card.id == target, onClick = null)
+                            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                                Text(card.displayName,style = MaterialTheme.typography.titleMedium)
+                                if (card.phoneNumbers.isNotEmpty()) Text(
+                                    card.phoneNumbers.joinToString(" · ") { displayPhone(it.number) },
+                                    style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        dismissButton = { TextButton(enabled = !busy,onClick = close) { Text(stringResource(android.R.string.cancel)) } },
+        confirmButton = {
+            Button(enabled = chosen != null && !busy,onClick = {
+                val keep = chosen ?: return@Button
+                busy = true
+                scope.launch {
+                    try {
+                        withContext(Dispatchers.IO) {
+                            val others = cards.filterNot { it.id == keep.id }
+                            val values = android.content.ContentValues().apply {
+                                put("target",keep.id)
+                                put("sources",others.joinToString(",") { it.id.toString() })
+                            }
+                            check(context.contentResolver.update(PrivateBook.merge,values,null,null) == others.size)
+                        }
+                        complete()
+                    } catch (e: CancellationException) { throw e }
+                    catch (_: Exception) { failed = true }
+                    finally { busy = false }
+                }
+            }) {
+                if (busy) CircularProgressIndicator(Modifier.size(20.dp))
+                else Text(stringResource(R.string.ci5_merge))
+            }
+        }
+    )
 }

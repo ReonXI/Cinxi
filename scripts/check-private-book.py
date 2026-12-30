@@ -77,3 +77,33 @@ assert 'PrivateBook.isRestricted' in (src/'features/incall/CallLauncher.kt').rea
 assert 'PrivateBook.isRestricted' in (src/'core/telephony/message/CuteTelephonyManager.kt').read_text()
 assert 'PrivateBook.isRestricted(context,n,true)' in (src/'features/contacts/presentation/ContactChannels.kt').read_text()
 print('Memorial activation and restoration, former and private numbers, Me isolation and routing checks passed.')
+
+# The same card drives the private profile, the editor and Me.json.
+transfer=(src/'core/book/MeTransfer.kt').read_text()
+owner_where=re.search(r'"(raw_contact_id=\(SELECT CAST\(v AS INTEGER\) FROM meta WHERE k=\'me\'\))"',transfer).group(1)
+columns=['mimetype','is_primary','is_super_primary','historic']+['data'+str(n) for n in range(1,16)]+['starred','send_to_voicemail']
+read_me='SELECT '+','.join(columns)+' FROM entries WHERE '+owner_where+' ORDER BY _id ASC'
+for n in [150,151,152,153]:
+ db.execute('INSERT INTO people(_id,display_name) VALUES (?,?)',(n,str(n)))
+ add(n,'demo-'+str(n))
+db.execute("INSERT OR REPLACE INTO meta VALUES('me','150')")
+assert [r[4] for r in db.execute(read_me)]==['demo-150']
+db.execute("UPDATE items SET data1='edited' WHERE raw_contact_id=150")
+assert [r[4] for r in db.execute(read_me)]==['edited']
+assert not db.execute("SELECT 1 FROM cards WHERE _id=150 AND _id NOT IN (SELECT CAST(v AS INTEGER) FROM meta WHERE k='me')").fetchone()
+db.commit()
+# Simulate a later source becoming unavailable. Even the first deletion must roll back.
+def simulate_many(sources):
+ with db:
+  for source in sources:
+   db.execute('UPDATE items SET raw_contact_id=151 WHERE raw_contact_id=?',(source,))
+   if not db.execute('DELETE FROM people WHERE _id=?',(source,)).rowcount: raise ValueError
+try: simulate_many([152,999999])
+except ValueError: pass
+else: raise AssertionError('missing source was accepted')
+assert db.execute('SELECT count(*) FROM entries WHERE raw_contact_id=152').fetchone()==(1,)
+simulate_many([152,153])
+assert db.execute('SELECT count(*) FROM entries WHERE raw_contact_id=151').fetchone()==(3,)
+assert 'ids.forEach { source -> db.merge(target,source) }' in s
+assert 'target != owner' in s and 'ids.none { it == owner }' in s
+print('Live Me projection, list isolation and simulated multi-merge rollback checked.')

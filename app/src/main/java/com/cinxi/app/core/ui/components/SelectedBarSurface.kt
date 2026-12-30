@@ -144,6 +144,7 @@ fun SelectedBarActions(
                 buttonGroupContent = {
                     Button(
                         onClick = action.onClick,
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp),
                         interactionSource = interactionSources[index],
                         shape = RoundedCornerShape(
                             topStart = if (index == 0) 50.dp else 4.dp,
@@ -161,7 +162,8 @@ fun SelectedBarActions(
                     ) {
                         Icon(
                             painter = painterResource(action.icon),
-                            contentDescription = null,
+                            contentDescription = if (action.icon == R.drawable.merge)
+                                androidx.compose.ui.res.stringResource(R.string.ci5_merge) else null,
                             tint = action.tint ?: LocalContentColor.current
                         )
                     }
@@ -227,6 +229,7 @@ fun ContactsSelectedBar(
     items: List<CuteContact>,
     multiSelectState: SweetSelectState<CuteContact>,
     onToggleFavorite: () -> Unit,
+    onMergeContacts: () -> Unit,
     onDeleteContacts: () -> Unit
 ) {
     SelectedBarSurface(
@@ -235,7 +238,9 @@ fun ContactsSelectedBar(
         multiSelectState = multiSelectState
     ) {
         SelectedBarActions(
-            actions = listOf(
+            actions = listOfNotNull(
+                if (multiSelectState.selectedItems.distinctBy { it.id }.size >= 2)
+                    SelectedBarAction(icon = R.drawable.merge, onClick = onMergeContacts) else null,
                 SelectedBarAction(
                     icon = R.drawable.favorite_filled,
                     onClick = onToggleFavorite

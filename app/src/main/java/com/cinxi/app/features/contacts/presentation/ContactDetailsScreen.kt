@@ -192,7 +192,11 @@ fun ContactDetailsScreen(
                         color = MaterialTheme.colorScheme.surfaceContainerHigh
                     ) {
                         Row {
-                            if (channels != null && !memory) MergeContacts(state.contact, finished = onNavigateBack)
+                            if (channels != null && !(memory && personal)) MergeContacts(
+                                state.contact, allowMerge = !memory,
+                                onDelete = if (personal) null else ({ showDeleteDialog = true }),
+                                finished = onNavigateBack
+                            )
                             IconButton(
                                 onClick = {
                                     onNavigate(Screen.ContactEditor(rawContactId = state.contact.id))

@@ -1544,14 +1544,14 @@
     <string name="call63_unavailable">Open Cinxi in Android app settings.</string>
     <string name="transfer64">Move your data</string>
     <string name="all64">Export together</string>
-    <string name="all64_desc">One ZIP with Notes, themes, available contacts, calls and messages. Set Cinxi as your SMS app to include messages and individual chat themes.</string>
+    <string name="all64_desc">One ZIP with your Me profile, Notes, themes, available contacts, calls and messages. Set Cinxi as your SMS app to include messages and individual chat themes.</string>
     <string name="notes64">Export Notes</string>
     <string name="notes64_desc">Include sketches, voice clips, images and the notebook background.</string>
     <string name="themes64">Restore themes</string>
     <string name="themes64_desc">Choose themes.zip after extracting your backup. Restore messages first so Cinxi can match your chats.</string>
     <string name="confirm64_theme">Replace the app palette and light or dark mode? Cinxi will skip customized chats and unmatched conversations. Use a backup you trust.</string>
     <string name="confirm64_file">This ZIP is unencrypted. Save it somewhere private. Combined exports omit the PIN, music, simulated chats and private app settings. Keep this screen open while saving.</string>
-    <string name="export64_done">Extract the ZIP first. Open contacts.vcf, calls.json and messages.json separately in the matching import screens. Restore notes.zip and themes.zip in Cinxi. MMS files in media are separate copies and will not be attached automatically.</string>
+    <string name="export64_done">Extract the ZIP first. Open contacts.vcf, calls.json and messages.json separately in the matching import screens. Restore Me.json (if present), notes.zip and themes.zip in Cinxi. MMS files in media are separate copies and will not be attached automatically.</string>
     <string name="export64_skip">Skipped or unavailable — %1$s</string>
     <string name="styles64_skipped">%1$d themes or wallpapers</string>
     <string name="media64_skipped">%1$d media files</string>
@@ -1571,4 +1571,13 @@
     <string name="tour65_review">If alerts arrive late when your phone is idle, find Cinxi under All apps and choose Don’t optimize. This can use more battery. You can skip this step.</string>
     <string name="tour65_exempt">Android already excludes Cinxi from battery optimization.</string>
     <string name="tour65_button">Review battery settings</string>
+    <string name="me66">Restore Me</string>
+    <string name="me66_hint">Extract Me.json from your combined backup to restore your private profile.</string>
+    <string name="me66_confirm">Choose your own Me.json. Your numbers, photo and profile details will stay separate from the visible contact list. An existing edited profile will be kept.</string>
+    <string name="me66_done">Your Me profile was restored.</string>
+    <string name="me66_keep">Your existing profile was kept. No changes were made.</string>
+    <string name="actions67">Contact actions</string>
+    <string name="keep67">Merge %1$d contacts</string>
+    <string name="merge67_hint">Choose the card to keep. Its name, photo and defaults take priority. Other numbers, email addresses and notes move to it. The other cards are removed from Cinxi only.</string>
+    <string name="merge67_failed">Nothing merged. Check that the contacts still exist and exclude memorial contacts and Me.</string>
 </resources>
