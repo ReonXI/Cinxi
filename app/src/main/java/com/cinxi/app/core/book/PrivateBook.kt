@@ -330,7 +330,7 @@ private fun SQLiteDatabase.importMe(payload: ByteArray, legacyName: String): Int
     }
     val id = existing?.toLong() ?: addPerson()
     if (existing != null) delete("items","raw_contact_id=?",arrayOf(existing))
-    execSQL("UPDATE people SET starred=?, send_to_voicemail=? WHERE _id=?",arrayOf(
+    execSQL("UPDATE people SET starred=?, send_to_voicemail=? WHERE _id=?",arrayOf<Any>(
         profile.optInt("starred").coerceIn(0,1),profile.optInt("voicemail").coerceIn(0,1),id))
     var count = 0
     for (i in 0 until items.length()) {
