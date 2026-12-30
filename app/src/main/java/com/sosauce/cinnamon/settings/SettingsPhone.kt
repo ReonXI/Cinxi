@@ -54,7 +54,6 @@ fun SettingsPhone() {
     val defaultPhoneHandle = defaultPhoneHandleState?.firstOrNull()
 
     RingtoneSettings()
-    SimNamesEditor()
     SettingsGroup(title = stringResource(R.string.sim_card)) {
         if (allHandles.isEmpty()) {
             SettingsEmptyState(
@@ -88,6 +87,7 @@ fun SettingsPhone() {
                 }
             }
         }
+        SimNamesEditor()
     }
 
     if (showSpeedDial) {

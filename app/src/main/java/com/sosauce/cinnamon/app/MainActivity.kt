@@ -36,12 +36,17 @@ open class MainActivity : ComponentActivity() {
     private val userPreferences by inject<UserPreferences>()
     private val appLockManager by inject<AppLockManager>()
 
+    private var reviewActivity by mutableStateOf(false)
     private var pendingOpen by mutableStateOf<Intent?>(null)
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         // A launcher tap should resume the live stack. Other intents still route normally.
         if (intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_LAUNCHER)) return
+        if(intent.action==com.sosauce.cinnamon.core.applock.REVIEW_ACTIVITY) {
+            reviewActivity=true
+            return
+        }
         setIntent(intent)
         pendingOpen = intent
     }
@@ -54,14 +59,16 @@ open class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
-        if (savedInstanceState?.getBoolean("cinxi_consumed") != true) pendingOpen = intent
+        if(intent.action==com.sosauce.cinnamon.core.applock.REVIEW_ACTIVITY) reviewActivity=true
+        else if (savedInstanceState?.getBoolean("cinxi_consumed") != true) pendingOpen = intent
         enableEdgeToEdge()
         bindAppLockSecureFlag(appLockManager)
 
 
         setContent {
             CinnamonTheme {
-                AppLockGate(
+                var requested by remember { mutableStateOf<com.sosauce.cinnamon.app.navigation.Screen?>(null) }
+                AppLockGate(allowDialer = true,review=reviewActivity,reviewed={reviewActivity=false},requestedTab={ requested=it },
                     onExit = { moveTaskToBack(true) }
                 ) {
                     // Setup is only shown once: the roles can be skipped there, the screens needing
@@ -113,7 +120,7 @@ open class MainActivity : ComponentActivity() {
                             selectLabel = stringResource(R.string.select)
                         ) {
                             com.sosauce.cinnamon.features.contacts.presentation.MemoryHost()
-                            Nav(intent = pendingOpen, consumed = { if (pendingOpen === it) pendingOpen = null })
+                            Nav(intent = pendingOpen,requestedTab=requested,clearTab={ requested=null }, consumed = { if (pendingOpen === it) pendingOpen = null })
                         }
                     }
                 }

@@ -21,6 +21,7 @@ import kotlinx.coroutines.withContext
 
 class CallNotificationManager(
     private val context: Context,
+    private val lock: com.sosauce.cinnamon.core.applock.AppLockManager,
     private val numberLookup: NumberLookup
 ) {
 
@@ -79,7 +80,7 @@ class CallNotificationManager(
             (callDetails.extras?.getBoolean(Call.EXTRA_SILENT_RINGING_REQUESTED) == true ||
                 com.sosauce.cinnamon.core.utils.QuietCalls.silent(callDetails.handle?.schemeSpecificPart.orEmpty(),callDetails.creationTimeMillis))
         if (quiet) return NotificationCompat.Builder(context, QUIET)
-            .setSmallIcon(R.drawable.round_call_received_24)
+            .setSmallIcon(R.drawable.ci_launcher_off)
             .setContentTitle(person.name).setContentText(context.getString(R.string.x16_quiet))
             .setSilent(true).setPriority(NotificationCompat.PRIORITY_LOW)
             .setOngoing(true).setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
@@ -88,7 +89,7 @@ class CallNotificationManager(
             .addAction(R.drawable.phone,context.getString(R.string.answer),acceptPendingIntent)
             .build()
         val builder = NotificationCompat.Builder(context, CALLS_CHANNEL_ID)
-            .setSmallIcon(R.drawable.round_call_received_24)
+            .setSmallIcon(R.drawable.ci_launcher_off)
             .setCategory(Notification.CATEGORY_CALL)
             .setContentTitle(person.name)
             .setOngoing(true)
@@ -117,7 +118,7 @@ class CallNotificationManager(
 
         val person = callDetails.createPerson()
         val builder = NotificationCompat.Builder(context, CALLS_CHANNEL_ID)
-            .setSmallIcon(R.drawable.call)
+            .setSmallIcon(R.drawable.ci_launcher_off)
             .setCategory(Notification.CATEGORY_CALL)
             .setContentTitle(person.name)
             .setOngoing(true)
@@ -150,7 +151,7 @@ class CallNotificationManager(
     ): Notification {
         val person = callDetails.createPerson()
         val builder = NotificationCompat.Builder(context, CALLS_CHANNEL_ID)
-            .setSmallIcon(R.drawable.round_call_made_24)
+            .setSmallIcon(R.drawable.ci_launcher_off)
             .setCategory(Notification.CATEGORY_CALL)
             .setContentTitle(person.name)
             .setContentText(context.getString(R.string.ringing))
@@ -184,6 +185,7 @@ class CallNotificationManager(
         if (callerNumber.isBlank() || handlePresentation != android.telecom.TelecomManager.PRESENTATION_ALLOWED)
             return Person.Builder().setName(context.getString(R.string.unknown)).build()
 
+        if(lock.isEnabled.value) return Person.Builder().setName(callerNumber).build()
         // Contacts query, off the main thread (CallService runs there)
         val name = withContext(Dispatchers.IO) { numberLookup.fetchCallerName(this@createPerson, callerNumber) }
             ?: carrierName

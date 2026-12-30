@@ -147,11 +147,12 @@ fun MessageLayout(
                         alpha = popProgress.value
                     })
             ) {
-                bubbleContent()
+                val clock=if(isTimestampVisible) clockText(message.timestamp) else ""
+                androidx.compose.runtime.CompositionLocalProvider(LocalStamp provides clock) { bubbleContent() }
             }
         }
         androidx.compose.animation.AnimatedVisibility(
-            visible = isTimestampVisible || starred,
+            visible = expanded || starred || (isTimestampVisible && (message.delivered || message.isScheduled)),
             modifier = Modifier.align(alignment),
             enter = androidx.compose.animation.expandVertically(
                 androidx.compose.animation.core.tween(155), expandFrom = Alignment.Top
@@ -160,30 +161,20 @@ fun MessageLayout(
                 androidx.compose.animation.core.tween(125), shrinkTowards = Alignment.Top
             ) + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(85))
         ) {
-            val context = LocalContext.current
-            val confirmed = if (message.delivered && !message.isMms)
-                context.getSharedPreferences("delivery18",0).getLong("time" + message.id,0L)
-                    .takeIf { it >= message.timestamp && it > 0 } else null
-            val end = confirmed ?: message.timestamp
-            val start = if (message.type == MessageType.RECEIVED) message.senderSentTimestamp
-                else if (confirmed != null) message.timestamp else null
-            val lag = delayMinutes(start,end)
-            val clock = remember(config) { android.text.format.DateFormat.getTimeFormat(context) }
-            fun time(at: Long) = clock.format(java.util.Date(at))
-            val stamp = if (lag == null) time(end) else time(requireNotNull(start)) + " → " +
-                time(end) + " · " + stringResource(R.string.x18_delay,lag)
             Row(Modifier.padding(start = senderPadding).padding(horizontal = 16.dp,vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(5.dp),verticalAlignment = Alignment.CenterVertically) {
                 if (starred) Icon(painterResource(R.drawable.ci18_star),stringResource(R.string.x18_star),
                     Modifier.size(15.dp),tint = com.sosauce.cinnamon.core.ui.Scale.star)
-                if (isTimestampVisible || !starred) {
+                if (isTimestampVisible || expanded) {
                     if (message.delivered || message.isScheduled) Icon(
                         painterResource(if (message.isScheduled) R.drawable.timer else R.drawable.delivered),
                         stringResource(if (message.isScheduled) R.string.message_scheduled_for else R.string.message_delivered),
                         Modifier.size(15.dp),tint = MaterialTheme.colorScheme.primary)
-                    Text(listOfNotNull(stamp,if (expanded) peer?.let { com.sosauce.cinnamon.core.utils.displayPhone(it) } else null,
-                        if (expanded) account else null).joinToString(" · "),style = MaterialTheme.typography.labelSmall,
-                        color = if (lag == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.tertiary)
+                    if(expanded) {
+                        val info=listOfNotNull(peer?.let { com.sosauce.cinnamon.core.utils.displayPhone(it) },account)
+                        if(info.isNotEmpty()) Text(info.joinToString(" · "),style=MaterialTheme.typography.labelSmall,
+                            color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
         }
@@ -213,6 +204,8 @@ fun BubbleShape(
 ): Shape {
 
 
+    if(sandwichPosition==SandwichPosition.SOLO || sandwichPosition==SandwichPosition.BOTTOM)
+        return ChatTail(messageType!=MessageType.RECEIVED,sandwichPosition==SandwichPosition.SOLO)
     return if (messageType == MessageType.SENT) {
 
         val topEnd = when (sandwichPosition) {

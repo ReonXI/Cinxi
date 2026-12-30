@@ -412,7 +412,7 @@ fun EditContactScreen(
                                 tileWidth = profileWidth,
                                 onClick = {
                                     pfpPicker.launch(
-                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
                                     )
                                 },
                                 onRemoveImage = {

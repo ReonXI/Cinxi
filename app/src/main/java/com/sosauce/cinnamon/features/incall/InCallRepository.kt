@@ -112,15 +112,18 @@ class InCallRepository(
 
     fun disconnect(id: String) {
         val call = callsById[id] ?: return
-        val pending = call.compatState in listOf(Call.STATE_DIALING, Call.STATE_CONNECTING, Call.STATE_RINGING)
+        val state = call.compatState
+        val incoming = call.toCallDirection() == CallDirection.INCOMING
+        val setup = state == Call.STATE_CONNECTING || state == Call.STATE_SELECT_PHONE_ACCOUNT
+        val pending = setup || state == Call.STATE_DIALING || state == Call.STATE_RINGING
         call.disconnect()
-        if (pending) recordEnd(call, call.toCallDirection() == CallDirection.INCOMING)
+        if (pending) recordEnd(call, incoming, setup)
     }
 
-    private fun recordEnd(call: Call, incoming: Boolean) {
+    private fun recordEnd(call: Call, incoming: Boolean, setup: Boolean = false) {
         val details = call.details ?: return
         if (details.connectTimeMillis > 0 || details.creationTimeMillis <= 0) return
-        callLogsRepository.markUserEnd(details.creationTimeMillis, incoming)
+        callLogsRepository.markUserEnd(details.creationTimeMillis, incoming, setup)
     }
 
     fun toggleHold(id: String) {

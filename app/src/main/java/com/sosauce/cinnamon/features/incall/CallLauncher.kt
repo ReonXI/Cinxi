@@ -46,7 +46,8 @@ class CallLauncher(
         forcedHandle: PhoneAccountHandle? = null,
         confirmation: CallConfirmation? = null,
         trigger: CallTrigger = CallTrigger.EXPLICIT,
-        allowInCall: Boolean = false
+        allowInCall: Boolean = false,
+        restrictedMode: Boolean = false
     ): LaunchCallResult {
         if (confirmation != null && !confirmation.begin()) return LaunchCallResult.Failed
         return try {
@@ -77,9 +78,10 @@ class CallLauncher(
             if (!emergency && kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 PrivateBook.isRestricted(context,number)
             }) {
-                if (!allowInCall && confirmation != null && kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                if (!restrictedMode && !allowInCall && confirmation != null && kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                         com.sosauce.cinnamon.features.contacts.presentation.MemoryRouter.open(context,number)
                     }) return LaunchCallResult.Failed
+                if (restrictedMode) return LaunchCallResult.Failed
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
                     android.widget.Toast.makeText(context,com.sosauce.cinnamon.R.string.ci10_guard,android.widget.Toast.LENGTH_LONG).show()
                 }

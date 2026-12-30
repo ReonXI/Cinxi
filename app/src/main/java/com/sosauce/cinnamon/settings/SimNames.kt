@@ -7,7 +7,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.sosauce.cinnamon.R
 import com.sosauce.cinnamon.core.repository.SimsRepository
-import com.sosauce.nekobites.components.settings.SettingsGroup
 import com.sosauce.nekobites.components.settings.SettingsClickable
 import kotlinx.coroutines.*
 import org.koin.compose.koinInject
@@ -32,11 +31,12 @@ internal fun SimNamesEditor() {
         value = withContext(Dispatchers.IO) { repo.fetchSims() }
     }
     var selected by remember { mutableStateOf<Int?>(null) }
-    if (cards.isNotEmpty()) SettingsGroup(title = stringResource(R.string.x18_nickname)) {
-        cards.forEach { card ->
-            SettingsClickable(title = card.name,description = card.carrierName.takeUnless { it == card.name }.orEmpty(),icon = R.drawable.sim_card,
-                onClick = { selected = card.subId })
-        }
+    cards.forEach { card ->
+        val carrier = card.carrierName
+        val subtitle = if (carrier.isBlank() || carrier == card.name) stringResource(R.string.ci_sim_nick)
+            else stringResource(R.string.ci_sim_named,carrier)
+        SettingsClickable(title = card.name,description = subtitle,icon = R.drawable.sim_card,
+            onClick = { selected = card.subId })
     }
     val id = selected ?: return
     var value by remember(id) { mutableStateOf(SimNames.label(c,id,"")) }

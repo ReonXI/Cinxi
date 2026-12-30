@@ -48,5 +48,7 @@ enum class CallType {
     MISSED,
     REJECTED,
     BLOCKED,
-    USER_ENDED
+    USER_ENDED,
+    CANCEL_SETUP,
+    CANCEL_DIAL
 }

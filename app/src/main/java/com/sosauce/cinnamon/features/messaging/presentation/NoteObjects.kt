@@ -73,7 +73,7 @@ internal fun Modifier.noteTouches(enabled:Boolean,resolve:(Offset)->String?,
                         return@withTimeoutOrNull false
                     if(!p.pressed) up=p
                 }
-                if(key.isNotEmpty() && up.uptimeMillis-down.uptimeMillis<normal && !up.isConsumed) {
+                if(up.uptimeMillis-down.uptimeMillis<normal && !up.isConsumed) {
                     up.consume()
                     click(key)
                 }
@@ -98,17 +98,19 @@ internal fun CaptionBox(item:Caption,width:Float,height:Float,active:Boolean,cre
     val x=pos.x.coerceIn(0f,width-span)
     val y=pos.y.coerceIn(0f,(height-48f).coerceAtLeast(0f))
     val primary=MaterialTheme.colorScheme.primary
-    val above=active && y>=36f
-    Box(Modifier.offset(x.dp,(if(above) y-36f else y).dp).width(span.dp).onGloballyPositioned(locate)) {
+    // Keep all three controls reachable even on a narrow box saved by an older version.
+    val gripWidth=minOf(44f,span/3f).dp
+    val above=active && y>=48f
+    Box(Modifier.offset(x.dp,(if(above) y-48f else y).dp).width(span.dp).onGloballyPositioned(locate)) {
         androidx.compose.foundation.text.BasicTextField(item.body,{ if(it.length<=20000) update(item.copy(body=it)) },
-            modifier=Modifier.fillMaxWidth().padding(top=if(above) 36.dp else 0.dp,bottom=if(active && !above) 36.dp else 0.dp).focusRequester(request).onFocusChanged { if(it.isFocused) focus() }
+            modifier=Modifier.fillMaxWidth().padding(top=if(above) 48.dp else 0.dp,bottom=if(active && !above) 48.dp else 0.dp).focusRequester(request).onFocusChanged { if(it.isFocused) focus() }
                 .then(if(active) Modifier.border(1.dp,primary,MaterialTheme.shapes.small) else Modifier).padding(6.dp),
             cursorBrush=androidx.compose.ui.graphics.SolidColor(primary),
             textStyle=MaterialTheme.typography.bodyLarge.copy(color=MaterialTheme.colorScheme.onSurface))
         if(active) Row(Modifier.align(if(above) Alignment.TopStart else Alignment.BottomStart)
             .background(MaterialTheme.colorScheme.surfaceContainerHighest,MaterialTheme.shapes.medium)) {
             @Composable fun grip(resize:Boolean) {
-                Box(Modifier.size(32.dp).pointerInput(width) {
+                Box(Modifier.size(gripWidth,44.dp).pointerInput(width) {
                     detectDragGestures { p,d ->
                         p.consume()
                         val a=latest.pos
@@ -120,16 +122,23 @@ internal fun CaptionBox(item:Caption,width:Float,height:Float,active:Boolean,cre
                         change(latest.copy(pos=next))
                     }
                 },contentAlignment=Alignment.Center) {
-                    Icon(painterResource(if(resize) R.drawable.arrow_45 else R.drawable.swap_calls),
-                        stringResource(if(resize) R.string.ten_resize18 else R.string.notes22_move),Modifier.size(18.dp))
+                    Icon(painterResource(if(resize) R.drawable.ci_note_width else R.drawable.ci_note_move),
+                        stringResource(if(resize) R.string.ci_note_drag_width else R.string.ci_note_drag),Modifier.size(21.dp))
                 }
             }
             grip(false)
             grip(true)
-            IconButton(onClick=remove,modifier=Modifier.size(32.dp)) {
+            IconButton(onClick=remove,modifier=Modifier.size(gripWidth,44.dp)) {
                 Icon(painterResource(R.drawable.delete),stringResource(R.string.delete),Modifier.size(18.dp))
             }
         }
     }
-    LaunchedEffect(create) { if(create) { request.requestFocus(); finish() } }
+    val keyboard=androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    LaunchedEffect(create) {
+        if(create) {
+            request.requestFocus()
+            keyboard?.show()
+            finish()
+        }
+    }
 }

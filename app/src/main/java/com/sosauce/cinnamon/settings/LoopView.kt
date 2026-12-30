@@ -63,7 +63,17 @@ internal class TrimInputs(start: Int,end: Int,fade: Int,private val duration: In
         val right = millis(b) ?: return false
         return right <= duration && right-left in 1000..30000
     }
-    val valid: Boolean get() = rangeOK && (millis(blend) ?: Int.MAX_VALUE) <= min(3000,(millis(b)!!-millis(a)!!)/3)
+    val maxFade: Int get() = if (rangeOK) min(3000,(millis(b)!!-millis(a)!!)/3) else 3000
+    val valid: Boolean get() = rangeOK && (millis(blend) ?: Int.MAX_VALUE) <= maxFade
+    val startSteps: IntRange get() {
+        val end = millis(b) ?: return 0..duration-1000
+        return max(0,end-30000)..min(duration-1000,end-1000)
+    }
+    val endSteps: IntRange get() {
+        val start = millis(a) ?: return 1000..duration
+        if (start > duration-1000) return IntRange.EMPTY
+        return start+1000..min(duration.toLong(),start+30000L).toInt()
+    }
     fun commit(edit: (Int,Int,Int)->Unit) {
         if (valid) edit(millis(a)!!,millis(b)!!,millis(blend)!!)
     }
@@ -71,7 +81,7 @@ internal class TrimInputs(start: Int,end: Int,fade: Int,private val duration: In
 
 @Composable
 private fun TimeField(label: String,value: String,color: androidx.compose.ui.graphics.Color,
-                      enabled: Boolean,limit: IntRange,change: (String)->Unit) {
+                      enabled: Boolean,limit: IntRange,select: () -> Unit = {},change: (String)->Unit) {
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     val ms = millis(value)
     val ink = if (ms == null || ms !in limit) MaterialTheme.colorScheme.error else color
@@ -80,21 +90,29 @@ private fun TimeField(label: String,value: String,color: androidx.compose.ui.gra
         Surface(shape = MaterialTheme.shapes.medium,color = color.copy(alpha = .12f)) {
             Row(verticalAlignment = Alignment.CenterVertically,modifier = Modifier.heightIn(min = 44.dp)) {
                 @Composable fun Step(step: Int) {
-                    val next = ms?.toLong()?.plus(step)
+                    val next = if (ms == null || limit.isEmpty()) null else when {
+                        ms > limit.last && step < 0 -> limit.last
+                        ms < limit.first && step > 0 -> limit.first
+                        else -> (ms.toLong()+step).takeIf { it in limit.first.toLong()..limit.last.toLong() }?.toInt()
+                    }
+                    val available = enabled && next != null
                     Box(Modifier.width(36.dp).height(44.dp).clickable(
-                        enabled = enabled && next != null && next in limit.first.toLong()..limit.last.toLong(),
+                        enabled = available,
                         role = androidx.compose.ui.semantics.Role.Button,
                         onClickLabel = stringResource(if (step < 0) R.string.trim_less else R.string.trim_more,label)
-                    ) { focus.clearFocus(); change(seconds(requireNotNull(next).toInt())) },
+                    ) { focus.clearFocus(); select(); change(seconds(requireNotNull(next))) },
                         contentAlignment = Alignment.Center) {
-                        Text(if (step < 0) "−" else "+",color = color,style = MaterialTheme.typography.titleMedium)
+                        Text(if (step < 0) "−" else "+",color = if (available) color else color.copy(alpha = .35f),style = MaterialTheme.typography.titleMedium)
                     }
                 }
                 Step(-10)
                 androidx.compose.foundation.text.BasicTextField(
                     value = value, enabled = enabled, singleLine = true,
                     modifier = Modifier.weight(1f).semantics { contentDescription = label }
-                        .onFocusChanged { if (!it.isFocused && ms != null && value != seconds(ms)) change(seconds(ms)) },
+                        .onFocusChanged {
+                            if (it.isFocused) select()
+                            else if (ms != null && value != seconds(ms)) change(seconds(ms))
+                        },
                     textStyle = MaterialTheme.typography.bodyMedium.copy(color = ink,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,fontFeatureSettings = "tnum"),
                     cursorBrush = androidx.compose.ui.graphics.SolidColor(color),
@@ -215,9 +233,12 @@ internal fun LoopView(uri: Uri,start: Int,length: Int,duration: Int,fade: Int,en
                     val bars = max(1,(w/2.dp.toPx()).toInt())
                     for (i in 0 until bars) {
                         val px = (i+.5f)*w/bars
-                        val sample = ((origin-region.from)+px/w*span)/region.width
+                        val sample = ((origin-region.from)+i.toFloat()/bars*span)/region.width
                         if (sample < 0f || sample >= 1f) continue
-                        val peak = data[(sample*data.size).toInt()]
+                        val first = (sample*data.size).toInt().coerceIn(0,data.lastIndex)
+                        val count = ceil(data.size.toDouble()*span/region.width/bars).toInt().coerceAtLeast(1)
+                        var peak = data[first]
+                        for (j in first+1 until min(first+count,data.size)) peak = max(peak,data[j])
                         val y = max(1f,peak*h*.47f)
                         val col = when {
                             px !in a..b -> ink.copy(alpha = .2f)
@@ -243,20 +264,27 @@ internal fun LoopView(uri: Uri,start: Int,length: Int,duration: Int,fade: Int,en
                 handle(b,orange,-1)
                 if (position.intValue >= 0) {
                     val cursor = x(start+fade+position.intValue)
+                    // Both purple regions contribute to the same audio during the overlap.
+                    val intro = position.intValue - (length-2*fade)
+                    if (intro in 0 until fade) {
+                        val second = x(start+intro)
+                        drawLine(ink.copy(alpha = .8f),Offset(second,0f),Offset(second,h),2.dp.toPx())
+                    }
                     drawLine(ink,Offset(cursor,0f),Offset(cursor,h),2.dp.toPx())
                     drawCircle(ink,4.dp.toPx(),Offset(cursor,4.dp.toPx()))
                 }
             }
             if (window == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+            else if (window?.peaks?.isNotEmpty() == true) Spacer(Modifier.height(4.dp))
             else if (window?.peaks?.isEmpty() == true) Text(stringResource(R.string.ci8_tone_error))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(Modifier.weight(1f)) {
                     TimeField(stringResource(R.string.trim_start),if (draft == null) fields.a else seconds(left),green,
-                        enabled,0..duration-1000) { fields.a = it; fields.commit(edit) }
+                        enabled,fields.startSteps,select = { right = false }) { fields.a = it; fields.commit(edit) }
                 }
                 Box(Modifier.weight(1f)) {
                     TimeField(stringResource(R.string.trim_end),if (draft == null) fields.b else seconds(last),orange,
-                        enabled,1000..duration) { fields.b = it; fields.commit(edit) }
+                        enabled,fields.endSteps,select = { right = true }) { fields.b = it; fields.commit(edit) }
                 }
             }
         }
@@ -266,9 +294,10 @@ internal fun LoopView(uri: Uri,start: Int,length: Int,duration: Int,fade: Int,en
         Text(stringResource(R.string.trim_mix_hint),style = MaterialTheme.typography.bodySmall,modifier = Modifier.weight(1f))
         Box(Modifier.weight(1.15f)) {
             TimeField(stringResource(R.string.trim_mix),if (draft == null) fields.blend else seconds(blend),violet,
-                enabled,0..min(3000,length/3)) { fields.blend = it; fields.commit(edit) }
+                enabled,0..fields.maxFade) { fields.blend = it; fields.commit(edit) }
         }
     }
-    if (!fields.valid) Text(stringResource(if (!fields.rangeOK) R.string.trim_range_error else R.string.trim_mix_error),
+    if (!fields.valid) Text(if (!fields.rangeOK) stringResource(R.string.trim_range_error)
+        else stringResource(R.string.trim_fade_limit,seconds(fields.maxFade)),
         color = MaterialTheme.colorScheme.error,style = MaterialTheme.typography.bodySmall)
 }

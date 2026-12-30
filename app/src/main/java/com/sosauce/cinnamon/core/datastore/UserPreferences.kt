@@ -300,7 +300,7 @@ class UserPreferences(
     val appLockEnabled = context.dataStore.data.map { it[APP_LOCK_ENABLED] ?: false }
     val appLockPinHash = context.dataStore.data.map { it[APP_LOCK_PIN_HASH] ?: "" }
     val appLockPinSalt = context.dataStore.data.map { it[APP_LOCK_PIN_SALT] ?: "" }
-    val appLockTimeout = context.dataStore.data.map { it[APP_LOCK_TIMEOUT] ?: 0L }
+    val appLockTimeout = context.dataStore.data.map { it[APP_LOCK_TIMEOUT] ?: com.sosauce.cinnamon.core.applock.AppLockTimeout.MINUTE_1 }
     val appLockUseBiometrics = context.dataStore.data.map { it[APP_LOCK_USE_BIOMETRICS] ?: false }
     val appLockFailedAttempts = context.dataStore.data.map { it[APP_LOCK_FAILED_ATTEMPTS] ?: 0 }
     val appLockLockoutUntil = context.dataStore.data.map { it[APP_LOCK_LOCKOUT_UNTIL] ?: 0L }

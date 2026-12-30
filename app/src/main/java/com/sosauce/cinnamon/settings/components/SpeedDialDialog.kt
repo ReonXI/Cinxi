@@ -108,7 +108,7 @@ fun SpeedDialDialog(
                         Text(
                             text = speedDial?.name
                                 ?: speedDial?.number?.beautifyNumber()
-                                ?: stringResource(R.string.not_assigned),
+                                ?: stringResource(if (digit == 1) R.string.voicemail else R.string.not_assigned),
                             style = MaterialTheme.typography.titleMediumEmphasized,
                             color = if (speedDial == null) {
                                 MaterialTheme.colorScheme.onSurfaceVariant

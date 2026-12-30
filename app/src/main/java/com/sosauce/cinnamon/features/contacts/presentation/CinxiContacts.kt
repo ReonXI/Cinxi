@@ -71,7 +71,7 @@ fun ServiceLabel(name: String, id: Long?, address: String? = null, profile: Bool
 
 internal data class Owner(val id: Long,val name: String,val photo: String)
 
-internal data class ProfileSnapshot(val owner: Owner?, val fallback: String)
+internal data class ProfileSnapshot(val owner: Owner?, val painter: androidx.compose.ui.graphics.painter.Painter?)
 internal val LocalOwner = staticCompositionLocalOf<ProfileSnapshot?> { null }
 
 @Composable
@@ -88,7 +88,11 @@ internal fun rememberProfileSnapshot(): ProfileSnapshot {
         }
     }
     val previous by rememberPreference(PreferencesKeys.PROFILE_URI,"")
-    return remember(owner,previous) { ProfileSnapshot(owner,previous) }
+    val uri = owner?.photo ?: previous
+    val painter = if (uri.isBlank()) null else coil3.compose.rememberAsyncImagePainter(
+        model = com.sosauce.cinnamon.core.ui.components.avatarRequest(android.net.Uri.parse(uri),48.dp)
+    )
+    return remember(owner,painter) { ProfileSnapshot(owner,painter) }
 }
 
 @Composable
@@ -98,7 +102,6 @@ fun MyProfileCard(onNavigate: (Screen) -> Unit) {
     val scope = rememberCoroutineScope()
     val profile = LocalOwner.current
     val owner = profile?.owner
-    val previous = profile?.fallback.orEmpty()
     var busy by remember { mutableStateOf(false) }
     fun openProfile() {
         if (busy) return
@@ -146,7 +149,7 @@ fun MyProfileCard(onNavigate: (Screen) -> Unit) {
             .combinedClickable(onLongClick = { openProfile() },onLongClickLabel = stringResource(R.string.my_profile),
                 onClickLabel = stringResource(R.string.settings),onClick = { onNavigate(Screen.Settings) }),
             shape = androidx.compose.foundation.shape.CircleShape,color = MaterialTheme.colorScheme.secondaryContainer
-        ) { ProfilePhoto(owner?.photo ?: previous) }
+        ) { ProfilePhoto(profile?.painter) }
         Surface(Modifier.align(androidx.compose.ui.Alignment.BottomEnd).size(20.dp),
             shape = androidx.compose.foundation.shape.CircleShape,color = MaterialTheme.colorScheme.surface) {
             Icon(painterResource(R.drawable.settings_filled),null,Modifier.padding(2.dp))
@@ -259,10 +262,10 @@ fun AddContactNote(save: (String) -> Unit) {
 }
 
 @Composable
-private fun ProfilePhoto(uri: String) {
+private fun ProfilePhoto(photo: androidx.compose.ui.graphics.painter.Painter?) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Icon(painterResource(R.drawable.person_filled), stringResource(R.string.my_profile))
-        if (uri.isNotBlank()) coil3.compose.AsyncImage(model = com.sosauce.cinnamon.core.ui.components.avatarRequest(android.net.Uri.parse(uri),48.dp), contentDescription = null,
+        if (photo != null) androidx.compose.foundation.Image(painter = photo, contentDescription = null,
             modifier = Modifier.matchParentSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
     }
 }

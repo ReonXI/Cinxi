@@ -27,10 +27,10 @@ import androidx.compose.foundation.background
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.foundation.lazy.*
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items as gridItems
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.items as gridItems
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
@@ -263,7 +263,7 @@ internal fun Notebook(initial: String,back: () -> Unit, snapshot: WallSnapshot) 
             finally { busy = false }
         }
     }
-    val listState = rememberLazyGridState()
+    val listState = rememberLazyStaggeredGridState()
     var revision by remember { mutableIntStateOf(0) }
     var edit by remember { mutableStateOf<Note?>(null) }
     var original by remember { mutableStateOf<File?>(null) }
@@ -426,10 +426,10 @@ internal fun Notebook(initial: String,back: () -> Unit, snapshot: WallSnapshot) 
                 if (searching) OutlinedTextField(query,{ query = it },Modifier.fillMaxWidth(),singleLine = true,
                     placeholder = { Text(stringResource(R.string.search_here)) })
                 val visibleNotes = notes.filter { (!starredOnly || it.star) && (it.title.contains(query,true) || it.body.contains(query,true) || it.captions.any { caption -> caption.body.contains(query,true) } || it.file.contains(query,true)) }
-                LazyVerticalGrid(columns = GridCells.Adaptive(146.dp),state = listState,
+                LazyVerticalStaggeredGrid(columns = StaggeredGridCells.Adaptive(146.dp),state = listState,
                     modifier = Modifier.weight(1f).fillMaxWidth(),contentPadding = PaddingValues(vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (visibleNotes.isEmpty() && !busy) item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+                    verticalItemSpacing = 10.dp,horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (visibleNotes.isEmpty() && !busy) item(span = androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan.FullLine) {
                         Text(stringResource(if (notes.isEmpty()) R.string.ten_notes_empty else R.string.ten_no_matches),
                             Modifier.padding(16.dp),style = MaterialTheme.typography.bodyMedium,color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -715,6 +715,7 @@ private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,cancel: () -> Unit
     val requester=remember { FocusRequester() }
     val keyboard=androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val ime=WindowInsets.ime.getBottom(density)>0
+    val pageScroll=rememberScrollState()
     var layout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
     var cuts by remember { mutableStateOf(seed.cuts) }
     var inverse by remember { mutableStateOf(seed.inverse) }
@@ -952,6 +953,8 @@ private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,cancel: () -> Unit
         return point.x>=0 && point.y>=0 && point.x<coords.size.width && point.y<coords.size.height
     }
     fun resolveTouch(point:Offset):String? {
+        // A touch that stops an ongoing fling is not a tap on the page.
+        if(pageScroll.isScrollInProgress) return null
         val root=regions["overlay"]?.takeIf { it.isAttached }?.localToRoot(point) ?: return null
         if(captions.any { contains(it.id,root) } || clips.any { contains(it.id,root) } ||
             contains("attachment",root) || contains("cover",root)) return null
@@ -967,7 +970,8 @@ private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,cancel: () -> Unit
             }
         }
         val hit=hitAt(root)
-        if(hit.isEmpty()) return if(ime || contains("text",root)) null else ""
+        // Keep normal cursor placement and text selection inside the body.
+        if(hit.isEmpty()) return if(contains("text",root)) null else ""
         if(hit.startsWith("word:")) {
             val coords=regions["text"] ?: return null
             val pos=layout?.getOffsetForPosition(root-coords.localToRoot(Offset.Zero)) ?: return null
@@ -1046,7 +1050,7 @@ private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,cancel: () -> Unit
                         FloatingPart(pos,w,bottom,resizing && selected==part,cutting,
                             { if(other) scrap=it else main=it },{ move(part) },
                             pieceMask(cuts,insideOut),locate={ regions[part]=it }) {
-                            CutPhoto(source,revision,cuts,insideOut,false,false,{},hold={
+                            CutPhoto(source,revision,cuts,insideOut,false,false,{},style=pos,hold={
                                 move(part); resizing=false
                             }) { resizing=false; select(part) }
                             clips.firstOrNull { it.target==part }?.let { clip ->
@@ -1233,11 +1237,25 @@ private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,cancel: () -> Unit
                                 CutPhoto(source,revision,cuts,false,true,corners,{ cuts=it },finish={ cuts=it }) {}
                             }
                         }
-                    } else Box(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = height)) {
-                        overlay.Draw(Modifier.noteTouches(!drawOver && !frozen && !replay,::resolveTouch,::playClip) { id,point ->
-                            if(id.isNotEmpty()) { closeTools(); rateFor=id }
+                    } else Box(Modifier.fillMaxWidth().verticalScroll(pageScroll).heightIn(min = height)) {
+                        overlay.Draw(Modifier.noteTouches(!drawOver && !frozen && !replay,::resolveTouch,{ id ->
+                            if(id.isNotEmpty()) playClip(id)
                             else {
                                 closeTools()
+                                keyboard?.hide()
+                                selected=""
+                                newLabel=""
+                                resizing=false
+                                captions.removeAll { it.body.isBlank() }
+                            }
+                        }) { id,point ->
+                            if(id.isNotEmpty()) { closeTools(); rateFor=id }
+                            else {
+                                // Transfer focus directly so an open keyboard stays in place.
+                                typeTools=false
+                                palette=false
+                                resizing=false
+                                captions.removeAll { it.body.isBlank() }
                                 val width=(viewportWidth-28f).coerceAtLeast(1f)
                                 val x0=(point.x/density.density-14f).coerceIn(0f,(width-96f).coerceAtLeast(0f))
                                 val y0=(point.y/density.density-if(cover.isFile) 168f else 10f).coerceAtLeast(0f)
@@ -1307,6 +1325,21 @@ private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,cancel: () -> Unit
                                                 if(imageSelected) photoBehind=!photoBehind else front=!front
                                                 drawOver=false; selected=""; resizing=false
                                             })
+                                        if(imageSelected) {
+                                            val part=if(selected=="scrap") scrap ?: main else main
+                                            fun applyStyle(value:Placement) {
+                                                if(selected=="scrap") scrap=value else main=value
+                                                changed=true
+                                            }
+                                            Column(Modifier.width(222.dp).padding(horizontal=16.dp)) {
+                                                Text(stringResource(R.string.paper_strength,(part.opacity*100+.5f).toInt()))
+                                                Slider(value=part.opacity,onValueChange={ applyStyle(part.copy(opacity=it)) },valueRange=.05f..1f)
+                                                Row(verticalAlignment=Alignment.CenterVertically) {
+                                                    Text(stringResource(R.string.notes_silhouette),Modifier.weight(1f))
+                                                    Switch(checked=part.chowder,onCheckedChange={applyStyle(part.copy(chowder=it))})
+                                                }
+                                            }
+                                        }
                                         if(imageSelected && cuts.isNotEmpty()) DropdownMenuItem(text={ Text(stringResource(R.string.ten_join17)) },onClick={
                                             extras=false; cuts=emptyList(); inverse=false; scrap=null; selected=""; resizing=false
                                             relink { if(it=="scrap") "" else it }

@@ -438,7 +438,12 @@ class BookProvider : ContentProvider() {
     override fun applyBatch(operations: ArrayList<ContentProviderOperation>): Array<ContentProviderResult> =
         write { super.applyBatch(operations) }
 
-    override fun getType(uri: Uri): String? = if (uri.pathSegments.firstOrNull() == "photo") "image/jpeg" else null
+    override fun getType(uri: Uri): String? = if (uri.pathSegments.firstOrNull() == "photo") {
+        database().rawQuery("SELECT hex(substr(data15,9,4)) FROM items WHERE _id=? AND mimetype=?",
+            arrayOf(ContentUris.parseId(uri).toString(),PHOTO)).use {
+            if (it.moveToFirst() && it.getString(0)=="57454250") "image/webp" else "image/jpeg"
+        }
+    } else null
 
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
         if (mode != "r" || uri.pathSegments.firstOrNull() != "photo") throw FileNotFoundException()
@@ -447,7 +452,7 @@ class BookProvider : ContentProvider() {
             if (!it.moveToFirst()) throw FileNotFoundException()
             it.getBlob(0)
         }
-        return openPipeHelper(uri,"image/jpeg",null,bytes) { output, _, _, _, _ ->
+        return openPipeHelper(uri,if(bytes.size>=12 && String(bytes,8,4,Charsets.US_ASCII)=="WEBP") "image/webp" else "image/jpeg",null,bytes) { output, _, _, _, _ ->
             try { ParcelFileDescriptor.AutoCloseOutputStream(output).use { it.write(bytes) } }
             catch (_: java.io.IOException) { /* Image request cancelled. */ }
         }

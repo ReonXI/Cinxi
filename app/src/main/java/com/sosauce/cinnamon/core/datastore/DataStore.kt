@@ -30,10 +30,17 @@ private const val PREFERENCES_NAME = "settings"
 val Context.dataStore: DataStore<Preferences> by preferencesDataStore(PREFERENCES_NAME)
 
 data object PreferencesKeys {
+    val CHAT_PAPER=stringSetPreferencesKey("cat_paper_v1")
+    val DISMISSED_MISSES=stringSetPreferencesKey("dismissed_missed_context")
+    val GUEST_CARDS = stringPreferencesKey("locked_contacts_v1")
+    val MUSIC_BLOCK = booleanPreferencesKey("block_background_music")
     val B2_CAPS = booleanPreferencesKey("b2_caps")
     val B2_ORDER = booleanPreferencesKey("b2_order")
     val HIDDEN_CALLS = intPreferencesKey("hidden_calls_mode")
     val CINXI_PALETTE = booleanPreferencesKey("cinxi_periwinkle")
+    val TAB_LABELS = booleanPreferencesKey("nav_tab_labels")
+    val TAB_HAPTICS = booleanPreferencesKey("nav_tab_haptics")
+    val TAB_ANIMATION = booleanPreferencesKey("nav_tab_animation")
     val ICON_COUNTS = booleanPreferencesKey("icon_counts")
     val BUBBLES = booleanPreferencesKey("b3_bubbles")
     val BUBBLE_NUMBERS = stringSetPreferencesKey("b3_bubble_numbers")
@@ -264,3 +271,6 @@ fun rememberStartupTab(): Int? {
         value = context.dataStore.data.first()[DEFAULT_TAB] ?: DefaultTabOption.DIALER
     }.value
 }
+
+@Composable
+fun rememberMusicBlock() = rememberPreference(PreferencesKeys.MUSIC_BLOCK,true)

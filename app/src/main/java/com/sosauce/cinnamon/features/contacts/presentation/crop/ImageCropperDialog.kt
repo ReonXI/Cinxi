@@ -99,14 +99,30 @@ fun ImageCropperDialog(
     var contentPadding by remember { mutableStateOf(PaddingValues()) }
 
     LaunchedEffect(uri) {
-        source = loadCropSource(context, uri)
+        source = loadCropSource(context, uri, mode == CropMode.ProfilePicture)
         if (source == null) {
-            Toast.makeText(context, resources.getString(R.string.generic_error), Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, resources.getString(if (mode == CropMode.ProfilePicture) R.string.profile_limit else R.string.generic_error), Toast.LENGTH_LONG).show()
             onDismissRequest()
         }
     }
 
     val image = remember(source, ops) { source?.render(ops)?.asImageBitmap() }
+    var playing by remember(uri) { mutableStateOf(android.animation.ValueAnimator.areAnimatorsEnabled()) }
+    var preview by remember(uri) { mutableStateOf<android.graphics.Bitmap?>(null) }
+    LaunchedEffect(uri,source,playing,isExporting) {
+        if(source?.motion!=true || !playing || isExporting) return@LaunchedEffect
+        val loop=try { previewLoop(context,uri) }
+            catch(e:kotlinx.coroutines.CancellationException) { throw e }
+            catch(_:Exception) { return@LaunchedEffect }
+        if(loop.isEmpty()) return@LaunchedEffect
+        while(true) for((bitmap,ms) in loop) {
+            preview=bitmap
+            kotlinx.coroutines.delay(ms)
+        }
+    }
+    val animated=remember(preview,ops) { preview?.let {
+        android.graphics.Bitmap.createBitmap(it,0,0,it.width,it.height,ops.toMatrix(),true).asImageBitmap()
+    } }
     val imageSize = image?.let { Size(it.width.toFloat(), it.height.toFloat()) } ?: Size.Zero
     val frame = remember(areaSize, contentPadding, mode) {
         with(density) {
@@ -170,7 +186,7 @@ fun ImageCropperDialog(
             if (cropped != null) {
                 onCropped(cropped)
             } else {
-                Toast.makeText(context, resources.getString(R.string.generic_error), Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, resources.getString(if (mode == CropMode.ProfilePicture) R.string.profile_limit else R.string.generic_error), Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -200,6 +216,9 @@ fun ImageCropperDialog(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         CuteNavigationButtonSurface(onNavigateUp = onDismissRequest)
+            if(source?.motion==true) androidx.compose.material3.TextButton(onClick={playing=!playing}) {
+                androidx.compose.material3.Text(stringResource(if(playing) R.string.motion_pause else R.string.motion_play))
+            }
                         AnimatedFab(
                             onClick = ::save,
                             icon = R.drawable.check,
@@ -242,7 +261,9 @@ fun ImageCropperDialog(
 
                     translate(topLeft.x, topLeft.y) {
                         scale(imageScale, pivot = Offset.Zero) {
-                            drawImage(image, filterQuality = FilterQuality.High)
+                            if(animated==null) drawImage(image, filterQuality = FilterQuality.High)
+                            else drawImage(animated,dstSize=androidx.compose.ui.unit.IntSize(image.width,image.height),
+                                filterQuality=FilterQuality.Medium)
                         }
                     }
 

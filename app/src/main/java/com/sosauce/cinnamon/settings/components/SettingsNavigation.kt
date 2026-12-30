@@ -12,6 +12,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import com.sosauce.cinnamon.R
+import com.sosauce.cinnamon.core.datastore.PreferencesKeys
+import com.sosauce.cinnamon.core.datastore.rememberPreference
+import com.sosauce.nekobites.components.settings.SettingsSwitch
 import com.sosauce.cinnamon.core.datastore.rememberInitialScreen
 import com.sosauce.cinnamon.core.utils.DefaultTabOption
 import com.sosauce.nekobites.components.settings.SelectableTile
@@ -51,6 +54,18 @@ fun SettingsNavigation() {
                 }
             }
         }
+    }
+    var labels by rememberPreference(PreferencesKeys.TAB_LABELS,true)
+    var animate by rememberPreference(PreferencesKeys.TAB_ANIMATION,true)
+    var haptics by rememberPreference(PreferencesKeys.TAB_HAPTICS,true)
+    SettingsGroup(title = stringResource(R.string.ci_tabs)) {
+        SettingsSwitch(title = stringResource(R.string.ci_tab_labels),
+            description = stringResource(R.string.ci_tab_label_hint),
+            checked = labels,onCheckedChange = { labels = it })
+        SettingsSwitch(title = stringResource(R.string.ci_tab_animation),
+            checked = animate,onCheckedChange = { animate = it })
+        SettingsSwitch(title = stringResource(R.string.ci_tab_haptics),
+            checked = haptics,onCheckedChange = { haptics = it })
     }
 }
 

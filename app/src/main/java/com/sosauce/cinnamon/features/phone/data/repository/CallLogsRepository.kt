@@ -44,23 +44,31 @@ class CallLogsRepository(
     private val callLogDetailsDao: CallLogDetailsDao
 ) {
 
-    // Store only the start instant and direction of explicit user actions.
+    // Legacy keys store direction. A suffix distinguishes cancellations during setup.
     private val manual by lazy { context.getSharedPreferences("manual_call_ends", Context.MODE_PRIVATE) }
 
-    fun markUserEnd(start: Long, incoming: Boolean) {
+    fun markUserEnd(start: Long, incoming: Boolean, setup: Boolean = false) {
         val edit = manual.edit()
-        manual.all.keys.sortedDescending().drop(499).forEach { edit.remove(it) }
-        edit.putBoolean(start.toString(), incoming).apply()
+        val key = start.toString()
+        val early = "$start:setup"
+        manual.all.keys.filterNot { it == key || it == early }.sortedDescending().drop(499).forEach { edit.remove(it) }
+        if (setup && !incoming) edit.remove(key).putBoolean(early,false)
+        else edit.remove(early).putBoolean(key,incoming)
+        edit.apply()
     }
 
-    private fun explicitEnd(date: Long, type: Int, duration: Long): Boolean {
-        if (duration != 0L) return false
-        val incoming = when (type) {
-            CallLog.Calls.MISSED_TYPE, CallLog.Calls.REJECTED_TYPE -> true
-            CallLog.Calls.OUTGOING_TYPE -> false
-            else -> return false
+    private fun explicitEnd(date: Long, type: Int, duration: Long): Int {
+        if (duration != 0L) return type
+        return when (type) {
+            CallLog.Calls.MISSED_TYPE, CallLog.Calls.REJECTED_TYPE ->
+                if (manual.getBoolean(date.toString(),false)) USER_ENDED else type
+            CallLog.Calls.OUTGOING_TYPE -> when {
+                manual.contains("$date:setup") -> CANCEL_SETUP
+                !manual.getBoolean(date.toString(),true) -> CANCEL_DIAL
+                else -> type
+            }
+            else -> type
         }
-        return manual.getBoolean(date.toString(), !incoming) == incoming
     }
 
     suspend fun saveNote(key: Long, note: String?) = callLogDetailsDao.setNote(key, note)
@@ -221,7 +229,7 @@ class CallLogsRepository(
             duration = duration,
             location = location,
             presentation = presentation,
-            type = if (explicitEnd(date,callType,duration)) USER_ENDED else callType,
+            type = explicitEnd(date,callType,duration),
             photo = resolvedPhoto,
             sim = sim
         )
@@ -341,7 +349,7 @@ class CallLogsRepository(
                     log = entity.toDomain(context).copy(
                         former = entity.presentation == CallLog.Calls.PRESENTATION_ALLOWED &&
                             com.sosauce.cinnamon.core.book.PrivateBook.numberKey(entity.number) in formerKeys,
-                        screening = if (entity.type == USER_ENDED) null else screening(entity.date,entity.type),
+                        screening = if (entity.type == USER_ENDED || entity.type == CANCEL_SETUP || entity.type == CANCEL_DIAL) null else screening(entity.date,entity.type),
                         noteKey = details[entity.date]?.callStartMillis ?: entity.date,
                         note = details[entity.date]?.note
                     ),
@@ -490,6 +498,8 @@ class CallLogsRepository(
 
     companion object {
         internal const val USER_ENDED = -101
+        internal const val CANCEL_SETUP = -102
+        internal const val CANCEL_DIAL = -103
         private const val DETAILS_MATCH_TOLERANCE_MS = 2000L
         private val CALL_LOG_PROJECTION = arrayOf(
             CallLog.Calls._ID,

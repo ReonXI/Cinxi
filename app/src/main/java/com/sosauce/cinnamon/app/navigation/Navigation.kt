@@ -23,7 +23,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.retain.RetainedEffect
+import com.sosauce.cinnamon.features.messaging.presentation.customization.*
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -44,7 +44,7 @@ import androidx.navigation3.ui.NavDisplay
 import androidx.paging.compose.collectAsLazyPagingItems
 import com.sosauce.cinnamon.R
 import com.sosauce.cinnamon.core.datastore.rememberStartupTab
-import com.sosauce.cinnamon.core.ui.ChatColor
+
 import com.sosauce.cinnamon.core.ui.components.dialogs.CallConfirmationDialog
 import com.sosauce.cinnamon.core.ui.components.dialogs.SimPickerDialog
 import com.sosauce.cinnamon.core.ui.components.searchbars.MainTabs
@@ -123,6 +123,8 @@ private fun AnimatedContentTransitionScope<Scene<NavKey>>.tabTransition(): Conte
 @Composable
 fun Nav(
     intent: Intent?,
+    requestedTab:Screen?=null,
+    clearTab:()->Unit={},
     consumed: (Intent) -> Unit
 ) {
 
@@ -158,6 +160,13 @@ fun Nav(
 
     var missedOpen by remember { mutableStateOf<Intent?>(null) }
     LaunchedEffect(intent) {
+        val requested=requestedTab
+        clearTab()
+        if(requested!=null && (intent==null || intent.action==Intent.ACTION_MAIN)) {
+            if(backStack.lastOrNull()!=requested) backStack.navigate(requested)
+            if(intent!=null) consumed(intent)
+            return@LaunchedEffect
+        }
         val request = intent ?: return@LaunchedEffect
         if (request.action == com.sosauce.cinnamon.core.system.receivers.MissedCalls.OPEN) {
             missedOpen = request
@@ -176,14 +185,29 @@ fun Nav(
             entry.substringBefore(':').toLongOrNull()?.let { it to entry.substringAfter(':') }
         }.toMap()
     }
+    com.sosauce.cinnamon.settings.ThemeAudio(backStack.last() as Screen)
+    val covers = rememberCovers()
+    val tabStyle = com.sosauce.cinnamon.core.ui.components.rememberTabStyle()
+    val minute=androidx.compose.runtime.produceState(System.currentTimeMillis()) {
+        while(true) {
+            kotlinx.coroutines.delay(60_000L-System.currentTimeMillis()%60_000L)
+            value=System.currentTimeMillis()
+        }
+    }
     CompositionLocalProvider(
+        com.sosauce.cinnamon.core.ui.components.LocalFollowUps provides com.sosauce.cinnamon.core.ui.components.followUps(),
+        com.sosauce.cinnamon.features.messaging.presentation.conversation.components.bubble.LocalMinute provides minute,
+        com.sosauce.cinnamon.core.ui.components.LocalTabStyle provides tabStyle,
         com.sosauce.cinnamon.core.utils.PermissionUtils.LocalRoles provides roles,
         com.sosauce.cinnamon.core.utils.LocalIcons provides rememberPreference(PreferencesKeys.BRAND_ICONS, false).value,
         com.sosauce.cinnamon.core.utils.LocalTags provides indexed,
         com.sosauce.cinnamon.features.contacts.presentation.LocalOwner provides
             com.sosauce.cinnamon.features.contacts.presentation.rememberProfileSnapshot(),
         com.sosauce.cinnamon.core.ui.components.LocalTabFractions provides
-            com.sosauce.cinnamon.core.ui.components.tabFractions(backStack.last() as Screen),
+            com.sosauce.cinnamon.core.ui.components.tabFractions(
+                backStack.lastOrNull { key -> MainTabs.any { it::class == key::class } } as? Screen ?: Screen.Dialer(), tabStyle.animate
+            ),
+        LocalCovers provides covers,
         LocalScreen provides (backStack.last() as Screen)
     ) {
         NavDisplay(
@@ -437,10 +461,6 @@ fun Nav(
                         }
                     }
 
-                    RetainedEffect(state.settings.color) {
-                        ChatColor.color = state.settings.color
-                        onRetire { ChatColor.color = null }
-                    }
                     CallConfirmationDialog(viewModel.callConfirmation)
                     val simPicker by viewModel.simPicker.collectAsStateWithLifecycle()
                     simPicker?.let { picker ->
@@ -451,6 +471,8 @@ fun Nav(
                         )
                     }
 
+                    val cover = conversationCover(key.threadId)
+                    ThreadPalette(if(state.isLoading) cover.color else state.settings.color) {
                     ConversationDetailsScreen(
                         targetStar = key.targetStar,
                         state = state,
@@ -463,6 +485,8 @@ fun Nav(
                         onHandleConversationSettingsActions = viewModel::handleConversationSettingsActions,
                         onHandleConversationActions = viewModel::handleConversationActions
                     )
+
+                }
 
                 }
 

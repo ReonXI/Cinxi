@@ -114,11 +114,7 @@ class CinnamonApplication : Application(), KoinStartup, SingletonImageLoader.Fac
         return ImageLoader.Builder(context)
             .components {
                 add(VideoFrameDecoder.Factory())
-//                if (SDK_INT >= 28) {
-//                    add(AnimatedImageDecoder.Factory())
-//                } else {
-//                    add(GifDecoder.Factory())
-//                }
+                if (android.os.Build.VERSION.SDK_INT >= 28) add(coil3.gif.AnimatedImageDecoder.Factory())
             }
             .crossfade(true)
             .build()

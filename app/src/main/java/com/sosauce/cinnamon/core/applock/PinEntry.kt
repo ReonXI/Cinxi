@@ -104,10 +104,29 @@ fun PinVerification(
     }
     val isLockedOut = lockoutUntil > now
 
+    var celebrating by remember { mutableStateOf(false) }
+    suspend fun celebrate() {
+        if(!appLockManager.isLocked.value) return
+        val epoch=appLockManager.foregroundCount.value
+        celebrating=true
+        if(android.animation.ValueAnimator.areAnimatorsEnabled()) delay(450L)
+        if(epoch!=appLockManager.foregroundCount.value ||
+            !lifecycleOwner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
+            celebrating=false
+            isChecking=false
+            pin=""
+            throw kotlinx.coroutines.CancellationException("Unlock interrupted")
+        }
+    }
     val biometricLauncher = rememberAuthenticationLauncher { result ->
-        if (result is AuthenticationResult.Success) {
-            appLockManager.unlockWithBiometrics()
-            onVerified()
+        if (result is AuthenticationResult.Success && !isChecking) {
+            isChecking=true
+            scope.launch {
+                celebrate()
+                appLockManager.unlockWithBiometrics()
+                onVerified()
+                isChecking=false
+            }
         }
     }
     LaunchedEffect(autoPromptKey, canUseBiometrics) {
@@ -126,17 +145,19 @@ fun PinVerification(
         }
     }
 
+    var failures by remember { mutableStateOf(0) }
     fun submit() {
         if (isChecking || isLockedOut || pin.length < AppLockManager.MIN_PIN_LENGTH) return
         isChecking = true
         scope.launch {
-            when (val result = appLockManager.verifyPin(pin)) {
+            when (val result = appLockManager.verifyPin(pin, beforeUnlock={ celebrate() })) {
                 PinCheckResult.Correct -> {
                     message = null
                     onVerified()
                 }
 
                 is PinCheckResult.Wrong -> {
+                    failures++
                     message = resources.getQuantityString(
                         R.plurals.wrong_pin_attempts_left,
                         result.attemptsLeft,
@@ -165,6 +186,7 @@ fun PinVerification(
     } else message
 
     PinEntryLayout(
+        reaction = if(celebrating) -2 else if(isLockedOut) -1 else failures,
         modifier = modifier.graphicsLayer { translationX = errorShakeY.value },
         title = title,
         description = description,
@@ -287,6 +309,7 @@ fun PinCreation(
 
 @Composable
 private fun PinEntryLayout(
+    reaction: Int? = null,
     title: String,
     description: String,
     pinLength: Int,
@@ -318,7 +341,8 @@ private fun PinEntryLayout(
                 targetState = title to description,
                 transitionSpec = { fadeIn() togetherWith fadeOut() }
             ) { (title, description) ->
-                CuteHero(
+                if(reaction!=null) LockBingus(reaction,title,description)
+                else CuteHero(
                     icon = R.drawable.lock_filled,
                     title = title,
                     description = description,
@@ -370,5 +394,49 @@ private fun PinEntryLayout(
                 footer()
             }
         }
+    }
+}
+
+@Composable
+private fun LockBingus(reaction:Int,title:String,description:String) {
+    val turn=remember { Animatable(0f) }
+    LaunchedEffect(reaction) {
+        turn.snapTo(0f)
+        if(!android.animation.ValueAnimator.areAnimatorsEnabled()) return@LaunchedEffect
+        if(reaction == -2) {
+            turn.animateTo(-18f,tween(155))
+            turn.animateTo(-6f,tween(105))
+            turn.animateTo(-11f,tween(75))
+            turn.animateTo(0f,tween(100))
+            return@LaunchedEffect
+        }
+        if(reaction>0) {
+            turn.animateTo(65f,tween(210))
+            kotlinx.coroutines.delay(370)
+            turn.animateTo(0f,tween(280))
+        }
+        if(reaction<0) {
+            turn.animateTo(-12f,tween(240))
+            turn.animateTo(0f,tween(420))
+        }
+        while(reaction>=0) {
+            kotlinx.coroutines.delay(2400)
+            turn.animateTo(-8f,tween(340))
+            turn.animateTo(0f,tween(510))
+        }
+    }
+    androidx.compose.foundation.layout.Column(horizontalAlignment=Alignment.CenterHorizontally) {
+        Icon(androidx.compose.ui.res.painterResource(if(reaction == -1) R.drawable.ci_tile_on else R.drawable.ci_tile_off),
+            null,Modifier.size(94.dp).graphicsLayer {
+                rotationY=turn.value.coerceAtLeast(0f)
+                rotationZ=turn.value.coerceAtMost(0f)
+                if(reaction == -2) {
+                    translationY=turn.value* density
+                    scaleX=1f-turn.value/120f
+                    scaleY=scaleX
+                }
+            },tint=androidx.compose.material3.MaterialTheme.colorScheme.primary)
+        Text(if(reaction == -2) stringResource(R.string.ci_welcome) else title,style=androidx.compose.material3.MaterialTheme.typography.headlineMedium)
+        Text(if(reaction == -2) " " else description,style=androidx.compose.material3.MaterialTheme.typography.bodyLarge)
     }
 }

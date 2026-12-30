@@ -141,7 +141,7 @@ internal object MissedCalls {
             else -> c.getString(R.string.ci15_history)
         }
         val notification = NotificationCompat.Builder(c, CHANNEL)
-            .setSmallIcon(R.drawable.call_missed)
+            .setSmallIcon(R.drawable.ci_launcher_off)
             .setContentTitle(title)
             .setContentText(detail)
             .apply {

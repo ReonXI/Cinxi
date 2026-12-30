@@ -29,7 +29,8 @@ class CropSource(
     val preview: Bitmap,
     val exifOps: List<CropOp>,
     val width: Int,
-    val height: Int
+    val height: Int,
+    val motion: Boolean = false
 )
 
 fun List<CropOp>.toMatrix() = Matrix().apply {
@@ -46,8 +47,9 @@ fun List<CropOp>.toMatrix() = Matrix().apply {
 fun CropSource.render(ops: List<CropOp>): Bitmap =
     Bitmap.createBitmap(preview, 0, 0, preview.width, preview.height, (exifOps + ops).toMatrix(), true)
 
-suspend fun loadCropSource(context: Context, uri: Uri): CropSource? = withContext(Dispatchers.IO) {
+suspend fun loadCropSource(context: Context, uri: Uri, profile: Boolean = false): CropSource? = withContext(Dispatchers.IO) {
     runCatching {
+        if (profile) motionPreview(context,uri)?.let { return@runCatching it }
         val resolver = context.contentResolver
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
@@ -88,6 +90,7 @@ suspend fun exportCrop(
         )
         if (!region.intersect(0, 0, source.width, source.height)) return@runCatching null
 
+        if(source.motion) return@runCatching saveMotion(context,uri,region,matrix)
         val decoded = decodeRegion(context, uri, source, region) ?: return@runCatching null
         val cropped = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
 

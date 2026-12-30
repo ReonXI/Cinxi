@@ -14,6 +14,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import com.sosauce.cinnamon.features.messaging.presentation.conversation.components.bubble.Paper
+import com.sosauce.cinnamon.features.messaging.presentation.conversation.components.bubble.pattern
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
@@ -104,14 +107,15 @@ internal fun VoiceButton(target: File,enabled: Boolean,finishRequested: Boolean,
     }
 }
 
-internal data class Placement(val x:Float=0f,val y:Float=0f,val zoom:Float=1f) {
-    fun json() = org.json.JSONArray(listOf(x,y,zoom))
+internal data class Placement(val x:Float=0f,val y:Float=0f,val zoom:Float=1f,
+    val opacity:Float=1f,val chowder:Boolean=false) {
+    fun json() = org.json.JSONArray(listOf(x,y,zoom,opacity,chowder))
 }
 internal fun org.json.JSONObject.place(name:String,initial:Float=1f):Placement {
     val a=optJSONArray(name) ?: return Placement(zoom=initial)
     fun num(i:Int,fallback:Float,lo:Float,hi:Float)=a.optDouble(i,fallback.toDouble()).toFloat()
         .takeIf { it.isFinite() }?.coerceIn(lo,hi) ?: fallback
-    return Placement(num(0,0f,0f,4096f),num(1,0f,0f,10000f),num(2,initial,.15f,1f))
+    return Placement(num(0,0f,0f,4096f),num(1,0f,0f,10000f),num(2,initial,.15f,1f),num(3,1f,.05f,1f),a.optBoolean(4,false))
 }
 
 @Composable
@@ -152,7 +156,7 @@ internal fun FloatingPart(pos:Placement,width:Float,maxY:Float,active:Boolean,lo
 
 @Composable
 internal fun CutPhoto(file:File,revision:Int,points:List<Float>,invert:Boolean,cutting:Boolean,
-    corners:Boolean,update:(List<Float>)->Unit,hold:()->Unit={},finish:(List<Float>)->Unit={},tap:()->Unit) {
+    corners:Boolean,update:(List<Float>)->Unit,style:Placement=Placement(),hold:()->Unit={},finish:(List<Float>)->Unit={},tap:()->Unit) {
     val color=MaterialTheme.colorScheme.primary
     val c=LocalContext.current
     val model=remember(file,revision) {
@@ -184,7 +188,12 @@ internal fun CutPhoto(file:File,revision:Int,points:List<Float>,invert:Boolean,c
             }
         }
     }) {
-        coil3.compose.AsyncImage(model,stringResource(R.string.ten_picture),Modifier.matchParentSize().drawWithContent {
+        val effect=if(style.chowder) pattern(MaterialTheme.colorScheme.onPrimaryContainer,Paper(opacity=65),true) else Modifier
+        coil3.compose.AsyncImage(model,stringResource(R.string.ten_picture),Modifier.matchParentSize()
+            .graphicsLayer {
+                alpha=style.opacity
+                if(style.chowder) compositingStrategy=androidx.compose.ui.graphics.CompositingStrategy.Offscreen
+            }.then(effect).drawWithContent {
             drawContent()
             if(cutting) {
                 val outline=trace(size.width,size.height)
@@ -197,7 +206,8 @@ internal fun CutPhoto(file:File,revision:Int,points:List<Float>,invert:Boolean,c
                 if(corners) for(i in 0 until points.size-1 step 2)
                     drawCircle(color,4.dp.toPx(),Offset(points[i]*size.width,points[i+1]*size.height))
             }
-        },contentScale=ContentScale.Fit)
+        },contentScale=ContentScale.Fit,colorFilter=if(style.chowder)
+            androidx.compose.ui.graphics.ColorFilter.tint(MaterialTheme.colorScheme.primaryContainer) else null)
     }
 }
 

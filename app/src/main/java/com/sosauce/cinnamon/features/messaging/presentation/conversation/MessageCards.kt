@@ -76,7 +76,7 @@ internal fun EventChip(draft: EventDraft, birthday: Boolean, favorite: Boolean =
             if (android.text.format.DateFormat.is24HourFormat(c)) "HH:mm" else "h:mm a",locale))
     } ?: "")
     val label = if (birthday) stringResource(R.string.b9_birthday,draft.title,stamp) else stamp
-    AssistChip(modifier = Modifier.padding(horizontal = 16.dp),onClick = {
+    AssistChip(modifier = Modifier.padding(horizontal = 16.dp),colors=AssistChipDefaults.assistChipColors(containerColor=MaterialTheme.colorScheme.surfaceContainerHigh),onClick = {
         val allDay = draft.clock == null
         val start = draft.day.atTime(draft.clock ?: LocalTime.MIDNIGHT)
             .atZone(if (allDay) ZoneOffset.UTC else ZoneId.systemDefault())

@@ -204,7 +204,7 @@ private fun SettingsHome(
             name = stringResource(R.string.calls),
             description = stringResource(R.string.phone_settings_desc),
             onClick = { backStack.add(SettingsScreens.Phone) }
-        ).takeIf { matches(R.string.b2_beep, R.string.b2_tap, R.string.calls, R.string.x18_nickname,R.string.x16_sim, R.string.x16_voice, R.string.incoming_call_fullscreen, R.string.phone_settings_desc, R.string.sim_card, R.string.default_sim, R.string.phone, R.string.speed_dial, R.string.enable_t9_dialing, R.string.group_sub_calls, R.string.proximity_sensor, R.string.ci8_call_search, R.string.ci8_tone) },
+        ).takeIf { matches(R.string.b2_beep, R.string.b2_tap, R.string.calls, R.string.x18_nickname,R.string.x16_sim, R.string.x16_voice, R.string.incoming_call_fullscreen, R.string.phone_settings_desc, R.string.sim_card, R.string.default_sim, R.string.phone, R.string.speed_dial, R.string.enable_t9_dialing, R.string.group_sub_calls, R.string.proximity_sensor, R.string.ci8_call_search, R.string.ci8_tone, R.string.ci8_system) },
         PreferenceLink(
             section = R.string.beta_everyday, icon = R.drawable.message_rounded,
             name = stringResource(R.string.messages),
@@ -220,15 +220,15 @@ private fun SettingsHome(
         PreferenceLink(
             section = R.string.beta_personal, icon = R.drawable.navigation,
             name = stringResource(R.string.navigation),
-            description = stringResource(R.string.navigation_desc),
+            description = stringResource(R.string.ci_navigation_desc),
             onClick = { backStack.add(SettingsScreens.Navigation) }
-        ).takeIf { matches(R.string.navigation, R.string.navigation_desc, R.string.navigation, R.string.default_launch_screen) },
+        ).takeIf { matches(R.string.navigation, R.string.ci_navigation_desc, R.string.ci_tabs, R.string.ci_tab_labels, R.string.ci_tab_haptics, R.string.ci_tab_animation, R.string.default_launch_screen) },
         PreferenceLink(
             section = R.string.beta_personal, icon = R.drawable.palette,
             name = stringResource(R.string.x16_appearance),
             description = stringResource(R.string.x16_appearance_hint),
             onClick = { backStack.add(SettingsScreens.LookAndFeel) }
-        ).takeIf { matches(R.string.b4_palette, R.string.b4_icon, R.string.b4_device, R.string.b4_badge, R.string.b4_badge_hint, R.string.ci12_size, R.string.ci12_controls, R.string.x16_appearance, R.string.x16_appearance_hint, R.string.appearance, R.string.theme, R.string.global_chat_theme) },
+        ).takeIf { matches(R.string.b4_palette, R.string.b4_icon, R.string.b4_device, R.string.b4_badge, R.string.b4_badge_hint, R.string.ci12_size, R.string.ci12_controls, R.string.x16_appearance, R.string.x16_appearance_hint, R.string.appearance, R.string.theme, R.string.global_chat_theme, R.string.music_title) },
         PreferenceLink(section = R.string.beta_protect, icon = R.drawable.ic_screened, name = stringResource(R.string.x16_master),
             description = stringResource(R.string.x16_master_hint), onClick = { backStack.add(SettingsScreens.Protection) }
         ).takeIf { matches(R.string.b7_codes, R.string.b7_guard, R.string.b4_hidden, R.string.b4_hint, R.string.privacy_tile, R.string.x16_master,R.string.x16_master_hint,R.string.x16_tile,R.string.x16_pause,

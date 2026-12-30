@@ -205,6 +205,14 @@ fun AboutConversationScreen(
                                 )
                             }
                             ChatControls((state.linkedThreads + state.threadId).filter { it > 0 }.toSet())
+                            if (state.threadId > 0) {
+                                com.sosauce.nekobites.components.settings.SettingsGroup(title=stringResource(R.string.chat_style)) {
+                                    com.sosauce.nekobites.components.settings.SettingsClickable(
+                                        title=stringResource(R.string.customize),icon=R.drawable.palette_filled,
+                                        onClick={onNavigate(Screen.ConversationTheming(state.threadId))})
+                                    com.sosauce.cinnamon.settings.MusicSetting(state.threadId)
+                                }
+                            }
                             Spacer(Modifier.height(25.dp))
                             if (medias.isNotEmpty()) {
                                 SectionTitle(
@@ -380,11 +388,6 @@ private fun AboutConversationActionsRow(
             description = if (participant.contactId != null) R.string.view_contact else R.string.add_contact,
             onClick = { onNavigate(participant.contactScreen()) }
         ),
-        QuickAction(
-            icon = R.drawable.palette_filled,
-            description = R.string.customize,
-            onClick = { onNavigate(Screen.ConversationTheming(threadId)) }
-        )
     )
     val interactionSources = List(actions.size) { remember { MutableInteractionSource() } }
 

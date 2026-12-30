@@ -1,9 +1,6 @@
 package com.sosauce.cinnamon.settings
 
-import android.app.NotificationManager
-import android.content.Context
 import android.content.Intent
-import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.RingtoneManager
 import android.net.Uri
@@ -31,27 +28,10 @@ import java.io.File
 
 private const val RING = RingtoneManager.TYPE_RINGTONE
 
-private fun status(ctx: Context): String {
-    val audio = requireNotNull(ctx.getSystemService(AudioManager::class.java))
-    val uri = RingtoneManager.getActualDefaultRingtoneUri(ctx,RING)
-    val title = if (uri == null) ctx.getString(R.string.ci8_silent)
-        else RingtoneManager.getRingtone(ctx,uri)?.getTitle(ctx) ?: ctx.getString(R.string.unknown_ringtone)
-    val mode = when (audio.ringerMode) {
-        AudioManager.RINGER_MODE_SILENT -> R.string.ci8_silent
-        AudioManager.RINGER_MODE_VIBRATE -> R.string.ci8_vibrate
-        else -> R.string.ci8_ring
-    }
-    val quiet = requireNotNull(ctx.getSystemService(NotificationManager::class.java)).currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL
-    return ctx.getString(R.string.ci8_sound_state,title,ctx.getString(mode),
-        audio.getStreamVolume(AudioManager.STREAM_RING),audio.getStreamMaxVolume(AudioManager.STREAM_RING)) +
-        if (quiet) ctx.getString(R.string.ci8_quiet) else ""
-}
-
 @Composable
 internal fun RingtoneSettings() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var refresh by remember { mutableIntStateOf(0) }
     var player by remember { mutableStateOf<MediaPlayer?>(null) }
     var chosen by remember { mutableStateOf<Uri?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -65,7 +45,11 @@ internal fun RingtoneSettings() {
 
     var slow by remember { mutableStateOf(false) }
     var repeatClip by remember { mutableStateOf(false) }
+    var previewGeneration by remember { mutableIntStateOf(0) }
+    var prepared by remember { mutableStateOf(false) }
     fun stop() {
+        previewGeneration++
+        prepared = false
         player?.release()
         player = null
     }
@@ -84,6 +68,7 @@ internal fun RingtoneSettings() {
             p.setDataSource(context,uri)
             p.isLooping = loop
             p.setOnPreparedListener { if (player === it) {
+                prepared = true
                 runCatching { it.playbackParams = android.media.PlaybackParams().setSpeed(if (slow) .5f else 1f); it.start() }
                     .onFailure { stop(); fail() }
             } }
@@ -111,7 +96,6 @@ internal fun RingtoneSettings() {
                 check(actual.authority?.substringAfterLast('@') == uri.authority?.substringAfterLast('@') &&
                     actual.lastPathSegment == uri.lastPathSegment)
             }
-            refresh++
             Toast.makeText(context,R.string.ci8_applied,Toast.LENGTH_SHORT).show()
         }
     }
@@ -133,20 +117,9 @@ internal fun RingtoneSettings() {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) runTask { load(uri,withContext(Dispatchers.IO) { ToneAudio.duration(context,uri) }) }
     }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { refresh++ }
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { stop() }
     DisposableEffect(Unit) { onDispose { invalidate() } }
-    val current by produceState("",refresh) {
-        value = withContext(Dispatchers.IO) {
-            try { status(context) } catch (_: Exception) { context.getString(R.string.unknown_ringtone) }
-        }
-    }
-    SettingsGroup(title = stringResource(R.string.ringtone)) {
-        SettingsClickable(title = stringResource(R.string.ci8_system), description = current,
-            icon = R.drawable.ringtone, onClick = {
-                try { context.startActivity(Intent(Settings.ACTION_SOUND_SETTINGS)) }
-                catch (_: android.content.ActivityNotFoundException) { fail() }
-            })
+    SettingsGroup(title = stringResource(R.string.ci_sound_group)) {
         if (Build.VERSION.SDK_INT >= 29) SettingsClickable(title = stringResource(R.string.ci8_tone),
             icon = R.drawable.music,description = "",
             onClick = { if (!busy) runTask {
@@ -159,15 +132,22 @@ internal fun RingtoneSettings() {
                 if (currentTone == null) picker.launch(arrayOf("audio/*"))
                 else load(currentTone.first,currentTone.second)
             } })
+        SettingsClickable(title = stringResource(R.string.ci8_system),description = "",
+            icon = R.drawable.ringtone,onClick = {
+                try { context.startActivity(Intent(Settings.ACTION_SOUND_SETTINGS)) }
+                catch (_: android.content.ActivityNotFoundException) { fail() }
+            })
     }
     val source = chosen ?: return
     fun listen(loop: Boolean) {
         stop()
+        val generation = previewGeneration
         runTask {
             val file = preview ?: withContext(Dispatchers.IO) {
                 ToneAudio.render(context,source,start,length,fade.coerceAtMost(minOf(3000,length/3)))
             }.also { preview = it }
-            play(Uri.fromFile(file),loop)
+            // ON_PAUSE can arrive while the background decoder is still running.
+            if (generation == previewGeneration) play(Uri.fromFile(file),loop)
         }
     }
     fun close() { if (!busy) { invalidate(); chosen = null } }
@@ -203,7 +183,7 @@ internal fun RingtoneSettings() {
                         Spacer(Modifier.width(8.dp))
                         Text(stringResource(R.string.ten_edit))
                     }
-                    LoopView(source,start,length,duration,fade,!busy,fields,player) { a,b,f ->
+                    LoopView(source,start,length,duration,fade,!busy,fields,if (prepared) player else null) { a,b,f ->
                         if (a != start || b != start+length || f != fade) {
                             invalidate()
                             start = a
@@ -219,11 +199,11 @@ internal fun RingtoneSettings() {
                             if (player == null) Icon(androidx.compose.ui.res.painterResource(R.drawable.play),stringResource(R.string.ten_play))
                             else Text("■")
                         }
-                        FilterChip(selected = slow,enabled = !busy,onClick = {
+                        FilterChip(selected = slow,enabled = !busy && (player == null || prepared),onClick = {
                             slow = !slow
                             player?.let { p -> runCatching { p.playbackParams = p.playbackParams.setSpeed(if (slow) .5f else 1f) }.onFailure { stop() } }
                         },label = { Text(if (slow) "0.5×" else "1×") })
-                        FilterChip(selected = repeatClip,enabled = !busy,onClick = {
+                        FilterChip(selected = repeatClip,enabled = !busy && (player == null || prepared),onClick = {
                             repeatClip = !repeatClip
                             player?.let { p -> runCatching { p.isLooping = repeatClip }.onFailure { stop() } }
                         },label = { Text(stringResource(R.string.trim_repeat)) })

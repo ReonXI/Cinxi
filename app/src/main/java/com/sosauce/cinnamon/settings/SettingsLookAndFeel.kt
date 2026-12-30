@@ -153,6 +153,10 @@ fun SettingsLookAndFeel(onNavigateToGlobalChatTheme: () -> Unit) {
         }
     }
 
+    SettingsGroup(title = stringResource(R.string.music_advanced)) {
+        MusicBlockControl()
+        MusicSetting()
+    }
 }
 
 @Composable

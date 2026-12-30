@@ -38,6 +38,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.sosauce.cinnamon.R
+import com.sosauce.cinnamon.core.datastore.PreferencesKeys
+import com.sosauce.cinnamon.core.datastore.rememberPreference
 import com.sosauce.cinnamon.app.navigation.Screen
 import com.sosauce.cinnamon.core.utils.LocalScreen
 import com.sosauce.nekobites.helpers.rememberInteractionSource
@@ -45,15 +47,17 @@ import com.sosauce.nekobites.helpers.rememberInteractionSource
 @Composable
 fun ScreenSelection(
     onNavigate: (Screen) -> Unit,
-    dismiss: () -> Unit
+    dismiss: () -> Unit,
+    restricted: Boolean = false
 ) {
 
     val currentScreen = LocalScreen.current
+    val style = LocalTabStyle.current
     val haptic = LocalHapticFeedback.current
     val colors = MaterialTheme.colorScheme
     val badges by com.sosauce.cinnamon.core.datastore.rememberPreference(
         com.sosauce.cinnamon.core.datastore.PreferencesKeys.ICON_COUNTS,true)
-    val counts = rememberTabCounts(currentScreen == Screen.Calls)
+    val counts = if(restricted) (0 to 0) else rememberTabCounts(currentScreen == Screen.Calls)
     val screens = listOf(
         ScreenCategory(
             screen = Screen.Contacts,
@@ -101,18 +105,18 @@ fun ScreenSelection(
 
             val pressed by interactionSource.collectIsPressedAsState()
             val pressScale = animateFloatAsState(
-                targetValue = if (pressed) .98f else 1f,
+                targetValue = if (pressed && style.animate) .98f else 1f,
                 animationSpec = tween(if (pressed) 75 else 140),
                 label = "Tab press"
             )
             val fraction = LocalTabFractions.current[screen.screen]?.value ?: (if (active) 1f else 0f)
-            val weight = 1f + 1.2f * fraction
+            val weight = if (style.labels) 1f + 1.2f * fraction else 1f
             val corner = 24.dp
             val containerColor = androidx.compose.ui.graphics.lerp(colors.surfaceContainer,colors.secondaryContainer,fraction)
             val contentColor = androidx.compose.ui.graphics.lerp(colors.onSurfaceVariant,colors.onSecondaryContainer,fraction)
 
             val calls = screen.screen == Screen.Calls
-            val canMark = calls || screen.screen == Screen.Conversations
+            val canMark = !restricted && (calls || screen.screen == Screen.Conversations)
             var menu by remember(screen.screen) { mutableStateOf(false) }
             if (menu) SeenActions(calls) { menu = false }
             Surface(
@@ -141,7 +145,7 @@ fun ScreenSelection(
                             onLongClickLabel = if (canMark) stringResource(if (calls) R.string.b9_calls else R.string.b9_read) else null,
                             onLongClick = if (canMark) ({ menu = true }) else null,
                             onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                if (!active && style.haptics) haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                                 dismiss()
                                 if (!active) screen.onClick()
                             })
@@ -159,9 +163,9 @@ fun ScreenSelection(
                         }
                     }) {
                         Icon(painter = painterResource(icon),
-                            contentDescription = if (active) null else stringResource(screen.name))
+                            contentDescription = if (style.labels && active && fraction > 0f) null else stringResource(screen.name))
                     }
-                    if (fraction > 0f) {
+                    if (style.labels && fraction > 0f) {
                         Spacer(Modifier.width((if (badges && count > 0) (if (count > 99) 28.dp else 20.dp) else 6.dp) * fraction))
                         Text(
                             text = stringResource(screen.name),
@@ -192,13 +196,24 @@ private data class ScreenCategory(
 // Both sides of a NavDisplay transition observe the same animation clock.
 internal val LocalTabFractions = androidx.compose.runtime.staticCompositionLocalOf<Map<Screen, androidx.compose.runtime.State<Float>>> { emptyMap() }
 
+internal data class TabStyle(val labels: Boolean = true,val animate: Boolean = true,val haptics: Boolean = true)
+internal val LocalTabStyle = androidx.compose.runtime.compositionLocalOf { TabStyle() }
+
 @Composable
-internal fun tabFractions(target: Screen): Map<Screen, androidx.compose.runtime.State<Float>> {
+internal fun rememberTabStyle(): TabStyle {
+    val labels by rememberPreference(PreferencesKeys.TAB_LABELS,true)
+    val animate by rememberPreference(PreferencesKeys.TAB_ANIMATION,true)
+    val haptics by rememberPreference(PreferencesKeys.TAB_HAPTICS,true)
+    return TabStyle(labels,animate,haptics)
+}
+
+@Composable
+internal fun tabFractions(target: Screen, animate: Boolean): Map<Screen, androidx.compose.runtime.State<Float>> {
     val tabs = com.sosauce.cinnamon.core.ui.components.searchbars.MainTabs
     val result = mutableMapOf<Screen, androidx.compose.runtime.State<Float>>()
     for (tab in tabs) {
         result[tab] = animateFloatAsState(
-            if (tab::class == target::class) 1f else 0f, tween(220), label = "Tab expansion"
+            if (tab::class == target::class) 1f else 0f, tween(if (animate) 220 else 0), label = "Tab expansion"
         )
     }
     return result

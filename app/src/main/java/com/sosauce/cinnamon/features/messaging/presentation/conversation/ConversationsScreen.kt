@@ -203,7 +203,7 @@ fun ConversationsScreen(
         }
 
         LoadingBox(
-            isLoading = state.isLoading && conversations.itemCount == 0 && state.pinnedConversations.isEmpty()
+            isLoading = (state.isLoading || refreshState is LoadState.Loading) && conversations.itemCount == 0 && state.pinnedConversations.isEmpty()
         ) {
             PullToRefreshBox(
                 modifier = Modifier.fillMaxSize(),

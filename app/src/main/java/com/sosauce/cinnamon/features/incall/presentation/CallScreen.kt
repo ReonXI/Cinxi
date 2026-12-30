@@ -56,6 +56,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.contentColorFor
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -344,7 +345,9 @@ private fun CallerInfo(
         }
 
         Spacer(Modifier.height(20.dp))
-        val listed = if (callUiState.displayName.isNullOrBlank() && callUiState.contactId == -1L &&
+        val guard=org.koin.compose.koinInject<com.sosauce.cinnamon.core.applock.AppLockManager>()
+        val hidden by guard.isLocked.collectAsState()
+        val listed = if (!hidden && callUiState.displayName.isNullOrBlank() && callUiState.contactId == -1L &&
             callUiState.conferenceParticipants.isEmpty()) {
             com.sosauce.cinnamon.core.utils.publicCallLabel(callUiState.number)
         } else null
@@ -360,6 +363,7 @@ private fun CallerInfo(
                 .fillMaxWidth()
                 .basicMarquee()
         )
+        if(!hidden) {
         val warningContext = androidx.compose.ui.platform.LocalContext.current
         val former = androidx.compose.runtime.produceState(false,callUiState.number) {
             value = false
@@ -383,6 +387,7 @@ private fun CallerInfo(
         com.sosauce.cinnamon.features.contacts.presentation.ServiceLabel(
             callUiState.displayName.orEmpty(), callUiState.contactId
         )
+        }
         AnimatedVisibility(
             visible = (!callUiState.displayName.isNullOrBlank() || listed != null) && callUiState.number.isNotBlank(),
             enter = fadeIn(),

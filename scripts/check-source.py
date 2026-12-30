@@ -295,9 +295,9 @@ targets = dict(re.findall(r'"([*#0-9]+)" -> (-?[0-9]+)',routes))
 assert targets == {"*#24694":"-1","*#24694*1":"0","*#24694*2":"1","*#24694*3":"2"}
 assert "if (!implied && !code.endsWith('#')) return null" in routes
 dial = single('DialerScreen')
-assert 'if (special == true && number == "#")' in dial
+assert 'if (!restricted && special == true && number == "#")' in dial
 assert dial.index('sequenceTarget(entered,true)') < dial.index('serviceDial(entered')
-assert 'if (!reserved && textFieldState.text.isNotBlank())' in dial
+assert 'if (!restricted && !reserved && textFieldState.text.isNotBlank())' in dial
 dispatch = single('CallLauncher')
 assert dispatch.index('sequenceTarget(entered,implied = true)') < dispatch.index('if (reserved) return') < dispatch.index('serviceDial(number,guardDial)') < dispatch.index('telecomManager.handleMmi(')
 assert 'SPECIAL_DIAL] != false' in dispatch and 'SPECIAL_DIAL,true' in single("SettingsPhone")
@@ -334,7 +334,10 @@ print('Beta 13 wall, saved aspect ratio, archive order and frame controls checke
 
 # Beta 14
 assert 'if (!menu) start()' in games and 'pad.press(digit)' in dial
-assert 'LazyVerticalGrid' in notes and 'MixedPage(page' in notes
+assert 'LazyVerticalStaggeredGrid' in notes and 'MixedPage(page' in notes
+assert 'verticalItemSpacing = 10.dp' in notes and 'StaggeredGridItemSpan.FullLine' in notes
+assert 'R.drawable.ci_note_width' in single('NoteObjects') and 'R.drawable.ci_note_move' in single('NoteObjects')
+assert 'if(ime || contains("text",root))' not in notes and 'keyboard?.hide()' in notes
 assert 'note|file|ink|cover|voice|overlay|photo' in notes
 assert 'listOf("note","file","ink","cover","voice","overlay","photo")' in notes
 assert 'changed.save()' in notes and 'rollback.renameTo(live)' in notes
@@ -433,3 +436,18 @@ simple=re.search(r'val simple = .*?number.matches\(Regex\("""(.*?)"""',launcher,
 assert re.fullmatch(simple,'*121#')
 assert not any(re.fullmatch(simple,s) for s in ['#121#','*121*2#','*121*2*3#','*#06#','*121*','**21#'])
 print('Beta 22 clip storage, archive paths, gestures, palette and dial matching checked.')
+
+# The locked surface shares the keypad but never instantiates the owner contact pager.
+restricted = single('Guest').split('internal fun RestrictedDialer(')[1]
+assert 'DialerScreen(' in restricted and 'contacts=null' in restricted
+assert 'DialerViewModel' not in restricted and 'lockedResults=shortcuts' in restricted
+assert 'if (!restricted && openGames)' in dial
+assert '!restricted && special == true && target != null' in dial
+assert 'if(restricted) null else number.toIntOrNull()' in dial
+assert dial.index('lockedResults()') < dial.index('contactsList(')
+assert 'if(restricted) (0 to 0) else rememberTabCounts' in single('ScreenSelection')
+assert 'val canMark = !restricted &&' in single('ScreenSelection')
+assert 'selected?.sms==true' in restricted and 'lock.isLocked.value && messages.sendMessage' in restricted
+assert 'R.drawable.ci_tile_on else R.drawable.ci_tile_off' in single('PinEntry')
+assert 'FLAG_SECURE' not in single('AppLockGate')
+print('Locked navigation, guest messaging and game guards checked.')

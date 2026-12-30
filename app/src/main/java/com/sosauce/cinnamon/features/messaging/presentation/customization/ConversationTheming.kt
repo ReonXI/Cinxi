@@ -59,6 +59,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flowOn
+import com.sosauce.cinnamon.features.messaging.data.local.conversationSettings.CoverRow
+import com.sosauce.cinnamon.features.messaging.data.local.conversationSettings.ConversationSettingsDao
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -198,6 +204,7 @@ fun ConversationTheming(
     }
 
     val preview: @Composable (Modifier) -> Unit = { modifier ->
+        androidx.compose.runtime.CompositionLocalProvider(com.sosauce.cinnamon.features.messaging.presentation.conversation.components.bubble.LocalPaper provides com.sosauce.cinnamon.features.messaging.presentation.conversation.components.bubble.rememberPaper(state.settings.threadId)) {
         ChatPreview(
             wallpaper = state.settings.wallpaper,
             blur = blur.roundToInt(),
@@ -205,6 +212,7 @@ fun ConversationTheming(
             onClick = pickWallpaper,
             modifier = modifier
         )
+        }
     }
 
     val settings: @Composable ColumnScope.() -> Unit = {
@@ -253,6 +261,9 @@ fun ConversationTheming(
                     )
                 }
             }
+        }
+        SettingsGroup(title=stringResource(R.string.paper_title)) {
+            com.sosauce.cinnamon.features.messaging.presentation.conversation.components.bubble.PaperControls(state.settings.threadId,state.settings.wallpaper!=null)
         }
         SettingsGroup(title = stringResource(R.string.chat_color)) {
             SettingsItem(onClick = { showColorPicker = true }) {
@@ -340,13 +351,6 @@ private fun ChatPreview(
         specVersion = ColorSpec.SpecVersion.SPEC_2025,
         style = paletteStyle.toPaletteStyle()
     )
-    val transition = rememberInfiniteTransition()
-    val spin by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(40_000, easing = LinearEasing))
-    )
-
     DynamicMaterialExpressiveTheme(state = themeState, animate = true) {
         val colors = MaterialTheme.colorScheme
 
@@ -366,30 +370,7 @@ private fun ChatPreview(
                             .fillMaxSize()
                             .cloudy(blur, blur > 0)
                     )
-                } else {
-                    Box(
-                        Modifier
-                            .align(Alignment.TopEnd)
-                            .offset(x = 40.dp, y = (-30).dp)
-                            .size(160.dp)
-                            .graphicsLayer { rotationZ = spin }
-                            .background(
-                                colors.primaryContainer.copy(alpha = 0.5f),
-                                MaterialShapes.Circle.toShape()
-                            )
-                    )
-                    Box(
-                        Modifier
-                            .align(Alignment.BottomStart)
-                            .offset(x = (-30).dp, y = 30.dp)
-                            .size(110.dp)
-                            .graphicsLayer { rotationZ = -spin }
-                            .background(
-                                colors.tertiaryContainer.copy(alpha = 0.5f),
-                                MaterialShapes.Circle.toShape()
-                            )
-                    )
-                }
+                } else com.sosauce.cinnamon.features.messaging.presentation.conversation.components.bubble.CatWallpaper(com.sosauce.cinnamon.features.messaging.presentation.conversation.components.bubble.LocalPaper.current)
                 Column(
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                     modifier = Modifier
@@ -561,5 +542,57 @@ private fun ColorSwatch(color: Color?) {
             } else colors.onSurfaceVariant,
             modifier = Modifier.size(20.dp)
         )
+    }
+}
+
+internal val LocalCovers = androidx.compose.runtime.compositionLocalOf<Map<Long,CoverRow>> { emptyMap() }
+
+@Composable
+internal fun rememberCovers():Map<Long,CoverRow> {
+    val dao = org.koin.compose.koinInject<ConversationSettingsDao>()
+    val covers by remember(dao) {
+        dao.covers().distinctUntilChanged().map { rows -> rows.associateBy { it.threadId } }
+            .flowOn(kotlinx.coroutines.Dispatchers.Default)
+    }.collectAsStateWithLifecycle(initialValue=emptyMap())
+    return covers
+}
+
+internal data class ThreadCover(val uri:Uri?,val blur:Int,val color:Color?)
+
+@Composable
+internal fun conversationCover(id:Long):ThreadCover {
+    val rows=LocalCovers.current
+    val own=rows[id]
+    val base=rows[com.sosauce.cinnamon.features.messaging.data.local.conversationSettings.GLOBAL_THREAD_ID]
+    return remember(own,base) {
+        val photo=own?.takeIf { it.wallpaper.isNotBlank() } ?: base
+        val seed=own?.color?.takeUnless { it == -1 } ?: base?.color?.takeUnless { it == -1 }
+        ThreadCover(photo?.wallpaper?.takeIf { it.isNotBlank() }?.let { Uri.parse(it) },
+            photo?.wallpaperBlurIntensity ?: 0,seed?.let { Color(it) })
+    }
+}
+
+@Composable
+internal fun ThreadPalette(seedColor:Color?, content:@Composable ()->Unit) {
+    if(seedColor==null) {
+        content()
+        return
+    }
+    val parent = MaterialTheme.colorScheme
+    val dark = parent.background.luminance() < .4f
+    val paletteStyle = com.sosauce.cinnamon.core.utils.CutePaletteStyle.TONAL_SPOT
+    val themeState = rememberDynamicMaterialThemeState(
+        seedColor = seedColor,
+        isDark = dark,
+        isAmoled = parent.background == Color.Black,
+        specVersion = ColorSpec.SpecVersion.SPEC_2025,
+        style = paletteStyle.toPaletteStyle()
+    )
+    DynamicMaterialExpressiveTheme(state = themeState, animate = true) {
+
+        val scheme=MaterialTheme.colorScheme
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides scheme.onSurface) {
+            content()
+        }
     }
 }

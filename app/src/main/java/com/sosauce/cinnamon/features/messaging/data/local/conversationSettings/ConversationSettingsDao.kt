@@ -7,8 +7,13 @@ import androidx.room.Transaction
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
+data class CoverRow(val threadId:Long,val wallpaper:String,val wallpaperBlurIntensity:Int,val color:Int)
+
 @Dao
 interface ConversationSettingsDao {
+    @Query("SELECT threadId, wallpaper, wallpaperBlurIntensity, color FROM conversationsettingsentity WHERE wallpaper != '' OR color != -1")
+    fun covers(): Flow<List<CoverRow>>
+
 
     @Upsert
     suspend fun upsertConversation(conversationSettingsEntity: ConversationSettingsEntity)

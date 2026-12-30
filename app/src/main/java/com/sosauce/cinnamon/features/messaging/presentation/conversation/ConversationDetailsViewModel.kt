@@ -105,7 +105,7 @@ class ConversationDetailsViewModel(
     val messages: Flow<PagingData<CuteMessage>> = Pager(
         config = PagingConfig(
             pageSize = PAGE_SIZE,
-            initialLoadSize = PAGE_SIZE * 2,
+            initialLoadSize = PAGE_SIZE,
             prefetchDistance = PAGE_SIZE / 2,
             enablePlaceholders = true,
             jumpThreshold = PAGE_SIZE * 3
@@ -482,7 +482,7 @@ class ConversationDetailsViewModel(
     }
 
     companion object {
-        private const val PAGE_SIZE = 50
+        private const val PAGE_SIZE = 24
     }
 
 }

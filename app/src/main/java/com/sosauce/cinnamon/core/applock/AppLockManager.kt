@@ -139,7 +139,7 @@ class AppLockManager(
     /**
      * Checks [pin], counting failures. Unlocks the app when it's correct.
      */
-    suspend fun verifyPin(pin: String): PinCheckResult {
+    suspend fun verifyPin(pin: String, beforeUnlock:suspend ()->Unit = {}): PinCheckResult {
         val now = System.currentTimeMillis()
         if (_lockoutUntil.value > now) return PinCheckResult.LockedOut(_lockoutUntil.value)
 
@@ -153,6 +153,7 @@ class AppLockManager(
         }
 
         if (matches) {
+            beforeUnlock()
             isUnlocked = true
             refreshLocked()
             resetAttempts()
@@ -179,6 +180,7 @@ class AppLockManager(
 
     suspend fun enable(pin: String) {
         isUnlocked = true
+        setUseBiometrics(false)
         savePin(pin, enable = true)
         _lockoutUntil.update { 0L }
         _isEnabled.update { true }

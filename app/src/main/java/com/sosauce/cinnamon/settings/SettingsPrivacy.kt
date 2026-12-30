@@ -1,6 +1,9 @@
 package com.sosauce.cinnamon.settings
 
 import androidx.annotation.StringRes
+import androidx.biometric.AuthenticationRequest
+import androidx.biometric.AuthenticationResult
+import androidx.biometric.compose.rememberAuthenticationLauncher
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -60,6 +63,28 @@ private fun SettingsPrivacyContent(
     onAction: (AppLockSettingsAction) -> Unit
 ) {
     val context = LocalContext.current
+    var pending by remember { androidx.compose.runtime.mutableStateOf<AppLockSettingsAction?>(null) }
+    val owner = rememberAuthenticationLauncher { result ->
+        val action = pending
+        pending = null
+        if (action != null && result is AuthenticationResult.Success) onAction(action)
+    }
+    fun verifyOwner(action: AppLockSettingsAction) {
+        if (pending != null) return
+        val keyguard = context.getSystemService(android.app.KeyguardManager::class.java)
+        if (keyguard?.isDeviceSecure != true) {
+            android.widget.Toast.makeText(context, R.string.owner_missing, android.widget.Toast.LENGTH_LONG).show()
+            return
+        }
+        pending = action
+        owner.launch(AuthenticationRequest.biometricRequest(
+            context.getString(R.string.owner_pin),
+            AuthenticationRequest.Biometric.Fallback.DeviceCredential
+        ) {
+            setMinStrength(AuthenticationRequest.Biometric.Strength.Class2)
+            setIsConfirmationRequired(true)
+        })
+    }
     val canUseBiometrics = remember { context.canUseBiometrics() }
     val timeouts = remember {
         listOf(
@@ -72,16 +97,20 @@ private fun SettingsPrivacyContent(
     }
 
     SettingsGroup(title = stringResource(R.string.app_lock)) {
+        if(state.isEnabled) {
+            com.sosauce.cinnamon.core.applock.GuestSettings()
+            com.sosauce.cinnamon.core.applock.ReviewSettings()
+        }
         SettingsSwitch(
             title = stringResource(R.string.app_lock_switch),
             description = stringResource(R.string.app_lock_switch_desc),
             checked = state.isEnabled,
-            onCheckedChange = { onAction(AppLockSettingsAction.ToggleAppLock(it)) }
+            onCheckedChange = { if (it) verifyOwner(AppLockSettingsAction.ToggleAppLock(true)) else onAction(AppLockSettingsAction.ToggleAppLock(false)) }
         )
         AnimatedVisibility(state.isEnabled) {
             SettingsClickable(
                 title = stringResource(R.string.change_pin),
-                onClick = { onAction(AppLockSettingsAction.ChangePin) }
+                onClick = { verifyOwner(AppLockSettingsAction.ChangePin) }
             )
         }
         AnimatedVisibility(state.isEnabled && canUseBiometrics) {

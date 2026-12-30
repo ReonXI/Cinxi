@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -23,63 +24,38 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
-/**
- * Shows [content] only when the app is unlocked, with [AppLockScreen] above it otherwise.
- *
- * The content isn't composed until the first unlock. After that it stays composed under the lock
- * (hidden from accessibility), so relocking doesn't lose the user's place in the app.
- */
+// Keep saved navigation state but dispose owner-only dialogs and input handlers on lock.
 @Composable
 fun AppLockGate(
     onExit: () -> Unit,
+    allowDialer: Boolean = false,
+    review: Boolean = false,
+    reviewed: ()->Unit = {},
+    requestedTab: (com.sosauce.cinnamon.app.navigation.Screen?) -> Unit = {},
     content: @Composable () -> Unit
 ) {
-    val appLockManager = koinInject<AppLockManager>()
-    val isLocked by appLockManager.isLocked.collectAsStateWithLifecycle()
-    var hasBeenUnlocked by remember { mutableStateOf(!isLocked) }
-    LaunchedEffect(isLocked) {
-        if (!isLocked) hasBeenUnlocked = true
-    }
-
+    val manager = koinInject<AppLockManager>()
+    val locked by manager.isLocked.collectAsState()
+    val saved = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     Box(Modifier.fillMaxSize()) {
-        if (hasBeenUnlocked) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .thenIf(isLocked) {
-                        clearAndSetSemantics {}
-                    }
-            ) {
-                content()
-            }
+        if(locked && allowDialer) {
+            val app=androidx.compose.ui.platform.LocalContext.current
+            LaunchedEffect(Unit) { app.cancelReview() }
         }
-        AnimatedVisibility(
-            visible = isLocked,
-            enter = EnterTransition.None, // NEVER CHANGES THIS, content must NEVER be shown for a split second for the sake of an animation
-            exit = fadeOut()
-        ) {
-            AppLockScreen(onExit = onExit)
+        if (locked && allowDialer) RestrictedDialer(onExit,requestedTab)
+        else if (locked) AppLockScreen(onExit=onExit)
+        else {
+            saved.SaveableStateProvider("owner") { content() }
+            if(allowDialer) ActivityNotice(review,reviewed)
         }
     }
 }
 
-fun ComponentActivity.bindAppLockSecureFlag(appLockManager: AppLockManager) {}
-
-//fun ComponentActivity.bindAppLockSecureFlag(appLockManager: AppLockManager) {
-//    lifecycleScope.launch {
-//        appLockManager.isEnabled.collectLatest { enabled ->
-//
-//            val param = WindowManager.LayoutParams.FLAG_SECURE
-//
-//            if (enabled) {
-//                window.setFlags(param, param)
-//            } else {
-//                window.clearFlags(param)
-//            }
-//
-//            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-//                setRecentsScreenshotEnabled(false)
-//            }
-//        }
-//    }
-//}
+fun ComponentActivity.bindAppLockSecureFlag(appLockManager: AppLockManager) {
+    lifecycleScope.launch {
+        appLockManager.isEnabled.collectLatest { enabled ->
+            // Allow deliberate screenshots. Keep task-switcher thumbnails private.
+            if(Build.VERSION.SDK_INT>=33) setRecentsScreenshotEnabled(!enabled)
+        }
+    }
+}

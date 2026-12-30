@@ -79,7 +79,7 @@ fun SettingsMessages() {
     }
 
     var times by com.sosauce.cinnamon.core.datastore.rememberPreference(
-        com.sosauce.cinnamon.core.datastore.PreferencesKeys.TIMES,false)
+        com.sosauce.cinnamon.core.datastore.PreferencesKeys.TIMES,true)
     SettingsGroup(title = stringResource(R.string.conversations)) {
         var previews by com.sosauce.cinnamon.core.datastore.rememberPreference(
             com.sosauce.cinnamon.core.datastore.PreferencesKeys.PREVIEWS,false)

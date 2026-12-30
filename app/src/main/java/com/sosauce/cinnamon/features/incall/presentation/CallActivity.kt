@@ -49,9 +49,21 @@ class CallActivity : ComponentActivity() {
 
         setContent {
             val callViewModel = koinViewModel<CallingViewModel>()
-            val callUiState by callViewModel.state.collectAsStateWithLifecycle()
+            val real by callViewModel.state.collectAsStateWithLifecycle()
+            val locked by org.koin.compose.koinInject<com.sosauce.cinnamon.core.applock.AppLockManager>().isLocked.collectAsStateWithLifecycle()
+            val card = if(locked) com.sosauce.cinnamon.core.applock.guestCards().firstOrNull {
+                it.call && com.sosauce.cinnamon.core.book.PrivateBook.numberKey(it.number)==
+                    com.sosauce.cinnamon.core.book.PrivateBook.numberKey(real.number)
+            } else null
+            val callUiState=if(!locked) real else real.copy(
+                contactId=-1L,poster=null,displayName=card?.name?.takeIf {it.isNotBlank()},
+                photo=card?.photo?.takeIf {it.isNotBlank()}?.let {Uri.parse(it)},
+                networkName=false,verifiedNumber=false,canAddCall=false,
+                otherCall=real.otherCall?.copy(displayName=null),
+                conferenceParticipants=real.conferenceParticipants.map { it.copy(displayName=null) }
+            )
             val simPicker by callViewModel.simPicker.collectAsStateWithLifecycle()
-            val hasScratchpadNote = callViewModel.scratchpad.text.isNotBlank()
+            val hasScratchpadNote = !locked && callViewModel.scratchpad.text.isNotBlank()
             var savedToContact by remember { mutableStateOf(false) }
             val clipboard = LocalClipboard.current
             val scope = rememberCoroutineScope()
@@ -159,12 +171,12 @@ class CallActivity : ComponentActivity() {
                 }
 
                 if (simPicker == null && !awaitingIntentCall) {
-                    CallScreen(
+                    androidx.compose.runtime.key(locked) { CallScreen(
                         onCallAction = callViewModel::handleCallAction,
                         callUiState = callUiState,
-                        scratchpad = callViewModel.scratchpad
+                        scratchpad = if(locked) remember { androidx.compose.foundation.text.input.TextFieldState() } else callViewModel.scratchpad
                     )
-                }
+                } }
 
                 if (isPostCall) {
                     PostCallSheet(

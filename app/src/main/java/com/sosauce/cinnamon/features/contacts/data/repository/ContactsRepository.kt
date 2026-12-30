@@ -638,15 +638,28 @@ class ContactsRepository(
         ids
     }
 
-    /**
-     * Ids of the contacts with a phone number matching [query] typed on the dialpad,
-     * or whose name matches it in T9 when [t9] is enabled
-     */
-    suspend fun searchDialpadContactIds(query: String, t9: Boolean): Set<Long> =
-        withContext(Dispatchers.IO) {
-            val ids = mutableSetOf<Long>()
-            val queryDigits = query.filter(Char::isDigit)
+    internal data class DialEntry(val id: Long,val raw: String,val digits: String,val normalized: String)
 
+    internal class DialIndex(private val phones: List<DialEntry>,private val names: List<Pair<Long,String>>) {
+        fun matches(query: String): Set<Long> {
+            if (query.isBlank()) return emptySet()
+            val ids = mutableSetOf<Long>()
+            val digits = query.filter(Char::isDigit)
+            for (phone in phones) {
+                if (query in phone.raw || (digits.isNotEmpty() &&
+                    (digits in phone.digits || digits in phone.normalized))) ids.add(phone.id)
+            }
+            for ((id,name) in names) if (name.contains(query,true)) ids.add(id)
+            return ids
+        }
+    }
+
+    // One in-memory lookup per active search, rebuilt on changes to the private book.
+    internal suspend fun dialIndex(t9: Boolean): DialIndex =
+        withContext(Dispatchers.IO) {
+            val phones = mutableListOf<DialEntry>()
+            val names = mutableListOf<Pair<Long,String>>()
+            if (!PermissionUtils.hasContactsPermission(context)) return@withContext DialIndex(phones,names)
             context.contentResolver.query(
                 PrivateBook.phones,
                 arrayOf(
@@ -660,14 +673,8 @@ class ContactsRepository(
             )?.use { cursor ->
                 while (cursor.moveToNext()) {
                     val number = cursor.getString(1).orEmpty()
-                    val matches = query in number || (
-                            queryDigits.isNotEmpty() && (
-                                    queryDigits in number.filter(Char::isDigit) ||
-                                            queryDigits in cursor.getString(2).orEmpty()
-                                        .filter(Char::isDigit)
-                                    )
-                            )
-                    if (matches) ids.add(cursor.getLong(0))
+                    phones.add(DialEntry(cursor.getLong(0),number,number.filter(Char::isDigit),
+                        cursor.getString(2).orEmpty().filter(Char::isDigit)))
                 }
             }
 
@@ -683,14 +690,11 @@ class ContactsRepository(
                     null
                 )?.use { cursor ->
                     while (cursor.moveToNext()) {
-                        if (nameToT9(cursor.getString(1).orEmpty()).contains(query, true)) {
-                            ids.add(cursor.getLong(0))
-                        }
+                        names.add(cursor.getLong(0) to nameToT9(cursor.getString(1).orEmpty()))
                     }
                 }
             }
-
-            ids
+            DialIndex(phones,names)
         }
 
     private fun nameToT9(name: String): String {

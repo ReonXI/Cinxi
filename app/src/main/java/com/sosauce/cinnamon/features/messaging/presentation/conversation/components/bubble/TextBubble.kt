@@ -88,6 +88,7 @@ fun TextBubbleContent(
                 color = bubbleColor,
                 //shape = shape
             )
+            .then(bubblePaper(type,bubbleColor))
             .then(
                 if (isScheduled) {
                     Modifier.dashedBorder(shape)
@@ -95,10 +96,9 @@ fun TextBubbleContent(
             )
 
     ) {
+        StampedText(contentColorFor(bubbleColor)) {
         Text(
             text = displayedText,
-            modifier = Modifier
-                .padding(horizontal = 15.dp, vertical = 9.dp),
             style = bodyLarge.copy(
                 fontSize = if (emojiOnly) 35.sp else bodyLarge.fontSize,
                 lineHeight = if (emojiOnly) 42.sp else bodyLarge.lineHeight,
@@ -106,6 +106,7 @@ fun TextBubbleContent(
                 textDirection = TextDirection.ContentOrLtr
             )
         )
+        }
     }
 }
 

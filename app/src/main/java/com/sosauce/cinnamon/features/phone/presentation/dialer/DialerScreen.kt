@@ -74,12 +74,15 @@ fun DialerScreen(
     consumeGames: () -> Unit,
     tabScroll: androidx.compose.foundation.lazy.LazyListState,
     state: DialerState,
-    contacts: LazyPagingItems<ContactsListItem>,
+    contacts: LazyPagingItems<ContactsListItem>?,
     textFieldState: TextFieldState,
     onNavigate: (Screen) -> Unit,
     onNavigateUp: () -> Unit,
-    onHandleDialerAction: (DialerAction) -> Unit
+    onHandleDialerAction: (DialerAction) -> Unit,
+    lockedResults: (@Composable () -> Unit)? = null,
+    placing: Boolean = false
 ) {
+    val restricted = lockedResults != null
     val feedback = com.sosauce.cinnamon.core.ui.rememberDialFeedback()
     val dialpadLayout = listOf(
         listOf("1", "2", "3"),
@@ -117,9 +120,14 @@ fun DialerScreen(
 
     val guardDial = com.sosauce.cinnamon.core.datastore.rememberPreference(
         com.sosauce.cinnamon.core.datastore.PreferencesKeys.GUARD_DIAL,true)
+    var voicemailPicker by remember { mutableStateOf(false) }
+    if (voicemailPicker) CarrierVoicemail({ voicemailPicker = false }) { number,handle ->
+        voicemailPicker = false
+        onHandleDialerAction(DialerAction.CallNumber(number, account = handle))
+    }
     val voiceContext = androidx.compose.ui.platform.LocalContext.current
     val voiceNumber = androidx.compose.runtime.produceState<String?>(null,voiceContext) {
-        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        if (!restricted) value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             runCatching { voiceContext.getSystemService(android.telephony.TelephonyManager::class.java)?.voiceMailNumber }.getOrNull()
         }
     }
@@ -127,7 +135,7 @@ fun DialerScreen(
     val special = specialEnabled()
     val game = androidx.compose.runtime.remember { mutableStateOf<Int?>(null) }
     androidx.compose.runtime.LaunchedEffect(openGames) {
-        if (openGames) {
+        if (!restricted && openGames) {
             game.value = -1
             consumeGames()
         }
@@ -135,7 +143,7 @@ fun DialerScreen(
     val target = com.sosauce.cinnamon.features.incall.sequenceTarget(entered)
     val reserved = special != false && com.sosauce.cinnamon.features.incall.sequenceTarget(entered,true) != null
     androidx.compose.runtime.LaunchedEffect(entered,special) {
-        if (special == true && target != null && textFieldState.text.toString() == entered) {
+        if (!restricted && special == true && target != null && textFieldState.text.toString() == entered) {
             textFieldState.edit { replace(0,length,"") }
             game.value = target
         }
@@ -155,11 +163,12 @@ fun DialerScreen(
         gameActions = if (pad == null) null else {
             { com.sosauce.cinnamon.settings.GameActions(pad,{ game.value = null },{ game.value = -1 }) }
         },
-        enabled = pad == null && textFieldState.text.isNotBlank() && !dial.incomplete,
+        enabled = !placing && pad == null && textFieldState.text.isNotBlank() && !dial.incomplete &&
+            (!restricted || com.sosauce.cinnamon.core.applock.permittedDial(entered)) ,
         callIcon = R.drawable.call,
-        callLabel = if (dial.service) R.string.b6_send else R.string.call,
+        callLabel = if (!restricted && dial.service) R.string.b6_send else R.string.call,
         onCall = { if (game.value == null) onHandleDialerAction(DialerAction.CallNumber(textFieldState.text.toString())) },
-        navigation = { com.sosauce.cinnamon.core.ui.components.ScreenSelection(onNavigate, {}) },
+        navigation = { com.sosauce.cinnamon.core.ui.components.ScreenSelection(onNavigate, {}, restricted) },
         input = entry@{
             if (pad != null) {
                 com.sosauce.cinnamon.settings.GameStatus(pad)
@@ -173,7 +182,7 @@ fun DialerScreen(
                 DisableSoftKeyboard {
                     TextField(
                         state = textFieldState,
-                        suffix = if (dial.service && !entered.trim().endsWith('#') &&
+                        suffix = if (!restricted && dial.service && !entered.trim().endsWith('#') &&
                             ((dial.value.endsWith('#') && !dial.incomplete) || dial.incomplete)) {
                             { Text("#",color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.52f)) }
                         } else null,
@@ -207,7 +216,7 @@ fun DialerScreen(
                         },
                         trailingIcon = {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                if (!reserved && textFieldState.text.isNotBlank()) {
+                                if (!restricted && !reserved && textFieldState.text.isNotBlank()) {
                                     com.sosauce.cinnamon.features.contacts.presentation.NumberSim(
                                         textFieldState.text.toString(), compact = true
                                     )
@@ -255,7 +264,7 @@ fun DialerScreen(
                                         else -> MaterialTheme.colorScheme.surfaceContainerHighest
                                     }
                                     val letters = t9Map[number] ?: ""
-                                    val speedDialNumber = number.toIntOrNull()?.let { state.speedDials[it] }
+                                    val speedDialNumber = if(restricted) null else number.toIntOrNull()?.let { state.speedDials[it] }
                                     val onLongClick = remember(speedDialNumber, feedback, number) {
                                         when {
                                             letters == "+" -> {
@@ -275,10 +284,16 @@ fun DialerScreen(
                                                 }
                                             }
 
+                                            !restricted && number == "1" -> {
+                                                {
+                                                    feedback('1')
+                                                    if (textFieldState.text.isEmpty()) voicemailPicker = true
+                                                    else textFieldState.edit { insert(length, "1") }
+                                                }
+                                            }
                                             else -> null
                                         }
                                     }
-
                                     LongClickButton(
                                         onClick = tap@{
                                             if (pad != null) {
@@ -290,7 +305,7 @@ fun DialerScreen(
                                             }
                                             if (game.value != null) return@tap
                                             feedback(number.single())
-                                            val shortcut = if (special == true && number == "#")
+                                            val shortcut = if (!restricted && special == true && number == "#")
                                                 com.sosauce.cinnamon.features.incall.sequenceTarget(textFieldState.text.toString() + "#")
                                                 else null
                                             if (shortcut != null) {
@@ -320,7 +335,10 @@ fun DialerScreen(
                                                     fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"
                                                 )
                                             )
-                                            if (letters.isNotEmpty()) Text(
+                                            if (!restricted && number == "1" && speedDialNumber == null && pad == null)
+                                                Icon(androidx.compose.ui.res.painterResource(R.drawable.voicemail),
+                                                    stringResource(R.string.voicemail),Modifier.size(16.dp))
+                                            else if (letters.isNotEmpty()) Text(
                                                 text = letters,
                                                 style = MaterialTheme.typography.labelSmallEmphasized.copy(
                                                     letterSpacing = 0.08.em,
@@ -338,6 +356,11 @@ fun DialerScreen(
             }
         },
         results = info@{
+            if (lockedResults != null) {
+                lockedResults()
+                return@info
+            }
+            if (contacts == null) return@info
             if (pad != null) {
                 com.sosauce.cinnamon.settings.GameInfo(pad) { game.value = it }
                 return@info
@@ -444,4 +467,42 @@ fun DialerScreen(
         }
     )
 
+}
+
+@Composable
+private fun CarrierVoicemail(dismiss: () -> Unit,call: (String,android.telecom.PhoneAccountHandle)->Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val sims = org.koin.compose.koinInject<com.sosauce.cinnamon.core.repository.SimsRepository>()
+    val options by androidx.compose.runtime.produceState<List<Pair<android.telecom.PhoneAccountHandle,String>>?>(null) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            sims.fetchPhoneHandles().map { (account,handle) ->
+                handle to (sims.displayLabel(handle) ?: account.label.toString())
+            }
+        }
+    }
+    fun dial(handle: android.telecom.PhoneAccountHandle) {
+        val number = runCatching {
+            context.getSystemService(android.telecom.TelecomManager::class.java)?.getVoiceMailNumber(handle)
+        }.getOrNull()
+        if (number.isNullOrBlank()) {
+            dismiss()
+            android.widget.Toast.makeText(context,R.string.ci_no_mailbox,android.widget.Toast.LENGTH_LONG).show()
+        } else call(number,handle)
+    }
+    val choices = options ?: return
+    if (choices.size == 1) {
+        androidx.compose.runtime.LaunchedEffect(choices) { dial(choices.single().first) }
+        return
+    }
+    androidx.compose.material3.AlertDialog(onDismissRequest = dismiss,title = { Text(stringResource(R.string.x16_listen)) },
+        text = {
+            androidx.compose.foundation.layout.Column {
+                if (choices.isEmpty()) Text(stringResource(R.string.no_sim_phone_permission))
+                choices.forEach { (handle,label) ->
+                    androidx.compose.material3.TextButton(onClick = { dial(handle) }) { Text(label) }
+                }
+            }
+        },confirmButton = {
+            androidx.compose.material3.TextButton(onClick = dismiss) { Text(stringResource(android.R.string.cancel)) }
+        })
 }

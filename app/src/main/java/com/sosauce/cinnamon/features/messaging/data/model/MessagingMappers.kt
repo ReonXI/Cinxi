@@ -22,6 +22,7 @@ fun CuteConversationEntity.toCuteConversation(draft: String? = null): CuteConver
         participants = participants,
         snippet = snippet,
         date = date.toDate(),
+        lastActivity = date,
         read = read,
         unreadCount = unreadCount,
         draft = draft ?: ""

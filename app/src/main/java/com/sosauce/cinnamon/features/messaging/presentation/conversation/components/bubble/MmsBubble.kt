@@ -58,7 +58,8 @@ fun MmsBubble(
 
     Column(horizontalAlignment = alignment) {
         CompositionLocalProvider(LocalContentColor provides contentColorFor(bubbleColor)) {
-            attachment.attachmentDetails.fastForEach { details ->
+            attachment.attachmentDetails.forEachIndexed { index,details ->
+                Box {
                 MmsAttachmentRouter(
                     details = details,
                     bubbleColor = bubbleColor,
@@ -66,9 +67,21 @@ fun MmsBubble(
                     messageType = message.type,
                     onHandleConversationActions = onHandleConversationActions
                 )
+                if(attachment.body.isEmpty() && index==attachment.attachmentDetails.lastIndex &&
+                    LocalStamp.current.isNotBlank() && (details.attachmentType==AttachmentType.IMAGE ||
+                    details.attachmentType==AttachmentType.VIDEO)) {
+                    Text(LocalStamp.current,style=MaterialTheme.typography.labelSmall,
+                        color=androidx.compose.ui.graphics.Color.White,
+                        modifier=Modifier.align(Alignment.BottomEnd).padding(8.dp)
+                            .background(androidx.compose.ui.graphics.Color.Black.copy(alpha=.56f),MaterialTheme.shapes.small)
+                            .padding(horizontal=6.dp,vertical=2.dp))
+                }
+                }
             }
         }
-
+        if(attachment.body.isEmpty() && LocalStamp.current.isNotBlank() &&
+            attachment.attachmentDetails.lastOrNull()?.attachmentType !in listOf(AttachmentType.IMAGE,AttachmentType.VIDEO))
+            Text(LocalStamp.current,style=MaterialTheme.typography.labelSmall)
         if (attachment.body.isNotEmpty()) {
             Spacer(Modifier.height(2.dp))
             TextBubbleContent(

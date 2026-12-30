@@ -96,12 +96,19 @@ fun CallLogItem(
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showBlockDialog by remember { mutableStateOf(false) }
     val canUseNumber = callLog.presentation == CallPresentation.ALLOWED
-    val endedByUser = stringResource(R.string.ci11_ended)
+    val endLabel = when (callLog.callType) {
+        CallType.USER_ENDED, CallType.REJECTED -> stringResource(R.string.ci_declined)
+        CallType.CANCEL_SETUP -> stringResource(R.string.ci_cancel_setup)
+        CallType.CANCEL_DIAL -> stringResource(R.string.ci_cancel_dial)
+        else -> null
+    }
     val mark = callLog.screening
     val icon = when (callLog.callType) {
         CallType.INCOMING -> R.drawable.arrow_315
         CallType.OUTGOING -> R.drawable.arrow_45
         CallType.MISSED -> R.drawable.call_missed
+        CallType.CANCEL_SETUP -> R.drawable.ci_cancel_setup
+        CallType.CANCEL_DIAL -> R.drawable.ci_cancel_dial
         CallType.USER_ENDED -> R.drawable.block
         CallType.REJECTED -> R.drawable.block
         CallType.BLOCKED -> R.drawable.ic_screened
@@ -110,6 +117,8 @@ fun CallLogItem(
     val isDarkTheme = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val iconColor = when (callLog.callType) {
         CallType.INCOMING, CallType.OUTGOING -> if (isDarkTheme) Color(0xFF81C784) else Color(0xFF2E7D32)
+        CallType.CANCEL_SETUP -> MaterialTheme.colorScheme.onSurfaceVariant
+        CallType.CANCEL_DIAL -> if (isDarkTheme) Color(0xFFFFC16B) else Color(0xFF8C5000)
         CallType.MISSED -> MaterialTheme.colorScheme.error
         CallType.USER_ENDED, CallType.REJECTED -> if (isDarkTheme) Color(0xFFFF7777) else Color(0xFFC62828)
         CallType.BLOCKED -> MaterialTheme.colorScheme.onSurfaceVariant
@@ -387,16 +396,13 @@ fun CallLogItem(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant) {
+                        if(canUseNumber && !callLog.former && mark==null) com.sosauce.cinnamon.core.ui.components.UnreadOnCall(callLog.number,callLog.id)
                         Icon(
                             painter = painterResource(if (mark == null) icon else R.drawable.ci_tile_on),
                             contentDescription = when (mark) {
                                 ScreeningMark.SILENCED -> stringResource(R.string.b5_silent)
                                 ScreeningMark.DECLINED -> stringResource(R.string.b5_reject)
-                                null -> when (callLog.callType) {
-                                    CallType.USER_ENDED -> endedByUser
-                                    CallType.REJECTED -> stringResource(R.string.decline)
-                                    else -> null
-                                }
+                                null -> endLabel
                             },
                             tint = when (mark) {
                                 ScreeningMark.SILENCED -> Color(0xFF9082FF)
@@ -409,7 +415,7 @@ fun CallLogItem(
                         Text(
                             text = buildString {
                                 append(callLog.time)
-                                if (callLog.callType == CallType.USER_ENDED) append(" · " + endedByUser)
+                                if (mark == null && endLabel != null) append(" · " + endLabel)
                                 if (callLog.duration != null && (callLog.callType == CallType.INCOMING || callLog.callType == CallType.OUTGOING)) {
                                     append(" · ")
                                     append(callLog.duration)

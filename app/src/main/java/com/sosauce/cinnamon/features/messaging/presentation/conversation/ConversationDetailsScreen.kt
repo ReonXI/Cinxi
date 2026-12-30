@@ -165,7 +165,7 @@ fun ConversationDetailsScreen(
     val pendingReply = remember(peerKey,smart,state.threadId) { mutableStateOf<ChatReference?>(null) }
     val quoteDraft = remember(state.threadId) { mutableStateOf("") }
     val stars = rememberPreference(PreferencesKeys.STARS,emptySet<String>())
-    val always by rememberPreference(PreferencesKeys.TIMES,false)
+    val always by rememberPreference(PreferencesKeys.TIMES,true)
     val listState = rememberLazyListState()
     val ink = remember(state.threadId) { InkState() }
     val sweetSelectState = rememberSweetSelectState<CuteMessage>()
@@ -283,9 +283,24 @@ fun ConversationDetailsScreen(
         else -> TopBarMode.DEFAULT
     }
 
-    LoadingBox(
-        isLoading = state.isLoading
-    ) {
+    if (state.isLoading || (messages.itemCount==0 && messages.loadState.refresh is LoadState.Loading &&
+            state.scheduledMessages.isEmpty() && state.threadId>0L)) {
+        val cover=com.sosauce.cinnamon.features.messaging.presentation.customization.conversationCover(state.threadId)
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+            if(cover.uri!=null) AsyncImage(model=cover.uri,contentDescription=null,contentScale=ContentScale.Crop,
+                modifier=Modifier.fillMaxSize().cloudy(cover.blur,cover.blur>0))
+            else com.sosauce.cinnamon.features.messaging.presentation.conversation.components.bubble.CatWallpaper(
+                com.sosauce.cinnamon.features.messaging.presentation.conversation.components.bubble.rememberPaper(state.threadId))
+            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal=16.dp,vertical=100.dp),
+                verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                repeat(3) { i ->
+                    Spacer(Modifier.align(if(i==1) Alignment.End else Alignment.Start)
+                        .fillMaxWidth(if(i==1) .45f else .62f).height(46.dp)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha=.72f),MaterialTheme.shapes.large))
+                }
+            }
+        }
+    } else {
         val screenOpenedAt = remember { System.currentTimeMillis() }
         val scheduledKeysOnOpen = remember { state.scheduledMessages.map { it.listKey }.toSet() }
         val animatedBubbleKeys = remember { mutableSetOf<String>() }
@@ -331,7 +346,10 @@ fun ConversationDetailsScreen(
                         )
                     }
                 }
-                if (topBarMode == TopBarMode.DEFAULT && !state.isShortCode) BirthdayChip(state)
+                if (topBarMode == TopBarMode.DEFAULT && !state.isShortCode) {
+                    BirthdayChip(state)
+                    com.sosauce.cinnamon.core.ui.components.MissedContext(state.participants.singleOrNull(),false)
+                }
                 }
             },
             bottomBar = {
@@ -386,7 +404,9 @@ fun ConversationDetailsScreen(
                         }
                     }
             ) {
-                AsyncImage(
+                val paper=com.sosauce.cinnamon.features.messaging.presentation.conversation.components.bubble.rememberPaper(state.threadId)
+                if(state.settings.wallpaper==null) com.sosauce.cinnamon.features.messaging.presentation.conversation.components.bubble.CatWallpaper(paper)
+                else AsyncImage(
                     model = state.settings.wallpaper,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
@@ -398,6 +418,7 @@ fun ConversationDetailsScreen(
                         )
                 )
                 CompositionLocalProvider(
+                    com.sosauce.cinnamon.features.messaging.presentation.conversation.components.bubble.LocalPaper provides paper,
                     LocalPreviews provides loadSites,
                     LocalManualSites provides (if (eligible && !loadSites) manualSites else null),
                     LocalSmartThread provides (if (smart) state.threadId else -1L),
@@ -596,7 +617,7 @@ private fun LazyItemScope.ConversationMessageItem(
                 horizontalArrangement = Arrangement.Center
             ) {
                 Text(
-                    text = message.date,
+                    text = com.sosauce.cinnamon.features.messaging.presentation.conversation.components.bubble.friendlyDate(message.timestamp),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
@@ -628,7 +649,7 @@ private fun LazyItemScope.ConversationMessageItem(
                 sandwichPosition = sandwichPosition,
                 isSelected = isSelected,
                 isGroupChat = isGroupChat,
-                isTimestampVisible = isTimestampVisible || LocalTimeMode.current,
+                isTimestampVisible = LocalTimeMode.current,
                 expanded = isTimestampVisible,
                 starred = message.starId in LocalStars.current.value,
                 account = message.subId?.let { sims[it]?.name },

@@ -4,6 +4,12 @@ package com.sosauce.cinnamon.features.messaging.presentation.conversation.compon
 
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
+import com.skydoves.cloudy.cloudy
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Badge
@@ -65,11 +71,18 @@ fun Conversation(
         )
     }
 
+    val cover=com.sosauce.cinnamon.features.messaging.presentation.customization.conversationCover(conversation.threadId)
+    val surface=MaterialTheme.colorScheme.surfaceContainerHigh
+    val tint=cover.color?.let { androidx.compose.ui.graphics.lerp(surface,it,.14f) } ?: surface
+    Box(modifier.padding(horizontal=8.dp,vertical=1.dp).clip(MaterialTheme.shapes.small).background(tint)) {
+        if(cover.uri!=null) coil3.compose.AsyncImage(
+            model=cover.uri,contentDescription=null,contentScale=androidx.compose.ui.layout.ContentScale.Crop,
+            modifier=Modifier.matchParentSize().alpha(.16f).cloudy(cover.blur,cover.blur>0))
     CuteListItem(
         onClick = onClick,
         onLongClick = onLongClick,
-        modifier = modifier.padding(horizontal = 8.dp,vertical = 1.dp),
-        backgroundColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier,
+        backgroundColor = Color.Transparent,
         shape = MaterialTheme.shapes.small,
         leadingContent = {
             AnimatedSelectedIcon(
@@ -104,12 +117,13 @@ fun Conversation(
                         text = listOfNotNull(
                             conversation.participants.singleOrNull()?.takeIf { it.contactId != null }?.let {
                                 com.sosauce.cinnamon.core.utils.numberDisplay(it.rawNumber).flag.takeIf { flag -> flag.isNotEmpty() }
-                            }, conversation.date
+                            }, if(conversation.lastActivity>0) com.sosauce.cinnamon.features.messaging.presentation.conversation.components.bubble.friendlyDate(conversation.lastActivity,true) else conversation.date
                         ).joinToString(" "),
                         style = MaterialTheme.typography.labelMedium.copy(
                             color = if (conversation.read) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onBackground
                         )
                     )
+                    com.sosauce.cinnamon.core.ui.components.MissedContext(conversation.participants.singleOrNull(),true)
                     if (!conversation.read) {
                         Badge(
                             containerColor = MaterialTheme.colorScheme.primary,
@@ -193,6 +207,4 @@ fun Conversation(
     }
 
 }
-
-
-
+}

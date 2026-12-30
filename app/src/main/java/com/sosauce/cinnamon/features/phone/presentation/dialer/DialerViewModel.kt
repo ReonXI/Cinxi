@@ -24,6 +24,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
@@ -59,6 +60,7 @@ class DialerViewModel(
     private val searchQuery = snapshotFlow { textFieldState.text.toString() }
         .debounce { if (it.isBlank()) 0L else 180L }
         .distinctUntilChanged()
+        .shareIn(viewModelScope,SharingStarted.WhileSubscribed(0,0),replay = 1)
 
     /**
      * Ids of the contacts matching the typed number (or its T9 name), null when nothing is typed
@@ -66,16 +68,18 @@ class DialerViewModel(
     private val searchResults: Flow<Set<Long>?> = combine(
         searchQuery,
         userPreferences.enableT9Dialing
-    ) { query, t9 -> query to t9 }
+    ) { query, t9 -> if (query.isBlank()) null else t9 }
         .distinctUntilChanged()
-        .flatMapLatest { (query, t9) ->
-            if (query.isEmpty()) {
-                flowOf(null)
-            } else {
-                // refresh results when contacts change
-                contactsRepository
-                    .observeContactChanges()
-                    .mapLatest { contactsRepository.searchDialpadContactIds(query, t9) }
+        .flatMapLatest { t9 ->
+            if (t9 == null) flowOf<Set<Long>?>(null)
+            else {
+                val index = contactsRepository.observeContactChanges()
+                    .mapLatest { contactsRepository.dialIndex(t9) }
+                combine(index,searchQuery) { data, query -> data to query }
+                    .mapLatest { (data,query) ->
+                        if (query.isBlank()) null
+                        else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { data.matches(query) }
+                    }
             }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
@@ -128,7 +132,7 @@ class DialerViewModel(
             is DialerAction.CallNumber -> {
                 viewModelScope.launch {
                     when (val result = callLauncher.launchCall(
-                        action.number,
+                        action.number,forcedHandle = action.account,
                         confirmation = callConfirmation,
                         trigger = action.trigger
                     )) {
@@ -174,7 +178,7 @@ data class DialerState(
 )
 
 sealed interface DialerAction {
-    data class CallNumber(val number: String, val trigger: CallTrigger = CallTrigger.EXPLICIT) : DialerAction
+    data class CallNumber(val number: String, val trigger: CallTrigger = CallTrigger.EXPLICIT, val account: android.telecom.PhoneAccountHandle? = null) : DialerAction
     data class PickSim(val sim: SimChoice) : DialerAction
     data object DismissSimPicker : DialerAction
 }
