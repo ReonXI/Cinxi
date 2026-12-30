@@ -1,7 +1,7 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name" translatable="false">Cinxi</string>
     <string name="empty" />
-    <string name="cinnamon_by_sosauce">Cinnamon de sosauce</string>
+    <string name="upstream_credit">Cinnamon de sosauce</string>
     <string name="version">Versión</string>
     <string name="check_updates">Buscar actualizaciones</string>
     <string name="support">Soporte</string>
@@ -395,7 +395,7 @@
     <string name="timeout_short_5_minutes">5 min</string>
     <string name="timeout_short_15_minutes">15 min</string>
     <string name="use_biometrics">Usar biometría</string>
-    <string name="cinnamon_locked">Cinxi está bloqueada</string>
+    <string name="cinxi_locked">Cinxi está bloqueada</string>
     <string name="enter_pin">Introduce tu PIN</string>
     <string name="verify_its_you">Verifica que eres tú</string>
     <string name="verify_its_you_desc">Confirma para cambiar los ajustes de bloqueo de la aplicación</string>
@@ -410,7 +410,7 @@
     <string name="forgot_pin_title">¿Has olvidado tu PIN?</string>
     <string name="forgot_pin_desc">Por tu privacidad, no hay forma de recuperarlo. Para volver a usar Cinxi, borra sus datos desde los ajustes del teléfono (Información de la aplicación › Almacenamiento › Borrar almacenamiento). Tus mensajes, contactos y llamadas los guarda Android y están a salvo, pero se restablecerán los ajustes propios de Cinxi.</string>
     <string name="open_app_info">Abrir información de la aplicación</string>
-    <string name="unlock_cinnamon">Desbloquear Cinxi</string>
+    <string name="unlock_cinxi">Desbloquear Cinxi</string>
     <string name="use_pin">Usar PIN</string>
     <string name="delete_digit">Borrar dígito</string>
     <string name="confirm">Confirmar</string>

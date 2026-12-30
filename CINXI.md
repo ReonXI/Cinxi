@@ -2,12 +2,23 @@
 
 This personal fork continues Cinnamon Privacy Alpha 2. The original GPL license and upstream credits are included. Changes were made with AI assistance.
 
-## Update the existing installation
+## Patch 61 installation
 
-1. Back up important data first. Keep the current app installed.
-2. Extract this archive to a new folder. Open the Cinxi folder containing settings.gradle.kts in Android Studio.
-3. Sync using compile SDK 37.2. This release selects Android Gradle plugin 9.4.0 for the Studio version that reported that limit. The Gradle wrapper is unchanged.
-4. Use the same build variant and signing key as your working build. For a normal Android Studio debug build, use the same Windows user and PC, select your phone and press Shift + F10. The application ID remains com.sosauce.cinnamon.privacy with the usual .debug suffix for debug builds. If Android reports a signature mismatch, stop and locate the old signing key. Uninstalling can erase local data.
+This build installs separately from earlier versions. Release uses `com.cinxi.app`. Smooth and Debug use `com.cinxi.app.debug`.
+
+1. Keep your old installation. Export Notes and private contacts before switching. App-private files, PIN settings, scheduled tasks and preferences do not transfer automatically.
+2. Open this project in Android Studio and sync. Use the default launch activity or `com.cinxi.app.app.MainActivity` if a previously saved run configuration points to an old activity.
+3. Open the new app and check its identity before assigning default phone, SMS and call screening roles. Review permissions, private data and scheduled messages before retiring the old installation. Avoid duplicating scheduled sends.
+4. Future updates must keep the same application ID and signing key.
+
+### Moving from Cinnamon or an older Cinxi
+
+- Before changing default apps, export contacts (VCF), messages and calls (separate JSON files) in the old app. Keep backups private. In earlier Cinxi also export blocked numbers and use Notes → ⋮ → Export notes and files.
+- In the new app open Settings → Backup & restore → Move to Cinxi. Check existing phone records first. Use Skip existing in each preview. A matching call can recover an empty note. Matching contacts are skipped, so compare fields before removing the original.
+- Check a few old conversations, attachments, calls, recordings and notes. MMS metadata does not restore the media itself. Check Me, former numbers and memorial details separately. Local self-chats, settings, PIN, scheduled sends and reminder jobs are outside these imports. Keep the old installation if anything is missing. Cancel old scheduled sends before recreating them.
+- The new Smooth build uses `com.cinxi.app.debug`. The two launcher labels may look identical.
+
+Earlier installation instructions below apply only to those historical releases.
 
 ## Beta 22 • 1.6.0-cinxi-beta.22 (55)
 
@@ -162,7 +173,7 @@ Drawing dependency [Sketchbook Compose](https://github.com/GetStream/sketchbook-
 
 ## Beta 6 • 1.6.0-cinxi-beta.6 (39)
 
-Extract the changes ZIP over an unchanged Beta 5 project. For earlier versions use the full source. Keep the existing signing key and variant. Set the Android Studio launch target to Specified Activity and enter `com.sosauce.cinnamon.app.MainActivity` if Studio tries a disabled launcher alias.
+Extract the changes ZIP over an unchanged Beta 5 project. For earlier versions use the full source. Keep the existing signing key and variant. Set the Android Studio launch target to Specified Activity and enter `com.cinxi.app.app.MainActivity` if Studio tries a disabled launcher alias.
 
 ### Messages
 
@@ -185,7 +196,7 @@ Check an update over Beta 5 with both SIMs, a private conversation on the lock s
 
 ## Beta 5 • 1.6.0-cinxi-beta.5 (38)
 
-Apply the changes ZIP over Beta 4 only, or open the full source. Keep the same signing key and variant. If Android Studio targets RegularLauncher while the quiet icon is active, choose Specified Activity and enter `com.sosauce.cinnamon.app.MainActivity`.
+Apply the changes ZIP over Beta 4 only, or open the full source. Keep the same signing key and variant. If Android Studio targets RegularLauncher while the quiet icon is active, choose Specified Activity and enter `com.cinxi.app.app.MainActivity`.
 
 - Appearance → App theme offers Cinxi and System. The violet theme uses #9082FF icons, layered surfaces, rounded shapes and distinct title weights. Display mode still controls light, dark and AMOLED.
 - Calls shows the SIM nickname next to the time. If Android cannot match a line, the label reads SIM unknown. Use the three-dot menu for contact details.
@@ -477,6 +488,6 @@ For an existing Alpha 5, 6 or 7 checkout with the cumulative repair archive, ext
 
 ## Verification
 
-Static XML, resource and shortcut checks are in scripts/check-source.py. Standalone Kotlin tests in scripts/CinxiChecks.kt compile alongside Cinxi.kt, HomeCountry.kt, KeywordMatcher.kt, CallingPlans.kt and NumberDisplay.kt from app/src/main/java/com/sosauce/cinnamon/core/utils. These checks do not build the Android app.
+Static XML, resource and shortcut checks are in scripts/check-source.py. Standalone Kotlin tests in scripts/CinxiChecks.kt compile alongside Cinxi.kt, HomeCountry.kt, KeywordMatcher.kt, CallingPlans.kt and NumberDisplay.kt from app/src/main/java/com/cinxi/app/core/utils. These checks do not build the Android app.
 
 On the phone, use test contacts to check both SIM choices, Me and favorites, block and unblock a pinned conversation, search for an archived message, and export a test contact and call note. Check an Arabic SMS containing a Latin URL and a phone number. Use only familiar carrier codes since some codes can change service settings. No Android build or device test was performed for this release.

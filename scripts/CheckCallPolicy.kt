@@ -1,4 +1,4 @@
-package com.sosauce.cinnamon.core.utils
+package com.cinxi.app.core.utils
 
 // Run with CallPolicy.kt and ScreeningSummary.kt on a plain Kotlin/JVM compiler. No Android or personal data.
 fun main() {

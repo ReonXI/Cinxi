@@ -1,4 +1,4 @@
-import com.sosauce.cinnamon.core.utils.*
+import com.cinxi.app.core.utils.*
 
 fun main() {
     val now = RETENTION_MS * 2

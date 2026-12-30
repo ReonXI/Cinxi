@@ -1,4 +1,4 @@
-import com.sosauce.cinnamon.features.messaging.data.model.*
+import com.cinxi.app.features.messaging.data.model.*
 
 fun main() {
     fun file(name: String?, mime: String, ext: String? = null) = partName(name,mime,"Attachment",ext)

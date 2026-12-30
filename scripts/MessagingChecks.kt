@@ -1,4 +1,4 @@
-import com.sosauce.cinnamon.features.messaging.data.repository.MessageFilter
+import com.cinxi.app.features.messaging.data.repository.MessageFilter
 import java.io.File
 import java.time.*
 

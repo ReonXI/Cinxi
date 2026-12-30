@@ -1,4 +1,4 @@
-package com.sosauce.cinnamon.features.messaging.domain
+package com.cinxi.app.features.messaging.domain
 fun main() {
     check(delayMinutes(null,900000) == null)
     check(delayMinutes(1,120000) == null)
@@ -9,7 +9,7 @@ fun main() {
     check(verificationCode("رمز التحقق هو ٠١٢٣٤٥") == "012345")
     check(verificationCode("كود التفعيل ۱۲۳۴") == "1234")
     check(verificationCode("كود *121*1234#") == null)
-    check(com.sosauce.cinnamon.features.messaging.domain.messageServices("للتفعيل *١٢١#") == listOf("*121#"))
+    check(com.cinxi.app.features.messaging.domain.messageServices("للتفعيل *١٢١#") == listOf("*121#"))
     check(verificationCode("Your code is 003156") == "003156")
     check(verificationCode("رمز 0971") == "0971")
     check(verificationCode("OTP 1245 or 1984") == null)
@@ -20,5 +20,10 @@ fun main() {
     check(requiresConfirmation(1,1,1,false))
     check(requiresConfirmation(1,0,2,true))
     check(!requiresConfirmation(1,0,2,false))
-    println("16 message checks passed")
+    check(verificationCode("Passe: <2294>, numéro <xxx1>")=="2294")
+    check(verificationCode("Code <xxx1>")==null)
+    check(verificationCode("Votre code 004381. Assistance 70123456")=="004381")
+    check(phoneActions("Assistance 70123456",null)==listOf("70123456"))
+    check(phoneActions("Date: 03-12-26 21:26",null).isEmpty())
+    println("21 message checks passed")
 }

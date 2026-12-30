@@ -1,4 +1,4 @@
-package com.sosauce.cinnamon.core.telephony.message
+package com.cinxi.app.core.telephony.message
 
 fun main() {
     val both = setOf(1, 2)

@@ -1,6 +1,6 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="empty" />
-    <string name="cinnamon_by_sosauce">Cinnamon от sosauce</string>
+    <string name="upstream_credit">Cinnamon от sosauce</string>
     <string name="version">Версия</string>
     <string name="check_updates">Проверить обновления</string>
     <string name="support">Поддержка</string>
@@ -409,7 +409,7 @@
     <string name="timeout_short_5_minutes">5 мин</string>
     <string name="timeout_short_15_minutes">15 мин</string>
     <string name="use_biometrics">Вход по биометрии</string>
-    <string name="cinnamon_locked">Приложение заблокировано</string>
+    <string name="cinxi_locked">Приложение заблокировано</string>
     <string name="enter_pin">Введите PIN-код</string>
     <string name="verify_its_you">Подтвердите личность</string>
     <string name="verify_its_you_desc">Для изменения настроек защиты подтвердите вход</string>
@@ -424,7 +424,7 @@
     <string name="forgot_pin_title">Забыли PIN-код?</string>
     <string name="forgot_pin_desc">В целях конфиденциальности восстановить PIN-код нельзя. Чтобы снова пользоваться Cinxi, очистите данные приложения в настройках системы («О приложении» › «Хранилище» › «Очистить хранилище»). Ваши сообщения, контакты и журнал вызовов хранятся в системе Android и не пострадают, но настройки самого Cinxi сбросятся.</string>
     <string name="open_app_info">О приложении</string>
-    <string name="unlock_cinnamon">Разблокировать Cinxi</string>
+    <string name="unlock_cinxi">Разблокировать Cinxi</string>
     <string name="use_pin">Ввести PIN-код</string>
     <string name="delete_digit">Удалить цифру</string>
     <string name="confirm">Подтвердить</string>

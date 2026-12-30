@@ -1,4 +1,4 @@
-import com.sosauce.cinnamon.features.contacts.data.repository.contactWindow
+import com.cinxi.app.features.contacts.data.repository.contactWindow
 
 fun main() {
     for (size in listOf(0,1,23,24,25,48,49,257,10_000)) {

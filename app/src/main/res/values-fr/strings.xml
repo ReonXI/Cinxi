@@ -1,6 +1,6 @@
 <resources>
     <string name="empty" />
-    <string name="cinnamon_by_sosauce">Cinnamon par sosauce</string>
+    <string name="upstream_credit">Cinnamon par sosauce</string>
     <string name="version">Version</string>
     <string name="check_updates">Vérifier les mises à jour</string>
     <string name="support">Assistance</string>
@@ -378,7 +378,7 @@
     <string name="timeout_short_5_minutes">5 min</string>
     <string name="timeout_short_15_minutes">15 min</string>
     <string name="use_biometrics">Utiliser la biométrie</string>
-    <string name="cinnamon_locked">Cinxi est verrouillé</string>
+    <string name="cinxi_locked">Cinxi est verrouillé</string>
     <string name="enter_pin">Saisissez votre PIN</string>
     <string name="verify_its_you">Vérifiez votre identité</string>
     <string name="verify_its_you_desc">Confirmez pour modifier les paramètres de verrouillage</string>
@@ -393,7 +393,7 @@
     <string name="forgot_pin_title">Vous avez oublié votre PIN ?</string>
     <string name="forgot_pin_desc">Pour votre confidentialité, il n\'existe aucun moyen de le récupérer. Pour réutiliser Cinxi, effacez ses données depuis les paramètres de votre téléphone (Infos sur l\'application › Stockage › Effacer le stockage). Vos messages, contacts et appels sont conservés par Android et restent en sécurité, mais les paramètres propres à Cinxi seront réinitialisés.</string>
     <string name="open_app_info">Ouvrir les infos de l\'application</string>
-    <string name="unlock_cinnamon">Déverrouiller Cinxi</string>
+    <string name="unlock_cinxi">Déverrouiller Cinxi</string>
     <string name="use_pin">Utiliser le PIN</string>
     <string name="delete_digit">Supprimer le chiffre</string>
     <string name="confirm">Confirmer</string>

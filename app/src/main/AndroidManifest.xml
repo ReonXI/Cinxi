@@ -61,7 +61,7 @@
 
 
     <application
-        android:name=".app.CinnamonApplication"
+        android:name=".app.CinxiApplication"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
@@ -266,7 +266,7 @@
 
         <receiver
             android:name="com.klinker.android.send_message.SentReceiver"
-            android:taskAffinity="cinnamon.SMS_SENT" />
+            android:taskAffinity="${applicationId}.SMS_SENT" />
 
         <receiver
             android:name=".core.system.receivers.DeliveryReportsReceiver"
@@ -293,7 +293,7 @@
 
         <receiver
             android:name="com.klinker.android.send_message.DeliveredReceiver"
-            android:taskAffinity="cinnamon.SMS_DELIVERED" />
+            android:taskAffinity="${applicationId}.SMS_DELIVERED" />
         <!-- Your custom receiver which is child of com.klinker.android.send_message.MmsSentReceiver -->
         <receiver
             android:name=".core.system.receivers.CuteMmsSentReceiver"

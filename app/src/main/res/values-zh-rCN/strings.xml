@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="empty" />
-    <string name="cinnamon_by_sosauce">Cinnamon由sosauce出品</string>
+    <string name="upstream_credit">Cinnamon由sosauce出品</string>
     <string name="version">版本</string>
     <string name="check_updates">检查更新</string>
     <string name="support">支持</string>
@@ -378,7 +378,7 @@
     <string name="timeout_short_5_minutes">5分</string>
     <string name="timeout_short_15_minutes">15分</string>
     <string name="use_biometrics">使用生物识别</string>
-    <string name="cinnamon_locked">Cinxi已锁定</string>
+    <string name="cinxi_locked">Cinxi已锁定</string>
     <string name="enter_pin">输入PIN码</string>
     <string name="verify_its_you">验证身份</string>
     <string name="verify_its_you_desc">确认后才能更改应用锁设置</string>
@@ -393,7 +393,7 @@
     <string name="forgot_pin_title">忘记PIN码了？</string>
     <string name="forgot_pin_desc">为了你的隐私，PIN码无法找回。想再次使用Cinxi，请在手机设置里清除它的数据（应用信息 › 存储 › 清除存储）。短信、联系人和通话记录由Android保存，不会丢失，但Cinxi自己的设置会被重置。</string>
     <string name="open_app_info">打开应用信息</string>
-    <string name="unlock_cinnamon">解锁Cinxi</string>
+    <string name="unlock_cinxi">解锁Cinxi</string>
     <string name="use_pin">使用PIN码</string>
     <string name="delete_digit">删除数字</string>
     <string name="confirm">确认</string>

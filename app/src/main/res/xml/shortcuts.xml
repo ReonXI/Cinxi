@@ -6,8 +6,8 @@
         android:shortcutShortLabel="@string/messages">
         <intent
             android:action="messages"
-            android:targetPackage="com.sosauce.cinnamon.privacy"
-            android:targetClass="com.sosauce.cinnamon.app.MainActivity" />
+            android:targetPackage="com.cinxi.app"
+            android:targetClass="com.cinxi.app.app.MainActivity" />
         <categories android:name="android.shortcut.conversation" />
         <capability-binding android:key="message" />
     </shortcut>
@@ -19,8 +19,8 @@
         android:shortcutShortLabel="@string/contacts">
         <intent
             android:action="contacts"
-            android:targetPackage="com.sosauce.cinnamon.privacy"
-            android:targetClass="com.sosauce.cinnamon.app.MainActivity" />
+            android:targetPackage="com.cinxi.app"
+            android:targetClass="com.cinxi.app.app.MainActivity" />
         <categories android:name="android.shortcut.conversation" />
         <capability-binding android:key="contacts" />
     </shortcut>
@@ -32,8 +32,8 @@
         android:shortcutShortLabel="@string/dialer">
         <intent
             android:action="dialpad"
-            android:targetPackage="com.sosauce.cinnamon.privacy"
-            android:targetClass="com.sosauce.cinnamon.app.MainActivity" />
+            android:targetPackage="com.cinxi.app"
+            android:targetClass="com.cinxi.app.app.MainActivity" />
         <categories android:name="android.shortcut.conversation" />
         <capability-binding android:key="dialpad" />
     </shortcut>

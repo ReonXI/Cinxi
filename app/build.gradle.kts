@@ -21,7 +21,7 @@ androidComponents {
 }
 
 android {
-    namespace = "com.sosauce.cinnamon"
+    namespace = "com.cinxi.app"
     compileSdk {
         version = release(37) {
             minorApiLevel = 2
@@ -30,7 +30,7 @@ android {
 
 
     defaultConfig {
-        applicationId = "com.sosauce.cinnamon.privacy"
+        applicationId = "com.cinxi.app"
         minSdk = 26
         targetSdk = 37
         versionCode = 55

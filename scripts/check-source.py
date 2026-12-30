@@ -3,7 +3,7 @@ from pathlib import Path
 import re, xml.etree.ElementTree as ET
 root=Path(__file__).resolve().parents[1]
 main=root/'app/src/main'
-src=main/'java/com/sosauce/cinnamon'
+src=main/'java/com/cinxi/app'
 res=main/'res'
 xml=list((root/'app/src').rglob('*.xml'))
 for p in xml: ET.parse(p)
@@ -18,7 +18,8 @@ for p in src.rglob('*.kt'):
 for variant,suffix in [('main',''),('debug','.debug'),('smooth','.debug')]:
  shortcuts=ET.parse(root/f'app/src/{variant}/res/xml/shortcuts.xml')
  for intent in shortcuts.iter('intent'):
-  assert intent.get('{http://schemas.android.com/apk/res/android}targetPackage')=='com.sosauce.cinnamon.privacy'+suffix
+  assert intent.get('{http://schemas.android.com/apk/res/android}targetClass')=='com.cinxi.app.app.MainActivity'
+  assert intent.get('{http://schemas.android.com/apk/res/android}targetPackage')=='com.cinxi.app'+suffix
 for f in ['SmsReceiver','MmsReceiver']:
  s=(src/f'core/system/receivers/{f}.kt').read_text()
  assert s.index('quarantineThread') < s.index('sendOrAppendMessageNotification')
@@ -51,7 +52,7 @@ print('Import, notification routing, rule order and icon cache checks passed.')
 
 utils = src / 'core/utils'
 plans = (utils / 'CallingPlans.kt').read_text()
-assert 'package com.sosauce.cinnamon.core.utils' in plans
+assert 'package com.cinxi.app.core.utils' in plans
 assert 'object CallingPlans' in plans and 'fun parse(' in plans
 assert 'fun normalizeLocalBook(' in (src / 'settings/LocalNumberReview.kt').read_text()
 print('Number display and contact settings dependencies present.')
@@ -69,7 +70,7 @@ handler = (src/'core/system/receivers/MissedCallReceiver.kt').read_text()
 assert 'count == 0' in handler and 'manager.cancel(CHANNEL, ID)' in handler
 assert 'isDefaultDialerApp' in handler and 'Intent(c, MainActivity::class.java)' in handler
 assert 'APP_LOCK_ENABLED' in handler and 'VISIBILITY_PRIVATE' in handler
-assert 'MissedCalls.channel(this)' in (src/'app/CinnamonApplication.kt').read_text()
+assert 'MissedCalls.channel(this)' in (src/'app/CinxiApplication.kt').read_text()
 assert 'MissedCalls.OPEN' in (src/'app/navigation/Navigation.kt').read_text()
 assert 'onNewIntent' in (src/'app/MainActivity.kt').read_text()
 assert 'cinxi://thread/' in manager and 'threadOpen(threadId)' in manager
@@ -104,7 +105,7 @@ assert 'it[PreferencesKeys.SIM_ALERT] != false' in sim
 assert 'data.first()[PreferencesKeys.SIM_ALERT] == false' in sim
 assert 'if (!access) return@collectLatest' in sim
 guide=(src/'settings/Discover.kt').read_text()
-assert guide.count('    Topic(')==6 and 'HorizontalPager(' in guide
+assert guide.count('    Topic(')==8 and 'BatteryReview()' in guide and 'CallAlertChecks(fullScreen)' in guide and 'HorizontalPager(' in guide
 report=(src/'settings/BlockReport.kt').read_text()
 assert 'Role.RadioButton' in report and 'selectableGroup()' in report
 assert 'putBoolean("notify",enabled).putBoolean("bursts",burstOnly)' in report
@@ -250,7 +251,7 @@ print('Beta 7 navigation, dial guard, sketches, event drafts, preview guards, re
 # Beta 8
 detail8 = single('ConversationDetailsScreen')
 assert 'verticalArrangement = Arrangement.Top' in detail8 and 'options != null' in detail8
-assert 'copy(service)' not in detail8 and 'navigate(Screen.Dialer(service))' in detail8
+assert 'copy(service)' in detail8 and 'navigate(Screen.Dialer(service))' in detail8
 assert 'backgroundColor = Color.Transparent' in single('SketchShelf') and 'b8_hide' in single('SketchShelf')
 assert 'garena' not in single('SenderDirectory').lower()
 assert 'b8_delete' in single('DeleteConversationsDialog')

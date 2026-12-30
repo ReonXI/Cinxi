@@ -1,7 +1,7 @@
 """Exercise the shipping SQLite DDL with synthetic contacts, without an Android device."""
 import pathlib,sqlite3,re
 root=pathlib.Path(__file__).resolve().parents[1]
-src=root/'app/src/main/java/com/sosauce/cinnamon'
+src=root/'app/src/main/java/com/cinxi/app'
 s=(src/'core/book/PrivateBook.kt').read_text()
 schema=s.split('override fun onCreate(db: SQLiteDatabase) {',1)[1].split('\n    }\n}',1)[0]
 db=sqlite3.connect(':memory:')
