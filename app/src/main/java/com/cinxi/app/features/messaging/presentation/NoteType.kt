@@ -169,13 +169,13 @@ internal fun TypeTools(value:TextFieldValue,runs:List<TypeRun>,font:Int,typing:T
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun PenButton(active:Boolean,enabled:Boolean,tap:()->Unit,hold:()->Unit) {
+internal fun PenButton(pen:Pen,active:Boolean,enabled:Boolean,tap:()->Unit,hold:()->Unit) {
     val colors=MaterialTheme.colorScheme
     Box(Modifier.size(48.dp).background(if(active) colors.primaryContainer else Color.Transparent,
         androidx.compose.foundation.shape.CircleShape).combinedClickable(enabled=enabled,
         onLongClickLabel=stringResource(R.string.ten_brushes),onLongClick=hold,onClick=tap),
         contentAlignment=Alignment.Center) {
-        Icon(painterResource(R.drawable.draw),stringResource(R.string.ten_markup14),
+        ToolSilhouette(pen.kind,stringResource(R.string.ten_markup14),resting=true,
             tint=if(active) colors.onPrimaryContainer else colors.onSurface)
     }
 }

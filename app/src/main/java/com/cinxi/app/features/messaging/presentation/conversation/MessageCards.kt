@@ -16,8 +16,8 @@ import androidx.compose.ui.unit.dp
 import com.cinxi.app.R
 import java.time.*
 
-private val dateToken = Regex("""(?iu)(?<![\p{L}0-9])(?:[0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{1,2}[/.-][0-9]{1,2}(?:[/.-](?:[0-9]{4}|[0-9]{2}))?|today|tomorrow|demain|aujourd'hui|ghodwa|غدا|غدًا|اليوم|غدوة)(?![\p{L}0-9])""")
-private val timeToken = Regex("""(?i)(?<![0-9])([01]?[0-9]|2[0-3])(?:(?::|h)([0-5][0-9])|h\b|(?=\s*[ap]m\b))\s*([ap]m)?(?![0-9])""")
+internal val dateToken = Regex("""(?iu)(?<![\p{L}0-9])(?:[0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{1,2}[/.-][0-9]{1,2}(?:[/.-](?:[0-9]{4}|[0-9]{2}))?|today|tomorrow|demain|aujourd'hui|ghodwa|غدا|غدًا|اليوم|غدوة)(?![\p{L}0-9])""")
+internal val timeToken = Regex("""(?i)(?<![0-9])([01]?[0-9]|2[0-3])(?:(?::|h)([0-5][0-9])|h\b|(?=\s*[ap]m\b))\s*([ap]m)?(?![0-9])""")
 private val webToken = Regex("""(?i)(?<![\p{L}0-9@._/-])(?:https?://[^\s<>"']+|(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}(?![a-z0-9_@-])(?:[/?#][^\s<>"']*)?)""")
 internal data class EventDraft(val day: LocalDate,val clock: LocalTime?,val title: String,val location: String?)
 internal fun eventDraft(body: String, today: LocalDate): EventDraft? {
@@ -83,22 +83,26 @@ internal fun EventChip(draft: EventDraft, birthday: Boolean, favorite: Boolean =
     } ?: "")
     val label = if (birthday) stringResource(R.string.b9_birthday,draft.title,stamp) else stamp
     AssistChip(modifier = Modifier.padding(horizontal = 16.dp),colors=AssistChipDefaults.assistChipColors(containerColor=MaterialTheme.colorScheme.surfaceContainerHigh),onClick = {
-        val allDay = draft.clock == null
-        val start = draft.day.atTime(draft.clock ?: LocalTime.MIDNIGHT)
-            .atZone(if (allDay) ZoneOffset.UTC else ZoneId.systemDefault())
-        val intent = Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI).apply {
-            putExtra(CalendarContract.Events.TITLE,if (birthday) c.getString(R.string.b9_title,draft.title) else draft.title.ifBlank { c.getString(R.string.b7_event) })
-            putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME,start.toInstant().toEpochMilli())
-            putExtra(CalendarContract.EXTRA_EVENT_END_TIME,(if (allDay) start.plusDays(1) else start.plusHours(1)).toInstant().toEpochMilli())
-            putExtra(CalendarContract.EXTRA_EVENT_ALL_DAY,allDay)
-            draft.location?.let { putExtra(CalendarContract.Events.EVENT_LOCATION,it) }
-        }
-        try { c.startActivity(intent) } catch (_: android.content.ActivityNotFoundException) {
-            Toast.makeText(c,R.string.b7_calendar_missing,Toast.LENGTH_SHORT).show()
-        }
+        openCalendarDraft(c,draft,birthday)
     },leadingIcon = { Icon(androidx.compose.ui.res.painterResource(if (birthday) R.drawable.cake else R.drawable.event),
         stringResource(R.string.add_event),Modifier.size(18.dp)) },
         label = { Text(if (favorite) "★ $label" else label,maxLines = if (birthday) 2 else 1,overflow = TextOverflow.Ellipsis) })
+}
+
+internal fun openCalendarDraft(c:android.content.Context,draft:EventDraft,birthday:Boolean=false) {
+    val allDay = draft.clock == null
+    val start = draft.day.atTime(draft.clock ?: LocalTime.MIDNIGHT)
+        .atZone(if (allDay) ZoneOffset.UTC else ZoneId.systemDefault())
+    val intent = Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI).apply {
+        putExtra(CalendarContract.Events.TITLE,if (birthday) c.getString(R.string.b9_title,draft.title) else draft.title.ifBlank { c.getString(R.string.b7_event) })
+        putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME,start.toInstant().toEpochMilli())
+        putExtra(CalendarContract.EXTRA_EVENT_END_TIME,(if (allDay) start.plusDays(1) else start.plusHours(1)).toInstant().toEpochMilli())
+        putExtra(CalendarContract.EXTRA_EVENT_ALL_DAY,allDay)
+        draft.location?.let { putExtra(CalendarContract.Events.EVENT_LOCATION,it) }
+    }
+    try { c.startActivity(intent) } catch (_: android.content.ActivityNotFoundException) {
+        Toast.makeText(c,R.string.b7_calendar_missing,Toast.LENGTH_SHORT).show()
+    }
 }
 
 internal fun siteUrls(body: String): List<String> =

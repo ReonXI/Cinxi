@@ -30,7 +30,7 @@ import androidx.compose.ui.graphics.toArgb
 
 internal val swatches = listOf(Color.Unspecified,Color(0xFF9082FF),Color(0xFF3BBFA4),Color(0xFFF49773),
     Color(0xFFFFCD54),Color(0xFFEE79AA),Color(0xFF4397F7),Color.White,Color.Black)
-internal data class Pen(val kind: Int = 0,val color: Int = 0,val tone:Tone?=null,val weight:Int=1)
+internal data class Pen(val kind: Int = 0,val color: Int = 0,val tone:Tone?=null,val weight:Int=1,val previousInk:Int=0)
 private data class Stroke(val points: List<Offset>,val pen: Pen,val id: Long = 0L): List<Offset> by points
 private fun List<Offset>.restyle(points: List<Offset>) = (this as? Stroke)?.copy(points=points) ?: Stroke(points,Pen())
 // Clip each segment against the eraser disk, including long segments with no
@@ -157,6 +157,9 @@ private fun readBook(file: File, wall: Boolean = false): Book {
         data.optDouble("ratio",-1.0).toFloat().takeIf { it.isFinite() && it in 0f..40f } ?: -1f)
 }
 
+internal fun Offset.wobbleAt(i:Int,frame:Int,amount:Float) =
+    Offset(x+amount*kotlin.math.sin(i*1.5f+frame),y+amount*kotlin.math.cos(i*2.1f-frame))
+
 private fun Book.shakes() = wobble || pages.any { page -> page.any { (it as? Stroke)?.pen?.kind == 3 } }
 
 @Composable
@@ -171,7 +174,8 @@ private fun Paper(book: Book,index: Int,play: Boolean,modifier: Modifier,stroke:
         val page = book.pages[if (play && book.playable()) f%book.pages.size else index]
         fun point(p: Offset,i: Int,shake: Boolean): Offset {
             val wobble = if (book.wobble || shake) 1.3.dp.toPx() else 0f
-            return Offset(p.x*size.width+wobble*kotlin.math.sin(i*1.5f+f),p.y*size.height+wobble*kotlin.math.cos(i*2.1f-f))
+            val point=Offset(p.x*size.width,p.y*size.height)
+            return if(wobble==0f) point else point.wobbleAt(i,f,wobble)
         }
         fun drawLineStrip(line: List<Offset>,ghost: Boolean = false) {
             val style = (line as? Stroke)?.pen ?: Pen()
@@ -406,7 +410,7 @@ internal fun FlipEditor(file: File,wall: Boolean,handwriting: Boolean,
             }
             Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically) {
-                PenButton(!pan,editable,{ pan = !pan; options = false },{ options = !options; pan = false })
+                PenButton(pen,!pan,editable,{ pan = !pan; options = false },{ options = !options; pan = false })
                 IconButton(enabled = editable && undo.isNotEmpty(),onClick = {
                     redo.add(book to index)
                     val last = undo.removeAt(undo.lastIndex)

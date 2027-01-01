@@ -6,6 +6,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke as Outline
@@ -19,34 +21,101 @@ internal val Pen.erasing get() = kind in 4..5
 internal val Pen.factor get() = when (weight) { 0 -> .58f; 2 -> 1.7f; else -> 1f }
 
 @Composable
-private fun Nib(kind: Int, ink: Color, label: String) {
-    val shell = MaterialTheme.colorScheme.onSurfaceVariant
-    Canvas(Modifier.size(32.dp,38.dp).semantics { contentDescription = label }) {
-        val w=size.width
-        val h=size.height
-        fun shape(vararg xy: Float): Path = Path().apply {
-            moveTo(xy[0]*w, xy[1]*h)
-            for (i in 2 until xy.size step 2) lineTo(xy[i]*w,xy[i+1]*h)
-            close()
+internal fun ToolSilhouette(kind:Int,label:String,tint:Color,resting:Boolean=false) {
+    val icon=Modifier.size(if(resting) 24.dp else 28.dp).semantics { contentDescription=label }
+    Canvas(icon) {
+        val u=size.minDimension/24f
+        fun polygon(vararg p:Float) {
+            val path=Path()
+            path.moveTo(p[0]*u,p[1]*u)
+            for(i in 2 until p.size step 2) path.lineTo(p[i]*u,p[i+1]*u)
+            path.close()
+            drawPath(path,tint)
         }
-        when(kind) {
-            4,5 -> {
-                drawPath(shape(.15f,.3f,.35f,.08f,.87f,.36f,.66f,.62f),ink)
-                drawPath(shape(.15f,.3f,.66f,.62f,.46f,.92f,0f,.63f),shell)
-                if(kind==5) drawCircle(ink,w*.09f,Offset(w*.8f,h*.85f))
+        fun line(x:Float,y:Float,xx:Float,yy:Float,thick:Float=2f) =
+            drawLine(tint,Offset(x*u,y*u),Offset(xx*u,yy*u),thick*u,StrokeCap.Round)
+        rotate(if(resting && kind !in 4..5) -135f else 0f) {
+            when(kind) {
+                1 -> { // Chisel
+                    polygon(8f,5f,16f,1f,16f,8f,8f,8f)
+                    polygon(8f,10f,16f,10f,19f,14f,19f,22f,5f,22f,5f,14f)
+                }
+                2 -> { // Technical fineliner
+                    line(12f,2f,12f,8f,1.6f)
+                    polygon(10f,7f,14f,7f,14f,11f,16f,13f,16f,22f,8f,22f,8f,13f,10f,11f)
+                }
+                6 -> { // Ballpoint
+                    drawCircle(tint,1.3f*u,Offset(12f*u,2.2f*u))
+                    polygon(11f,4f,13f,4f,16f,11f,8f,11f)
+                    polygon(8f,12.5f,16f,12.5f,16f,22f,8f,22f)
+                }
+                4,5 -> {
+                    polygon(6f,10f,13f,3f,21f,11f,14f,18f)
+                    polygon(5f,11f,13f,19f,11f,21f,7f,21f,2f,16f)
+                    if(kind==4) line(14f,21f,22f,21f)
+                    else drawCircle(tint,1.5f*u,Offset(19f*u,19f*u))
+                }
+                else -> {
+                    polygon(12f,1f,17f,10f,7f,10f)
+                    polygon(7f,11.5f,17f,11.5f,17f,22f,7f,22f)
+                    if(kind==3) {
+                        line(18f,4f,20f,7f,1.6f)
+                        line(20f,7f,18f,10f,1.6f)
+                    }
+                }
             }
-            1 -> {
-                drawPath(shape(.24f,.26f,.76f,.08f,.76f,.48f,.24f,.48f),ink)
-                drawPath(shape(.14f,.48f,.86f,.48f,.86f,.96f,.14f,.96f),shell)
+        }
+    }
+}
+
+@Composable
+private fun Trace(kind:Int,ink:Color) {
+    var frame by remember { mutableIntStateOf(0) }
+    if(kind==3) LaunchedEffect(Unit) {
+        while(true) {
+            kotlinx.coroutines.delay(235L)
+            frame=(frame+1)%120
+        }
+    }
+    Canvas(Modifier.size(118.dp,36.dp)) {
+        val path=Path()
+        val inset=6.dp.toPx()
+        for(i in 0..32) {
+            val x=inset+i*(size.width-2*inset)/32f
+            val y=size.height*(.5f+.24f*sin(i*.275f))
+            val sample=Offset(x,y)
+            val pt=if(kind==3) sample.wobbleAt(i,frame,1.3.dp.toPx()) else sample
+            if(i==0) path.moveTo(pt.x,pt.y) else path.lineTo(pt.x,pt.y)
+        }
+        drawPath(path,if(kind==1) ink.copy(alpha=.36f) else ink,
+            style=Outline(when(kind){1->11.dp;2->1.5.dp;6->1.15.dp;else->3.2.dp}.toPx(),
+                cap=StrokeCap.Round,join=StrokeJoin.Round))
+    }
+}
+
+@Composable
+private fun SizeDot(pen:Pen,select:(Pen)->Unit) {
+    var open by remember { mutableStateOf(false) }
+    val names=listOf(R.string.small79,R.string.medium79,R.string.large79)
+    val tint=MaterialTheme.colorScheme.onSurface
+    val label=stringResource(R.string.size81,stringResource(names[pen.weight]))
+    Box {
+        Box(Modifier.size(48.dp).clip(androidx.compose.foundation.shape.CircleShape)
+            .semantics { contentDescription=label }
+            .combinedClickable(onLongClickLabel=stringResource(R.string.choose_size81),
+                onLongClick={open=true},onClick={select(pen.copy(weight=(pen.weight+1)%3))}),
+            contentAlignment=Alignment.Center) {
+            Canvas(Modifier.size(32.dp)) {
+                drawCircle(tint,14.dp.toPx(),style=Outline(1.5.dp.toPx()))
+                drawCircle(tint,(3+pen.weight*3).dp.toPx())
             }
-            else -> {
-                val r=when(kind){ 2 -> .09f; 6 -> .15f; else -> .23f }
-                drawPath(shape(.5f-r,.52f,.5f,.13f,.5f+r,.52f),shell.copy(alpha=.6f))
-                drawPath(shape(.5f-r,.52f,.5f+r,.52f,.55f+r,.96f,.45f-r,.96f),shell)
-                drawCircle(ink,w*(if(kind==2) .04f else .073f),Offset(w*.5f,h*.13f))
-                drawLine(ink,Offset(w*.5f,h*.59f),Offset(w*.5f,h*.9f),w*.065f)
-                if(kind==3) drawCircle(ink,w*.07f,Offset(w*.78f,h*.22f))
-                if(kind==6) drawLine(ink,Offset(w*.42f,h*.45f),Offset(w*.58f,h*.45f),2.dp.toPx())
+        }
+        DropdownMenu(expanded=open,onDismissRequest={open=false}) {
+            names.forEachIndexed { index,id ->
+                DropdownMenuItem(text={Text(stringResource(id))},
+                    leadingIcon={Canvas(Modifier.size(24.dp)){drawCircle(tint,(3+index*3).dp.toPx())}},
+                    trailingIcon={if(pen.weight==index) Icon(androidx.compose.ui.res.painterResource(R.drawable.check),null)},
+                    onClick={select(pen.copy(weight=index));open=false})
             }
         }
     }
@@ -55,47 +124,41 @@ private fun Nib(kind: Int, ink: Color, label: String) {
 @Composable
 internal fun Brushes(pen: Pen, allowEraser:Boolean=true,select: (Pen)->Unit) {
     var menu by remember { mutableStateOf(false) }
+    val lastInk=if(pen.erasing) pen.previousInk else pen.kind
     val labels=listOf(R.string.ten_pen15,R.string.ten_marker15,R.string.ten_fine15,R.string.ten_wiggle,
         R.string.erase_stroke75,R.string.erase_part75,R.string.ball79)
     val tone=pen.tone ?: Tone((if(pen.color==0) MaterialTheme.colorScheme.primary else swatches[pen.color]).toArgb())
+    val tint=MaterialTheme.colorScheme.onSurface
     val color=Color(tone.first)
+    val bg=MaterialTheme.colorScheme.surfaceContainer
+    val sample=if(kotlin.math.abs(color.luminance()-bg.luminance())<.12f) tint else color
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),verticalAlignment=Alignment.CenterVertically,
-        horizontalArrangement=Arrangement.spacedBy(6.dp,Alignment.CenterHorizontally)) {
+        horizontalArrangement=Arrangement.spacedBy(4.dp,Alignment.CenterHorizontally)) {
         Box {
-            FilledTonalIconButton(onClick={menu=true},modifier=Modifier.size(48.dp)) {
-                Nib(pen.kind,color,stringResource(labels[pen.kind]))
+            val current=lastInk
+            FilledTonalIconButton(onClick={
+                if(pen.erasing) select(pen.copy(kind=lastInk)) else menu=true
+            },modifier=Modifier.size(48.dp)) {
+                ToolSilhouette(current,stringResource(labels[current]),LocalContentColor.current)
             }
             DropdownMenu(expanded=menu,onDismissRequest={menu=false}) {
-                for(k in listOf(0,6,1,2,3,5,4)) {
-                    if(!allowEraser && k in 4..5) continue
-                    if(k==5) HorizontalDivider()
+                for(k in listOf(0,6,1,2,3)) {
                     val name=stringResource(labels[k])
-                    DropdownMenuItem(onClick={ select(pen.copy(kind=k)); menu=false },
-                        leadingIcon={ Nib(k,color,name) },
-                        text={
-                            if(k==4 || k==5) Text(name) else Canvas(Modifier.size(118.dp,36.dp)) {
-                                val path=Path()
-                                for(i in 0..80) {
-                                    val x=i*size.width/80
-                                    val y=size.height*(.5f+.24f*sin(i*.11f)+(if(k==3) .07f*sin(i*1.4f) else 0f))
-                                    if(i==0 || (k==6 && i%17==0)) path.moveTo(x,y) else path.lineTo(x,y)
-                                }
-                                drawPath(color=if(k==1) color.copy(alpha=.42f) else color,path=path,
-                                    style=Outline(when(k){1->11.dp;2->1.5.dp;6->1.dp;else->3.dp}.toPx(),cap=StrokeCap.Round))
-                            }
-                        },trailingIcon={ if(k==pen.kind) Icon(androidx.compose.ui.res.painterResource(R.drawable.check),null) })
+                    DropdownMenuItem(onClick={select(pen.copy(kind=k));menu=false},
+                        leadingIcon={ToolSilhouette(k,name,tint)},
+                        text={Trace(k,sample)},
+                        trailingIcon={if(k==pen.kind) Icon(androidx.compose.ui.res.painterResource(R.drawable.check),null)})
                 }
             }
         }
         if(!pen.erasing) QuickColors(tone, pick={select(pen.copy(color=0,tone=it))}, ring=true)
-        val tint=MaterialTheme.colorScheme.primary
-        listOf(R.string.small79,R.string.medium79,R.string.large79).forEachIndexed { index,id ->
-            val name=stringResource(id)
-            IconToggleButton(checked=pen.weight==index,onCheckedChange={select(pen.copy(weight=index))}) {
-                Canvas(Modifier.size(32.dp).semantics { contentDescription=name }) {
-                    drawCircle(tint,(3+index*3).dp.toPx())
-                    if(index==pen.weight) drawCircle(tint,14.dp.toPx(),style=Outline(1.5.dp.toPx()))
-                }
+        else Spacer(Modifier.size(48.dp))
+        SizeDot(pen,select)
+        if(allowEraser) for(k in listOf(5,4)) {
+            FilledTonalIconToggleButton(checked=pen.kind==k,onCheckedChange={ checked ->
+                select(pen.copy(kind=if(checked) k else lastInk,previousInk=lastInk))
+            }) {
+                ToolSilhouette(k,stringResource(labels[k]),LocalContentColor.current)
             }
         }
     }

@@ -8,6 +8,7 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.drawscope.Stroke as BorderStroke17
 import androidx.compose.foundation.layout.*
@@ -134,7 +135,7 @@ internal fun FloatingPart(pos:Placement,width:Float,maxY:Float,active:Boolean,lo
     fun right(z:Float)=maxOf(0f,width-(cutBounds?.second ?: 1f)*base*z)
     fun remain(z:Float)=if(ratio==null) maxY else maxY-base*z/ratio
     fun Float.vertical(z:Float)=coerceIn(minOf(0f,remain(z)),maxOf(0f,remain(z)))
-    Box(Modifier.offset(pos.x.coerceIn(left(pos.zoom),right(pos.zoom)).dp,pos.y.vertical(pos.zoom).dp)
+    Box(Modifier.zIndex(if(active && lock) 2f else 0f).offset(pos.x.coerceIn(left(pos.zoom),right(pos.zoom)).dp,pos.y.vertical(pos.zoom).dp)
         .then(if(ratio==null) Modifier.fillMaxWidth(pos.zoom) else Modifier.wrapContentSize(Alignment.TopStart,unbounded=true).requiredWidth((base*pos.zoom).dp)).onGloballyPositioned { coords=it; locate(it) }.then(if(active) Modifier else mask).then(if(lock) Modifier else Modifier.pointerInput(width,maxY,cutBounds,ratio) {
             detectDragGestures(onDragStart={ pick() },onDragEnd={ finish(true) },onDragCancel={ finish(false) }) { finger,delta ->
                 coords?.takeIf { it.isAttached }?.let { point(it.localToRoot(finger.position)) }
@@ -161,7 +162,7 @@ internal fun FloatingPart(pos:Placement,width:Float,maxY:Float,active:Boolean,lo
 
 @Composable
 internal fun CutPhoto(file:File,revision:Int,points:List<Float>,invert:Boolean,cutting:Boolean,
-    corners:Boolean,update:(List<Float>)->Unit,style:Placement=Placement(),hold:()->Unit={},finish:(List<Float>)->Unit={},strokeStarted:()->Unit={},strokeCancelled:()->Unit={},ratio:Float=1.55f,tap:()->Unit) {
+    corners:Boolean,update:(List<Float>)->Unit,style:Placement=Placement(),hold:()->Unit={},finish:(List<Float>)->Unit={},strokeStarted:()->Unit={},strokeCancelled:()->Unit={},ratio:Float=1.55f,pan:Boolean=false,tap:()->Unit) {
     val color=MaterialTheme.colorScheme.primary
     val c=LocalContext.current
     val model=remember(file,revision) {
@@ -181,9 +182,10 @@ internal fun CutPhoto(file:File,revision:Int,points:List<Float>,invert:Boolean,c
         if(points.size>=6) close()
     }
     val mask=if(cutting) Modifier else pieceMask(points,invert)
-    Box(Modifier.fillMaxWidth().aspectRatio(ratio).then(mask).pointerInput(cutting,corners) {
+    Box(Modifier.fillMaxWidth().aspectRatio(ratio).then(mask).pointerInput(cutting,corners,pan) {
         fun norm(p:Offset)=listOf((p.x/size.width).coerceIn(0f,1f),(p.y/size.height).coerceIn(0f,1f))
-        if(!cutting) detectTapGestures(onLongPress={ longTap() }) { select() }
+        if(pan) Unit
+        else if(!cutting) detectTapGestures(onLongPress={ longTap() }) { select() }
         else if(corners) detectTapGestures { if(latest.size<4096) set(latest+norm(it)) }
         else {
             var path=emptyList<Float>()

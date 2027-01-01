@@ -1651,13 +1651,24 @@
     <string name="no_match79">No matching contact</string>
     <string name="maps79">Open in maps</string>
     <string name="no_maps79">Could not open a map.</string>
-    <string name="tools79">Choose a starting tool in Notes → ⋮ → Notes settings. Tap the tip to switch tools. Choose a dot for size. Tap the colour ring to cycle through favourites or hold it to edit them. The eraser rubs out parts of a line. The stroke eraser removes the whole line.</string>
+    <string name="tools79">Choose a starting tool in Notes → ⋮ → Notes settings. Tap the tip to switch tools. Tap the size dot to cycle through sizes or hold it to pick one. Tap the colour ring to cycle through favourites or hold it to edit them. The two erasers remove part of a line or a whole stroke. Tap the active eraser again to return to your pen.</string>
     <string name="links79">Link a word</string>
     <string name="links_body79">Select text and tap Link to for a contact, place or searchable tag. Tap the linked word and open its chip to make changes. Type an @ followed by a name to find contacts, including phonetic names.</string>
     <string name="here_body79">Type \@here and tap Add my location to preview a place before inserting it. A place name still saves the coordinates in your note.</string>
-    <string name="zoom_body79">Select a photo and tap Resize. Drag the slider to zoom past the page edges, then move the photo to frame it. Zoom out to see the rest.</string>
+    <string name="zoom_body79">Select a photo and tap Resize. Drag the slider to zoom past the page edges, then move the photo to frame it. Tap Cut to trace on the page. Use Zoom for detail and Pan to move the view. Tap Pan again to resume tracing.</string>
     <string name="settings_body79">Tap your profile in Contacts for all settings. The gears in Calls and Messages open settings for that tab. Go back once for all settings.</string>
     <string name="note_settings79">Notes settings</string>
     <string name="defaults79">Choose the starting tool, colour and size for drawing in notes. Hold the colour ring to edit favourites.</string>
     <string name="reset79">Reset drawing tool</string>
+    <string name="pan80">Pan</string>
+    <string name="review80">Alarm for %1$s</string>
+    <string name="direct80">Set alarm for %1$s now</string>
+    <string name="clock80">Set in Clock</string>
+    <string name="alarm_body80">%1$s · %2$s\n\nYour clock app may set this alarm immediately.</string>
+    <string name="expired80">This alarm time has passed or changed.</string>
+    <string name="alarm_title80">Alarm suggestions</string>
+    <string name="alarm_tip80">Write “wake me up in an hour”. Tap the clock beside the text to review the time, or hold it to set the alarm directly. The suggestion disappears when the time passes.</string>
+    <string name="timeline_body80">Tap the clock at the top of a note to see when each part was written. Tap a highlighted name or date in the text to see its details.</string>
+    <string name="size81">Size · %1$s. Tap for the next size.</string>
+    <string name="choose_size81">Choose size</string>
 </resources>

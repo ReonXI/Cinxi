@@ -112,6 +112,17 @@ internal fun linkTones():List<Tone> {
         Tone(if(dark) 0xffffbc79.toInt() else 0xff964300.toInt()))
 }
 
+private fun mentionStart(text:String,cursor:Int,links:List<NoteLink>):Int {
+    val offset=(cursor-80).coerceAtLeast(0)
+    val relative=text.substring(offset,cursor).lastIndexOf('@')
+    if(relative<0) return -1
+    val start=offset+relative
+    if(start<0 || cursor-start !in 2..80 || (start>0 && !text[start-1].isWhitespace())) return -1
+    val q=text.substring(start+1,cursor)
+    if(q.isBlank() || q.trim().equals("here",true) || '\n' in q || q.endsWith("  ") || links.any { it.start==start }) return -1
+    return start
+}
+
 @Composable
 internal fun LinkTools(value:TextFieldValue,links:List<NoteLink>,edit:(TextFieldValue)->Unit,update:(List<NoteLink>)->Unit) {
     val text=value.text
@@ -125,81 +136,79 @@ internal fun LinkTools(value:TextFieldValue,links:List<NoteLink>,edit:(TextField
         update((kept+item).sortedBy { it.start })
     }
     if(a==b && existing==null) {
-        val offset=(a-80).coerceAtLeast(0)
-        val start=text.substring(offset,a).lastIndexOf('@').takeIf { it>=0 }?.plus(offset) ?: return
-        if(start<0 || a-start !in 2..80 || (start>0 && !text[start-1].isWhitespace())) return
-        val q=text.substring(start+1,a)
-        if(q.isBlank() || q.trim().equals("here",true) || '\n' in q || q.endsWith("  ") || links.any { it.start==start }) return
-        Choices(q) { p ->
-            val name="@"+p.name
-            val next=text.replaceRange(start,a,"$name ")
-            if(next.length<=200000) {
-                edit(TextFieldValue(next,TextRange(start+name.length+1)))
-                update((links.shiftLinks(text,next).filter { it.end<=start || it.start>=start+name.length }+
-                    NoteLink(start,start+name.length,0,p.id)).sortedBy { it.start })
+        val start=mentionStart(text,a,links)
+        if(start>=0) {
+            val q=text.substring(start+1,a)
+            Choices(q) { p ->
+                val name="@"+p.name
+                val next=text.replaceRange(start,a,"$name ")
+                if(next.length<=200000) {
+                    edit(TextFieldValue(next,TextRange(start+name.length+1)))
+                    update((links.shiftLinks(text,next).filter { it.end<=start || it.start>=start+name.length }+
+                        NoteLink(start,start+name.length,0,p.id)).sortedBy { it.start })
+                }
             }
         }
-        return
-    }
-    key(a,b,text,existing) {
+    } else {
         val from=existing?.start ?: a
         val to=existing?.end ?: b
         val label=text.substring(from,to).take(160)
-        if(label.isBlank()) return@key
-        var open by remember { mutableStateOf(false) }
-        var kind by remember { mutableIntStateOf(existing?.kind ?: 0) }
-        var target by remember { mutableStateOf(existing?.target.orEmpty()) }
-        var query by remember { mutableStateOf("") }
-        var tone by remember { mutableStateOf(existing?.tone) }
-        val names=listOf(R.string.person79,R.string.place79,R.string.tag79)
-        AssistChip(onClick={open=true},label={ Text(stringResource(if(existing==null) R.string.link79 else names[existing.kind])+" · "+label.take(22),maxLines=1) })
-        if(open) AlertDialog(onDismissRequest={open=false},title={Text(label,maxLines=2)},text={
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                Row(Modifier.horizontalScroll(rememberScrollState())) {
-                    names.forEachIndexed { i,name ->
-                        FilterChip(kind==i,{
-                            if(i!=kind) {
-                                kind=i
-                                target=if(i==0) "" else label
-                                tone=null
-                            }
-                        },label={Text(stringResource(name))})
-                    }
-                }
-                if(kind==0) {
-                    if(target.isNotBlank()) key(target) {
-                        val details by produceState("",target) {
-                            this.value = withContext(Dispatchers.IO) {
-                                runCatching {
-                                    val lines=mutableListOf<String>()
-                                    c.contentResolver.query(PrivateBook.contacts,arrayOf("display_name"),"lookup=?",arrayOf(target),null)?.use {
-                                        if(it.moveToFirst()) lines.add(it.getString(0).orEmpty())
-                                    }
-                                    c.contentResolver.query(PrivateBook.phones,arrayOf("data1"),"lookup=?",arrayOf(target),null)?.use {
-                                        while(it.moveToNext()) lines.add(it.getString(0).orEmpty())
-                                    }
-                                    lines.joinToString("\n")
-                                }.getOrDefault("").ifBlank { c.getString(R.string.no_match79) }
-                            }
+        if(label.isNotBlank()) key(a,b,text,existing) {
+            var open by remember { mutableStateOf(false) }
+            var kind by remember { mutableIntStateOf(existing?.kind ?: 0) }
+            var target by remember { mutableStateOf(existing?.target.orEmpty()) }
+            var query by remember { mutableStateOf("") }
+            var tone by remember { mutableStateOf(existing?.tone) }
+            val names=listOf(R.string.person79,R.string.place79,R.string.tag79)
+            AssistChip(onClick={open=true},label={ Text(stringResource(if(existing==null) R.string.link79 else names[existing.kind])+" · "+label.take(22),maxLines=1) })
+            if(open) AlertDialog(onDismissRequest={open=false},title={Text(label,maxLines=2)},text={
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Row(Modifier.horizontalScroll(rememberScrollState())) {
+                        names.forEachIndexed { i,name ->
+                            FilterChip(kind==i,{
+                                if(i!=kind) {
+                                    kind=i
+                                    target=if(i==0) "" else label
+                                    tone=null
+                                }
+                            },label={Text(stringResource(name))})
                         }
-                        Text(details)
                     }
-                    OutlinedTextField(query,{query=it.take(128)},label={Text(stringResource(R.string.search))},singleLine=true)
-                    Choices(query){ target=it.id; query=it.name }
-                } else {
-                    OutlinedTextField(target,{target=it.take(256)},label={ Text(stringResource(names[kind])) },singleLine=true)
-                    if(kind==1 && target.isNotBlank()) TextButton(onClick={
-                        runCatching { c.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("geo:0,0?q="+Uri.encode(target)))) }
-                            .onFailure { android.widget.Toast.makeText(c,R.string.no_maps79,android.widget.Toast.LENGTH_SHORT).show() }
-                    }) { Text(stringResource(R.string.maps79)) }
+                    if(kind==0) {
+                        if(target.isNotBlank()) key(target) {
+                            val details by produceState("",target) {
+                                this.value = withContext(Dispatchers.IO) {
+                                    runCatching {
+                                        val lines=mutableListOf<String>()
+                                        c.contentResolver.query(PrivateBook.contacts,arrayOf("display_name"),"lookup=?",arrayOf(target),null)?.use {
+                                            if(it.moveToFirst()) lines.add(it.getString(0).orEmpty())
+                                        }
+                                        c.contentResolver.query(PrivateBook.phones,arrayOf("data1"),"lookup=?",arrayOf(target),null)?.use {
+                                            while(it.moveToNext()) lines.add(it.getString(0).orEmpty())
+                                        }
+                                        lines.joinToString("\n")
+                                    }.getOrDefault("").ifBlank { c.getString(R.string.no_match79) }
+                                }
+                            }
+                            Text(details)
+                        }
+                        OutlinedTextField(query,{query=it.take(128)},label={Text(stringResource(R.string.search))},singleLine=true)
+                        Choices(query){ target=it.id; query=it.name }
+                    } else {
+                        OutlinedTextField(target,{target=it.take(256)},label={ Text(stringResource(names[kind])) },singleLine=true)
+                        if(kind==1 && target.isNotBlank()) TextButton(onClick={
+                            runCatching { c.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("geo:0,0?q="+Uri.encode(target)))) }
+                                .onFailure { android.widget.Toast.makeText(c,R.string.no_maps79,android.widget.Toast.LENGTH_SHORT).show() }
+                        }) { Text(stringResource(R.string.maps79)) }
+                    }
+                    Row(Modifier.horizontalScroll(rememberScrollState())) { QuickColors(tone ?: tones[kind]) { tone=it } }
+                    if(existing!=null) TextButton(onClick={ update(links-existing); open=false }) { Text(stringResource(R.string.unlink79)) }
                 }
-                Row(Modifier.horizontalScroll(rememberScrollState())) { QuickColors(tone ?: tones[kind]) { tone=it } }
-                if(existing!=null) TextButton(onClick={ update(links-existing); open=false }) { Text(stringResource(R.string.unlink79)) }
-            }
-        },confirmButton={
-            TextButton(enabled=target.isNotBlank(),onClick={put(NoteLink(from,to,kind,target.trim(),tone)); open=false}) {
-                Text(stringResource(R.string.ten_done))
-            }
-        },dismissButton={TextButton(onClick={open=false}){Text(stringResource(R.string.cancel))}})
+            },confirmButton={
+                TextButton(enabled=target.isNotBlank(),onClick={put(NoteLink(from,to,kind,target.trim(),tone)); open=false}) {
+                    Text(stringResource(R.string.ten_done))
+                }
+            },dismissButton={TextButton(onClick={open=false}){Text(stringResource(R.string.cancel))}})
+        }
     }
 }

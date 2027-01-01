@@ -36,7 +36,8 @@ private val topics = listOf(
     Topic(R.drawable.favorite_filled,R.string.x17_memory,R.string.x17_memory_body,listOf(
         R.string.x17_listen to R.string.x17_listen_body, R.string.x17_export to R.string.x17_export_body)),
     Topic(R.drawable.draw,R.string.x18_notes,R.string.ten_notestour,listOf(
-        R.string.ten_brushes to R.string.tools79, R.string.links79 to R.string.links_body79, R.string.here_action to R.string.here_body79, R.string.zoom75 to R.string.zoom_body79,R.string.ten_voice to R.string.ten_speakhelp)),
+        R.string.ten_brushes to R.string.tools79, R.string.links79 to R.string.links_body79, R.string.here_action to R.string.here_body79, R.string.zoom75 to R.string.zoom_body79,
+        R.string.timeline75 to R.string.timeline_body80,R.string.alarm_title80 to R.string.alarm_tip80,R.string.ten_voice to R.string.ten_speakhelp)),
     Topic(R.drawable.phone,R.string.x17_phone,R.string.x17_phone_body,listOf(
         R.string.settings to R.string.settings_body79, R.string.ci10_local to R.string.ci10_local_hint, R.string.x17_former to R.string.x17_former_body, R.string.x17_backup to R.string.x17_backup_body)),
     Topic(R.drawable.phone_filled,R.string.tour65_alerts,R.string.tour65_alerts_body,emptyList())

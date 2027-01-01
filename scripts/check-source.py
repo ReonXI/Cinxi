@@ -383,7 +383,7 @@ assert "VoiceButton(quickVoice" in notes and "VoiceCard(note.dir,wallPlayer==not
 assert "maxAmplitude" in media and "elapsedRealtime()" in media
 assert "hover=hitAt(it)" in notes and "bind(clip.id,hover)" in notes and "wordRange(text)" in notes
 assert "R.string.ten_invert" not in notes and "R.string.ten_trim17" not in notes
-assert "onLongClick={ startCut(true) }" in notes and "finish={ cuts=it }" in notes and "onClick={ split(cuts) }" in notes
+assert "onLongClick={ startCut(true) }" in notes and "finish={cutDraft=it}" in notes and "onClick={ split(cutDraft) }" in notes
 assert "PathEffect.dashPathEffect" in media and "pieceMask" in media
 print("Beta 18 quick voice, recording meter, drag targets and two-piece cuts wired.")
 
@@ -489,7 +489,7 @@ assert 'rememberAuthenticationLauncher' in single('AppLockScreen') and 'ACTION_A
 assert 'AuthenticationResult.Success' in single('SettingsPrivacy')
 assert 'moving = draft' in ink and 'draft.eraseAt' in ink and 'pen.kind >= 4' in ink
 assert 'marks.edited' in notes and 'page.photoFiles()' in notes and 'note.photoFiles()' in notes
-assert 'Clock' in single('NoteTimeline') and 'stamps=json.readStamps()' in notes
+assert 'AlarmClock.ACTION_SET_ALARM' in single('NoteAlarms') and 'stamps=json.readStamps()' in notes
 assert 'zoned.toLocalDateTime() == chosen' in single('ScheduleMessageDialog')
 assert 'timePickerState.hour >= localTime.hour' not in single('ScheduleMessageDialog')
 print('Beta 22.75 source wiring checked.')
@@ -548,3 +548,26 @@ assert 'val fits by remember(totalCount,listState)' not in single('ConversationD
 assert 'Screen.Calls -> rememberNavBackStack(SettingsScreens.Settings,SettingsScreens.Phone)' in single('SettingsScreen')
 assert 'Screen.Conversations -> rememberNavBackStack(SettingsScreens.Settings,SettingsScreens.Messages)' in single('SettingsScreen')
 print('Beta 22.79 tools, note metadata, location, conversation and navigation wiring checked.')
+
+# Notes 22.80. Keep alarm actions explicit and cut previews on the original page.
+alarms80=single('NoteAlarms')
+history80=single('NoteTimeline')
+assert 'AlarmClock.EXTRA_SKIP_UI,direct' in alarms80 and 'onLongClick={request(true)}' in alarms80
+assert 'written+minutes*60000L' in alarms80 and 'now !in alarm.written until alarm.due' in alarms80
+assert 'LocalTime.now()' not in alarms80 and 'AlarmSuggestion(text)' not in notes
+assert 'alarms=json.readAlarms()' in notes and 'put("alarms"' in notes and 'alarms.editAlarms' in notes
+assert 'LinkAnnotation.Clickable' in history80 and 'HorizontalDivider' in history80
+assert 'CalendarChip(body' not in history80 and 'eventDraft(body.substring' in history80
+assert 'cutting && silhouette' in notes and 'CutPhoto(source,revision,cutDraft' in notes
+assert 'cutDraft=emptyList()' in notes and 'pageScroll,enabled=!cutting || panCut' in notes
+assert 'pointerInput(cutting,corners,pan)' in single('NoteMedia')
+print('Beta 22.80 alarm deadlines, inline history links and in-place cut wiring checked.')
+
+# Notes 22.81. Mentions and dates are links in the original text.
+assert 'CalendarChip(' not in history80 and 'EventChip(' not in history80
+assert 'openCalendarDraft(context,draft)' in history80 and 'Text(message,' in history80
+assert 'wobbleAt(' in ink and 'sample.wobbleAt(' in picker79
+assert 'for(k in listOf(0,6,1,2,3))' in picker79 and 'for(k in listOf(5,4))' in picker79
+assert 'weight=(pen.weight+1)%3' in picker79 and 'onLongClick={open=true}' in picker79
+assert 'ToolSilhouette(pen.kind' in styles and 'PenButton(pen,drawOver' in notes
+print('Beta 22.81 inline history, brush animation, toolbar and size controls checked.')

@@ -46,6 +46,8 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalDensity
@@ -83,7 +85,7 @@ internal data class Note(val dir: File,val time: Long,val body: String,val file:
     val front:Boolean=false,val photoBehind:Boolean=false,val attachment:Placement=Placement(y=88f),
     // Derived when loading the grid. Never persist this flag in the archive.
     val recordingOnly:Boolean=false,val alignment:Int=0,val fillText:Boolean=false,
-    val links:List<NoteLink> = emptyList(),val stamps:List<NoteStamp> = emptyList(),val activePhoto:String="photo",val others:List<PagePhoto> = emptyList()) {
+    val alarms:List<NoteAlarm> = emptyList(),val links:List<NoteLink> = emptyList(),val stamps:List<NoteStamp> = emptyList(),val activePhoto:String="photo",val others:List<PagePhoto> = emptyList()) {
     fun photoFiles()=(others.map { it.id }+activePhoto).filter { it!="photo" }
     fun forWall(): Note {
         if (title.isNotBlank() || body.isNotBlank() || file.isNotBlank() || captions.isNotEmpty() || clips.any { it.target.isNotEmpty() } ||
@@ -96,6 +98,7 @@ internal data class Note(val dir: File,val time: Long,val body: String,val file:
     fun save() {
         val temp = File(dir,"draft")
         temp.writeText(JSONObject().put("time",time).put("body",body).put("name",file)
+            .put("alarms",org.json.JSONArray(alarms.map { it.json() }))
             .put("links",org.json.JSONArray(links.map { it.json() }))
             .put("stamps",org.json.JSONArray(stamps.map { it.json() }))
             .put("activePhoto",activePhoto)
@@ -125,7 +128,7 @@ private fun readNote(dir: File): Note {
         json.optString("title").take(160),json.place("photoPos",json.optDouble("scale",1.0).coerceIn(.25,1.0).toFloat()),
         json.optJSONArray("scrap")?.let { json.place("scrap") },json.place("sound",.45f),json.readClips(dir),json.readCaptions(),
         json.optBoolean("front"),json.optBoolean("photoBehind"),if(json.has("attachment")) json.place("attachment") else Placement(y=88f),
-        alignment=json.optInt("alignment").coerceIn(0,3),fillText=json.optBoolean("fillText"),links=json.readLinks(),stamps=json.readStamps(),activePhoto=json.photoId(),others=json.otherPhotos(dir))
+        alignment=json.optInt("alignment").coerceIn(0,3),fillText=json.optBoolean("fillText"),alarms=json.readAlarms(),links=json.readLinks(),stamps=json.readStamps(),activePhoto=json.photoId(),others=json.otherPhotos(dir))
 }
 
 internal suspend fun exportMovedNotes(c: Context, target: Uri) = withContext(Dispatchers.IO) {
@@ -272,6 +275,7 @@ internal fun Notebook(initial: String,back: () -> Unit, snapshot: WallSnapshot) 
     val root = remember { File(c.noBackupFilesDir,"notebook") }
     val scope = rememberCoroutineScope()
     var text by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(initial) }
+    var quickAlarms by remember { mutableStateOf(emptyList<NoteAlarm>()) }
     var query by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf<Uri?>(null) }
     var label by remember { mutableStateOf("") }
@@ -315,7 +319,7 @@ internal fun Notebook(initial: String,back: () -> Unit, snapshot: WallSnapshot) 
         val draft = File(root,".page-"+UUID.randomUUID())
         val uri = selected
         val seed = note?.copy(dir = draft) ?: Note(draft,System.currentTimeMillis(),text,
-            if (uri == null) "" else label.take(160).ifBlank { c.getString(R.string.x18_attachment) },false,false,photoPos=Placement(y=68f))
+            if (uri == null) "" else label.take(160).ifBlank { c.getString(R.string.x18_attachment) },false,false,photoPos=Placement(y=68f),alarms=quickAlarms)
         task(success = { original = note?.dir; quickInk = pen; edit = seed }) {
             try {
                 check(draft.mkdir())
@@ -409,7 +413,7 @@ internal fun Notebook(initial: String,back: () -> Unit, snapshot: WallSnapshot) 
                 edit = null
                 revision++
                 if (before == null) {
-                    text = ""; selected = null; query = ""; searching = false; starredOnly = false
+                    text = ""; quickAlarms=emptyList(); selected = null; query = ""; searching = false; starredOnly = false
                     scope.launch { listState.scrollToItem(0) }
                 }
             }) {
@@ -561,10 +565,13 @@ internal fun Notebook(initial: String,back: () -> Unit, snapshot: WallSnapshot) 
                     }
                     if(!wallRecording)
                     IconButton(enabled = !busy,onClick = { editPage(null,true) }) {
-                        Icon(painterResource(R.drawable.draw),stringResource(R.string.ten_hand))
+                        ToolSilhouette(defaultNotePen().kind,stringResource(R.string.ten_hand),LocalContentColor.current,resting=true)
                     }
                     if(!wallRecording)
-                    TextField(text,{ if (it.length <= 200000) text = it },Modifier.weight(1f),enabled = !busy,maxLines = 4,colors = TextFieldDefaults.colors(
+                    TextField(text,{ if (it.length <= 200000) {
+                        quickAlarms=quickAlarms.editAlarms(text,it,System.currentTimeMillis())
+                        text=it
+                    } },Modifier.weight(1f),enabled = !busy,maxLines = 4,colors = TextFieldDefaults.colors(
                         focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
                         unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
                         focusedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
@@ -594,9 +601,10 @@ internal fun Notebook(initial: String,back: () -> Unit, snapshot: WallSnapshot) 
                         if(wallRecording) Spacer(Modifier.weight(1f))
                     } else FilledIconButton(enabled = !busy,onClick = {
                         val body = text
+                        val deadlines=quickAlarms
                         val name = label.filterNot { it.isISOControl() || it in "/\\" }.take(160).ifBlank { c.getString(R.string.x18_attachment) }
                         val uri = selected
-                        task(success = { text = ""; selected = null; starredOnly = false; searching = false; query = ""; scope.launch { listState.scrollToItem(0) } }) {
+                        task(success = { text = ""; quickAlarms=emptyList(); selected = null; starredOnly = false; searching = false; query = ""; scope.launch { listState.scrollToItem(0) } }) {
                             val id = UUID.randomUUID().toString()
                             val temp = File(root,"." + id)
                             check(temp.mkdir())
@@ -614,7 +622,7 @@ internal fun Notebook(initial: String,back: () -> Unit, snapshot: WallSnapshot) 
                                         }
                                     }
                                 }
-                                Note(temp,System.currentTimeMillis(),body,if (uri == null) "" else name,false,false,photoPos=Placement(y=68f)).save()
+                                Note(temp,System.currentTimeMillis(),body,if (uri == null) "" else name,false,false,photoPos=Placement(y=68f),alarms=deadlines).save()
                                 val used = root.listFiles().orEmpty().filterNot { it.name.startsWith(".") }.sumOf { File(it,"note").length() }
                                 check(used + File(temp,"note").length() <= 16000000L)
                                 check(temp.renameTo(File(root,id)))
@@ -734,6 +742,7 @@ private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,dockMotion: NoteDo
     var value by remember { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(seed.body)) }
     val text = value.text
     var timeline by remember { mutableStateOf(false) }
+    var alarms by remember(dir) { mutableStateOf(seed.alarms) }
     var links by remember(dir) { mutableStateOf(seed.links) }
     var marks by remember(dir) { mutableStateOf(seed.stamps.ifEmpty {
         if(seed.body.isEmpty()) emptyList() else listOf(NoteStamp(0,seed.time))
@@ -766,8 +775,10 @@ private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,dockMotion: NoteDo
     var scrap by remember { mutableStateOf(seed.scrap) }
 
     var corners by remember { mutableStateOf(false) }
-    var previousInverse by remember { mutableStateOf(seed.inverse) }
-    var prior by remember { mutableStateOf(seed.cuts) }
+    var cutDraft by remember { mutableStateOf(emptyList<Float>()) }
+    var magnify by remember { mutableStateOf(false) }
+    var panCut by remember { mutableStateOf(false) }
+    var cutShift by remember { mutableStateOf(Offset.Zero) }
     val requester=remember { FocusRequester() }
     val keyboard=androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val ime=WindowInsets.ime.getBottom(density)>0
@@ -835,7 +846,11 @@ private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,dockMotion: NoteDo
     }
     fun edit(next:TextFieldValue) {
         if(next.text.length>200000) return
-        if(value.text!=next.text) marks=marks.edited(value.text,next.text,System.currentTimeMillis())
+        if(value.text!=next.text) {
+            val now=System.currentTimeMillis()
+            marks=marks.edited(value.text,next.text,now)
+            alarms=alarms.editAlarms(value.text,next.text,now)
+        }
         links=links.shiftLinks(value.text,next.text)
         runs=runs.afterEdit(value.text,next.text,typing)
         if(value.text!=next.text) { typeTools=false; relink { it.trackWord(value.text,next.text) } }
@@ -933,14 +948,14 @@ private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,dockMotion: NoteDo
                     !overlay.present && !legacyInk.present && !File(dir,"note").exists() && seed.body.isBlank() && !changed) cancel()
                 else save(seed.copy(file=if(removedOriginal) "" else seed.file,body=text,x=x,y=y,font=font,title=title,photoPos=main,scrap=scrap,sound=clips.firstOrNull()?.pos ?: Placement(zoom=.45f),
                     scale=main.zoom,cuts=cuts,inverse=inverse,link=clips.firstOrNull()?.target.orEmpty(),runs=runs,
-                    clips=clips.toList(),captions=captions.filter { it.body.isNotBlank() },front=front,photoBehind=photoBehind,attachment=attachment,alignment=alignIndex,fillText=textFill,links=links,stamps=marks,activePhoto=activePhoto,others=others.toList()))
+                    clips=clips.toList(),captions=captions.filter { it.body.isNotBlank() },front=front,photoBehind=photoBehind,attachment=attachment,alignment=alignIndex,fillText=textFill,alarms=alarms,links=links,stamps=marks,activePhoto=activePhoto,others=others.toList()))
             } catch (e: CancellationException) { throw e } catch (_: Exception) {
                 Toast.makeText(c,R.string.x18_noteerror,Toast.LENGTH_LONG).show()
             } finally { copying = false }
         }
     }
     fun leave() {
-        if(cutting) { silhouette=false; cuts=prior; inverse=previousInverse; cutting=false; return }
+        if(cutting) { silhouette=false; cutting=false; return }
         if (recording) finishRequested = true
         else if (!loaded) cancel() else commit()
     }
@@ -975,10 +990,10 @@ private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,dockMotion: NoteDo
         resizing=false
         corners=polygon
         cutSteps.clear()
-        prior=cuts
-        previousInverse=inverse
-        cuts=emptyList()
-        inverse=false
+        cutDraft=emptyList()
+        magnify=false
+        panCut=false
+        cutShift=Offset.Zero
         cutting=true
     }
     fun split(path:List<Float>) {
@@ -987,16 +1002,15 @@ private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,dockMotion: NoteDo
             pendingShape=path
             silhouette=false
             cutting=false
-            cuts=prior
-            inverse=previousInverse
             insert.launch(arrayOf("image/*"))
             return
         }
-        main=main.copy(natural=true)
+        main=main.copy(natural=main.natural || cuts.isEmpty())
+        inverse=false
         cuts=path
-        scrap=main.copy(zoom=minOf(.90f,main.zoom))
-        main=main.copy(zoom=minOf(.90f,main.zoom),x=main.x+14f,y=main.y+18f)
-        selected=""
+        scrap=main.copy(x=main.x+14f,y=main.y+18f)
+        selected="photo"
+        changed=true
         cutting=false
     }
     fun removePart() {
@@ -1056,6 +1070,7 @@ private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,dockMotion: NoteDo
         // A touch that stops an ongoing fling is not a tap on the page.
         if(pageScroll.isScrollInProgress) return null
         val root=regions["overlay"]?.takeIf { it.isAttached }?.localToRoot(point) ?: return null
+        if(alarms.any { contains("alarm-${it.start}",root) }) return null
         if(captions.any { contains(it.id,root) } || clips.any { contains(it.id,root) } ||
             contains("attachment",root) || contains("cover",root)) return null
         if(others.any { contains(it.id,root) }) return null
@@ -1090,7 +1105,7 @@ private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,dockMotion: NoteDo
         val mediaBottom=maxOf(clips.filter { it.target.isEmpty() }.maxOfOrNull { it.pos.y+60f } ?: 0f,
             captions.maxOfOrNull { it.pos.y+120f } ?: 0f)
         Box {
-        Column(Modifier.fillMaxWidth().heightIn(min = maxOf(height,(mediaBottom+if(cover.isFile) 168f else 10f).dp)).zIndex(if(photoBehind && !resizing) 1f else 0f).padding(horizontal = 14.dp,vertical = 10.dp),verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.fillMaxWidth().heightIn(min = maxOf(height,(mediaBottom+if(cover.isFile) 168f else 10f).dp)).zIndex(if(photoBehind && !resizing && !cutting) 1f else 0f).padding(horizontal = 14.dp,vertical = 10.dp),verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (cover.isFile) key(revision) {
                 coil3.compose.AsyncImage(cover,stringResource(R.string.ten_coverlabel),
                     Modifier.onGloballyPositioned { regions["cover"]=it }.fillMaxWidth().height(148.dp).clip(MaterialTheme.shapes.large),contentScale = ContentScale.Crop)
@@ -1104,6 +1119,8 @@ private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,dockMotion: NoteDo
                 Column(Modifier.fillMaxWidth().padding(start = x.coerceIn(0f,maxX).dp,top = top.dp)) {
                     val tones=linkTones()
                     val words=clips.mapNotNull { it.target.wordRange(text) }
+                    val activeAlarms=currentAlarms(alarms)
+                    Box(Modifier.fillMaxWidth()) {
                     androidx.compose.foundation.text.BasicTextField(value = value,
                         onValueChange={ next -> edit(value.continueList(next)) },
                         onTextLayout={ layout=it },
@@ -1116,7 +1133,7 @@ private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,dockMotion: NoteDo
                                     androidx.compose.ui.text.input.OffsetMapping.Identity)
                             }
                         },
-                        enabled=!cutting,readOnly = sheet.isNotEmpty() || copying || busy || !loaded,modifier = Modifier.fillMaxWidth().heightIn(min = 38.dp)
+                        enabled=!cutting,readOnly = sheet.isNotEmpty() || copying || busy || !loaded,modifier = Modifier.fillMaxWidth().padding(end=if(activeAlarms.isEmpty()) 0.dp else 44.dp).heightIn(min = 40.dp)
                             .onGloballyPositioned { regions["text"]=it }.focusRequester(requester).onFocusChanged { if(it.isFocused) { selected="text"; palette=false } },
                         cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
                         textStyle = MaterialTheme.typography.bodyLarge.copy(textAlign=alignment,background=textBackdrop,fontSize=font.sp,lineHeight=androidx.compose.ui.unit.TextUnit.Unspecified,color = MaterialTheme.colorScheme.onSurface),
@@ -1127,6 +1144,8 @@ private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,dockMotion: NoteDo
                                 inner()
                             }
                         })
+                    if(!frozen && !cutting && !drawOver && sheet.isEmpty()) AlarmButtons(activeAlarms,layout,text,regions)
+                    }
                 }
             }
         }
@@ -1163,6 +1182,10 @@ private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,dockMotion: NoteDo
                     }
                 }
             } }
+            // Keep the rest of the page visible, but let only the cutter handle touches.
+            if(cutting) Box(Modifier.matchParentSize().zIndex(1f).pointerInput(Unit) {
+                awaitPointerEventScope { while(true) awaitPointerEvent() }
+            })
             if(photo) {
                 val order=if(selected=="scrap") listOf("photo","scrap") else listOf("scrap","photo")
                 order.forEach { part ->
@@ -1175,15 +1198,18 @@ private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,dockMotion: NoteDo
                             else if(insideOut) .35f to .65f
                             else cuts.filterIndexed { i,_ -> i%2==0 }.let { it.min() to it.max() }
                         }
-                        val ratio=photoRatio79(source,revision,cuts.isNotEmpty() && !pos.natural && !cutting)
-                        FloatingPart(pos,w,limit,resizing && selected==part,cutting,
+                        val ratio=photoRatio79(source,revision,cuts.isNotEmpty() && !pos.natural)
+                        FloatingPart(pos,w,limit,cutting || (resizing && selected==part),cutting,
                             { if(other) scrap=it else main=it },{ move(part) },
                             pieceMask(cuts,insideOut),cutBounds=bounds,ratio=ratio,locate={ regions[part]=it }) {
-                            CutPhoto(source,revision,cuts,insideOut,false,false,{},style=pos,ratio=ratio,hold={
+                            if(cutting) CutPhoto(source,revision,cutDraft,false,true,corners,{ cutDraft=it },
+                                style=pos,ratio=ratio,pan=panCut,finish={cutDraft=it},strokeStarted={cutSteps.add(cutDraft.size)},
+                                strokeCancelled={if(cutSteps.isNotEmpty()) cutSteps.removeAt(cutSteps.lastIndex)}) {}
+                            else CutPhoto(source,revision,cuts,insideOut,false,false,{},style=pos,ratio=ratio,hold={
                                 move(part); resizing=false
                             }) { resizing=false; select(part) }
-                            if(selected==part) Box(Modifier.matchParentSize().border(2.dp,MaterialTheme.colorScheme.primary))
-                            clips.firstOrNull { it.target==part }?.let { clip ->
+                            if(!cutting && selected==part) Box(Modifier.matchParentSize().border(2.dp,MaterialTheme.colorScheme.primary))
+                            if(!cutting) clips.firstOrNull { it.target==part }?.let { clip ->
                                 Surface(shape=androidx.compose.foundation.shape.CircleShape,color=MaterialTheme.colorScheme.primaryContainer) {
                                     Icon(painterResource(if(playing==clip.id) R.drawable.pause else R.drawable.speaker),
                                         stringResource(R.string.notes22_paired),Modifier.padding(4.dp).size(16.dp))
@@ -1321,13 +1347,13 @@ private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,dockMotion: NoteDo
             }
         } else {
             androidx.activity.compose.BackHandler {
-                if(cutting) { silhouette=false; cuts=prior; inverse=previousInverse; cutting=false }
+                if(cutting) { silhouette=false; cutting=false }
                 else if(typeTools || palette) { typeTools=false; palette=false }
                 else if(selected=="photo" || selected=="scrap" || selected.startsWith("overlay") || selected.startsWith("ink")) {
                     selected=""; resizing=false
                 } else leave()
             }
-            if(timeline) NoteTimeline(text,marks) { timeline=false }
+            if(timeline) NoteTimeline(text,marks,links) { timeline=false }
             Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp),verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { leave() }) { Icon(painterResource(R.drawable.back),stringResource(R.string.back)) }
@@ -1355,7 +1381,6 @@ private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,dockMotion: NoteDo
                     }
                     LinkTools(value,links,::edit) { links=it }
                 }
-                if (!drawOver && !cutting && !recording && ime) AlarmSuggestion(text)
                 if (drawOver && hint && !recording) Text(stringResource(R.string.ten_exitpen),
                     Modifier.padding(horizontal=16.dp),style=MaterialTheme.typography.labelSmall)
                 
@@ -1363,26 +1388,27 @@ private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,dockMotion: NoteDo
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                     val height = maxHeight
                     val viewportWidth=maxWidth.value
-                    if(cutting) {
-                        val source=if(silhouette || picture.isFile) picture else seed.audio
-                        Box(Modifier.fillMaxSize().clipToBounds(),contentAlignment=Alignment.Center) {
-                            val ratio by produceState(1.55f,source,revision) {
-                                this.value = withContext(Dispatchers.IO) {
-                                    val opts=android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds=true }
-                                    android.graphics.BitmapFactory.decodeFile(source.path,opts)
-                                    if(opts.outWidth>0 && opts.outHeight>0) opts.outWidth.toFloat()/opts.outHeight else 1.55f
-                                }
-                            }
-                            var zoom by remember { mutableStateOf(false) }
-                            val wide=minOf(if(zoom) viewportWidth*1.6f else viewportWidth,height.value*ratio*(if(zoom) 1.6f else 1f))
-                            if(silhouette) Text(stringResource(R.string.shape_hint),Modifier.align(Alignment.TopCenter).padding(12.dp))
-                            Box(Modifier.requiredWidth(wide.dp)) {
-                                CutPhoto(source,revision,cuts,false,true,corners,{ cuts=it },ratio=ratio,finish={ cuts=it },strokeStarted={ cutSteps.add(cuts.size) },strokeCancelled={ if(cutSteps.isNotEmpty()) cutSteps.removeAt(cutSteps.lastIndex) }) {}
-                            }
-                            TextButton(onClick={ zoom=!zoom },modifier=Modifier.align(Alignment.BottomEnd)) { Text(stringResource(if(zoom) R.string.fit75 else R.string.zoom75)) }
+                    if(cutting && silhouette) {
+                        Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
+                            Text(stringResource(R.string.shape_hint),Modifier.align(Alignment.TopCenter).padding(12.dp))
+                            CutPhoto(picture,revision,cutDraft,false,true,corners,{cutDraft=it},
+                                finish={cutDraft=it},strokeStarted={cutSteps.add(cutDraft.size)},
+                                strokeCancelled={if(cutSteps.isNotEmpty()) cutSteps.removeAt(cutSteps.lastIndex)}) {}
                         }
-                    } else Box(Modifier.fillMaxWidth().verticalScroll(pageScroll).heightIn(min = height)) {
-                        overlay.Draw(Modifier.noteTouches(!drawOver && !frozen && !replay,::resolveTouch,{ id ->
+                    } else Box(Modifier.fillMaxSize().clipToBounds().graphicsLayer {
+                        if(cutting && magnify) {
+                            scaleX=2f
+                            scaleY=2f
+                            translationX=cutShift.x
+                            translationY=cutShift.y
+                        } else {
+                            scaleX=1f
+                            scaleY=1f
+                            translationX=0f
+                            translationY=0f
+                        }
+                    }.verticalScroll(pageScroll,enabled=!cutting || panCut).heightIn(min = height)) {
+                        overlay.Draw(Modifier.noteTouches(!cutting && !drawOver && !frozen && !replay,::resolveTouch,{ id ->
                             if(id.isNotEmpty()) playClip(id)
                             else {
                                 closeTools()
@@ -1410,6 +1436,14 @@ private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,dockMotion: NoteDo
                         }.onGloballyPositioned { regions["overlay"]=it }.fillMaxWidth().heightIn(min=height),replay,drawOver && !frozen && !cutting,pen,
                             { changed = true },{ select("overlay$it") },behind=!front && !drawOver) { pageBody() }
                     }
+                    if(cutting && magnify && panCut) Box(Modifier.matchParentSize().pointerInput(Unit) {
+                        detectDragGestures { change,delta ->
+                            change.consume()
+                            val move=cutShift+delta
+                            cutShift=Offset(move.x.coerceIn(-size.width/2f,size.width/2f),
+                                move.y.coerceIn(-size.height/2f,size.height/2f))
+                        }
+                    })
                     if(hover.isNotBlank()) Surface(Modifier.align(Alignment.TopCenter).padding(6.dp),
                     shape=MaterialTheme.shapes.extraLarge,color=MaterialTheme.colorScheme.primaryContainer) {
                     val range=hover.wordRange(text)
@@ -1449,13 +1483,20 @@ private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,dockMotion: NoteDo
                         }
                     } else if(cutting || contextBar) {
                         Surface(dock.panelEntrance(),shape=MaterialTheme.shapes.extraLarge,color=MaterialTheme.colorScheme.surfaceContainerHigh) {
-                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically) {
+                            Row(Modifier.fillMaxWidth().then(if(cutting) Modifier.horizontalScroll(rememberScrollState()) else Modifier),horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically) {
                                 if(cutting) {
                                     IconButton(onClick={ leave() }) { Icon(painterResource(R.drawable.close),stringResource(R.string.cancel)) }
-                                    IconButton(enabled=cuts.isNotEmpty(),onClick={ cuts=if(corners) cuts.dropLast(2) else if(cutSteps.isEmpty()) emptyList() else cuts.take(cutSteps.removeAt(cutSteps.lastIndex)) }) {
+                                    if(!silhouette) {
+                                        TextButton(onClick={ magnify=!magnify; panCut=false; cutShift=Offset.Zero }) {
+                                            Text(stringResource(if(magnify) R.string.fit75 else R.string.zoom75))
+                                        }
+                                        FilterChip(selected=panCut,onClick={panCut=!panCut},
+                                            label={Text(stringResource(R.string.pan80))})
+                                    }
+                                    IconButton(enabled=cutDraft.isNotEmpty(),onClick={ cutDraft=if(corners) cutDraft.dropLast(2) else if(cutSteps.isEmpty()) emptyList() else cutDraft.take(cutSteps.removeAt(cutSteps.lastIndex)) }) {
                                         Icon(painterResource(R.drawable.notes_undo),stringResource(R.string.b7_undo))
                                     }
-                                    IconButton(enabled=cuts.size>=6,onClick={ split(cuts) }) {
+                                    IconButton(enabled=cutDraft.size>=6,onClick={ split(cutDraft) }) {
                                         Icon(painterResource(R.drawable.check),stringResource(R.string.ten_done))
                                     }
                                 } else {
@@ -1530,7 +1571,7 @@ private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,dockMotion: NoteDo
                         Row(if(recording) Modifier.fillMaxWidth().heightIn(min=56.dp) else Modifier.heightIn(min=56.dp).horizontalScroll(rememberScrollState()),horizontalArrangement = if(recording) Arrangement.Center else Arrangement.SpaceEvenly,verticalAlignment = Alignment.CenterVertically) {
                             if(!recording) {
                             typeKey()
-                            PenButton(drawOver,!frozen,{
+                            PenButton(pen,drawOver,!frozen,{
                                 focus.clearFocus()
 
                                 if (!drawOver) selected = ""
