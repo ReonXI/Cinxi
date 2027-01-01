@@ -88,7 +88,7 @@ private fun people(context:Context):List<PersonChoice> {
 private fun Choices(query:String,choose:(PersonChoice)->Unit) {
     val c=LocalContext.current
     val candidates by produceState<List<PersonChoice>?>(null,PrivateBook.revision.get()) {
-        value=withContext(Dispatchers.IO) { runCatching { people(c) }.getOrDefault(emptyList()) }
+        this.value = withContext(Dispatchers.IO) { runCatching { people(c) }.getOrDefault(emptyList()) }
     }
     val hits=remember(query,candidates) {
         val q=query.trim()
@@ -169,7 +169,7 @@ internal fun LinkTools(value:TextFieldValue,links:List<NoteLink>,edit:(TextField
                 if(kind==0) {
                     if(target.isNotBlank()) key(target) {
                         val details by produceState("",target) {
-                            value=withContext(Dispatchers.IO) {
+                            this.value = withContext(Dispatchers.IO) {
                                 runCatching {
                                     val lines=mutableListOf<String>()
                                     c.contentResolver.query(PrivateBook.contacts,arrayOf("display_name"),"lookup=?",arrayOf(target),null)?.use {
