@@ -188,9 +188,12 @@ class ContactsImportRepository(
         }
         val emails = this.emails.mapNotNull { email ->
             val address = email.value ?: return@mapNotNull null
+            val label = email.group?.let { group ->
+                extendedProperties.firstOrNull { it.propertyName.equals("X-ABLabel",true) && it.group == group }?.value
+            }?.takeUnless { it.startsWith("_\$!<") }
             ContactEmail(
-                email = address,
-                type = email.types.firstOrNull()?.let {
+                email = address, customLabel = label,
+                type = if (!label.isNullOrBlank()) Email.TYPE_CUSTOM else email.types.firstOrNull { it != ezvcard.parameter.EmailType.PREF }?.let {
                     when (it) {
                         ezvcard.parameter.EmailType.HOME -> Email.TYPE_HOME
                         ezvcard.parameter.EmailType.WORK -> Email.TYPE_WORK

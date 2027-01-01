@@ -127,6 +127,7 @@ fun EditContactScreen(
     onHandeEditContactAction: (EditContactAction) -> Unit
 ) {
 
+    val personal = com.cinxi.app.features.contacts.presentation.rememberChannels(state.rawContact.contactId)?.owner == true
     var rawContact by retain(state.rawContact) { mutableStateOf(state.rawContact) }
     var showUnsavedChangesWarning by remember { mutableStateOf(false) }
     var showGroupsSheet by remember { mutableStateOf(false) }
@@ -375,8 +376,8 @@ fun EditContactScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
                     .padding(paddingValues)
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 15.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
@@ -456,16 +457,16 @@ fun EditContactScreen(
                 }?.substringAfter(':') ?: "auto"
                 val kinds = listOf("auto" to R.string.category_auto, "people" to R.string.category_people,
                     "business" to R.string.category_business, "service" to R.string.category_service,
-                    "bottom" to R.string.category_bottom)
+                    "public" to R.string.public70, "bottom" to R.string.category_bottom)
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    kinds.forEach { (kind, title) ->
+                    if (!personal) kinds.forEach { (kind, title) ->
                         androidx.compose.material3.FilterChip(selected = category == kind,
                             onClick = { rawContact = rawContact.copy(placementChange = kind) },
                             label = { Text(stringResource(title)) })
                     }
                 }
                 var more by remember(state.rawContact) { mutableStateOf(false) }
-                val business = category == "business" || (category == "auto" && !rawContact.company.isNullOrBlank())
+                val business = category == "public" || category == "business" || (category == "auto" && !rawContact.company.isNullOrBlank())
                 val service = category == "service"
                 FieldGroup {
                     ContactEditTextField(
@@ -479,17 +480,17 @@ fun EditContactScreen(
                             leadingIcon = R.drawable.company, onValueChange = { rawContact = rawContact.copy(company = it) },
                             onClickRemove = null)
                     }
-                    if (!business || more || !rawContact.firstName.isNullOrBlank()) {
-                        ContactEditTextField(value = rawContact.firstName.orEmpty(), label = R.string.first_name,
+                    if (!business || !rawContact.firstName.isNullOrBlank()) {
+                        ContactEditTextField(value = rawContact.firstName.orEmpty(), label = when { service -> R.string.service_name75; business -> R.string.contact_name75; else -> R.string.first_name },
                             leadingIcon = R.drawable.contact, onValueChange = { rawContact = rawContact.copy(firstName = it) },
                             onClickRemove = null)
                     }
-                    if (more || !rawContact.middleName.isNullOrBlank()) {
+                    if ((!business && !service && more) || !rawContact.middleName.isNullOrBlank()) {
                         ContactEditTextField(value = rawContact.middleName.orEmpty(), label = R.string.middle_name,
                             leadingIcon = R.drawable.contact, onValueChange = { rawContact = rawContact.copy(middleName = it) },
                             onClickRemove = null)
                     }
-                    if ((!business && !service) || more || !rawContact.lastName.isNullOrBlank()) {
+                    if ((!business && !service) || !rawContact.lastName.isNullOrBlank()) {
                         ContactEditTextField(value = rawContact.lastName.orEmpty(), label = R.string.last_name,
                             leadingIcon = R.drawable.contact, onValueChange = { rawContact = rawContact.copy(lastName = it) },
                             onClickRemove = null)
@@ -517,7 +518,7 @@ fun EditContactScreen(
 
                 ContactDataSection(
                     items = rawContact.phoneNumbers,
-                    keyboardType = KeyboardType.Phone,
+                    keyboardType = if (service) KeyboardType.Ascii else KeyboardType.Phone,
                     labelRes = R.string.phone,
                     iconRes = R.drawable.phone,
                     addLabelRes = R.string.add_phone,
@@ -550,7 +551,7 @@ fun EditContactScreen(
                                 if (it == LocalType) resources.getString(R.string.ci10_local) else if (it == FormerType) resources.getString(R.string.ci8_former) else ContactsContract.CommonDataKinds.Phone
                                     .getTypeLabel(resources, it, resources.getString(R.string.custom_label)).toString()
                             },
-                            isDefault = phone.isDefault,
+                            isDefault = phone.isDefault, showDefault = !personal && !former && phone.number.isNotBlank(),
                             onTypeChange = { type ->
                                 rawContact = rawContact.copy(
                                     phoneNumbers = rawContact.phoneNumbers.copyMutate {
@@ -569,10 +570,6 @@ fun EditContactScreen(
                                 )
                             }
                         )
-                        if (localOnly) Text(stringResource(R.string.ci10_local_hint),
-                            style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp))
-                        if (former) Text(stringResource(R.string.ci8_former_hint),
-                            style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp))
                     },
                     onValueChange = { index, value ->
                         rawContact = rawContact.copy(
@@ -610,6 +607,16 @@ fun EditContactScreen(
                     addLabelRes = R.string.add_email,
                     valueProvider = { it.email },
                     rowExtras = { index, email ->
+                        if (email.type == ContactsContract.CommonDataKinds.Email.TYPE_CUSTOM) {
+                            androidx.compose.material3.OutlinedTextField(
+                                value = email.customLabel.orEmpty(),
+                                onValueChange = { label ->
+                                    rawContact = rawContact.copy(emails = rawContact.emails.copyMutate {
+                                        this[index] = email.copy(customLabel = label)
+                                    })
+                                }, label = { Text(stringResource(R.string.ci_label)) }, singleLine = true,
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp))
+                        }
                         TypeAndDefaultRow(
                             type = email.type,
                             types = EmailTypes,
@@ -617,7 +624,7 @@ fun EditContactScreen(
                                 ContactsContract.CommonDataKinds.Email
                                     .getTypeLabel(resources, it, resources.getString(R.string.custom_label)).toString()
                             },
-                            isDefault = email.isDefault,
+                            isDefault = email.isDefault, showDefault = !personal,
                             onTypeChange = { type ->
                                 rawContact = rawContact.copy(
                                     emails = rawContact.emails.copyMutate {
@@ -679,7 +686,7 @@ fun EditContactScreen(
                                 ContactsContract.CommonDataKinds.StructuredPostal
                                     .getTypeLabel(resources, it, resources.getString(R.string.custom_label)).toString()
                             },
-                            isDefault = address.isDefault,
+                            isDefault = address.isDefault, showDefault = !personal,
                             onTypeChange = { type ->
                                 rawContact = rawContact.copy(
                                     addresses = rawContact.addresses.copyMutate {
@@ -1215,7 +1222,8 @@ private val EmailTypes = listOf(
     ContactsContract.CommonDataKinds.Email.TYPE_HOME,
     ContactsContract.CommonDataKinds.Email.TYPE_WORK,
     ContactsContract.CommonDataKinds.Email.TYPE_MOBILE,
-    ContactsContract.CommonDataKinds.Email.TYPE_OTHER
+    ContactsContract.CommonDataKinds.Email.TYPE_OTHER,
+    ContactsContract.CommonDataKinds.Email.TYPE_CUSTOM
 )
 
 private val AddressTypes = listOf(
@@ -1236,6 +1244,7 @@ private fun TypeAndDefaultRow(
     types: List<Int>,
     typeLabel: (Int) -> String,
     isDefault: Boolean,
+    showDefault: Boolean,
     onTypeChange: (Int) -> Unit,
     onToggleDefault: () -> Unit
 ) {
@@ -1258,7 +1267,7 @@ private fun TypeAndDefaultRow(
             onTypeChange = onTypeChange
         )
 
-        Button(
+        if (showDefault) Button(
             onClick = onToggleDefault,
             enabled = type != FormerType,
             shape = RoundedCornerShape(corners),

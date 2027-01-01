@@ -35,7 +35,7 @@ internal fun SimNamesEditor() {
         val carrier = card.carrierName
         val subtitle = if (carrier.isBlank() || carrier == card.name) stringResource(R.string.ci_sim_nick)
             else stringResource(R.string.ci_sim_named,carrier)
-        SettingsClickable(title = card.name,description = subtitle,icon = R.drawable.sim_card,
+        SettingsClickable(title = card.name,description = subtitle,icon = com.cinxi.app.settings.components.simIcon(card.slot),
             onClick = { selected = card.subId })
     }
     val id = selected ?: return

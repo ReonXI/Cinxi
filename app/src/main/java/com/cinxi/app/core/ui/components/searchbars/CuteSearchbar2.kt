@@ -3,6 +3,7 @@ package com.cinxi.app.core.ui.components.searchbars
 import androidx.compose.runtime.*
 import androidx.compose.foundation.border
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.material3.*
@@ -57,7 +58,7 @@ fun CuteSearchbar2(
     onNavigate: (Screen) -> Unit
 ) {
     Surface(modifier = modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.background) {
-        val inset = animateDpAsState(if (compact) 0.dp else 8.dp,label = "Search inset")
+        val inset = animateDpAsState(if (compact) 0.dp else 8.dp, tween(165), label = "Search inset")
         Column(Modifier.statusBarsPadding().padding(horizontal = com.cinxi.app.core.ui.Scale.edge).padding(top=inset.value,bottom=inset.value/2)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -96,7 +97,7 @@ fun CuteSearchbar2(
                         UniversalSearch(textFieldState.text.toString(), onNavigate) { focus.requestFocus() }
                     },
                     trailingIcon = {
-                        Row {
+                        Row(Modifier.animateContentSize(tween(165), alignment = Alignment.CenterEnd)) {
 
                             if (textFieldState.text.isNotEmpty()) {
                                     IconButton(
@@ -111,6 +112,9 @@ fun CuteSearchbar2(
                             } else {
                                 sortingMenu?.invoke()
                             }
+                            if (textFieldState.text.isEmpty() && tab == Screen.Calls) IconButton(onClick = { onNavigate(Screen.Voicemail) }) {
+                                Icon(painterResource(R.drawable.voicemail),stringResource(R.string.voicemail))
+                            }
                             if (textFieldState.text.isEmpty() && tab == Screen.Conversations) {
                                     IconButton(onClick = { onNavigate(Screen.Notebook()) }) {
                                         Icon(painterResource(R.drawable.note),stringResource(R.string.x18_notes))
@@ -120,9 +124,6 @@ fun CuteSearchbar2(
                         }
                     }
                 )
-                if (tab == Screen.Calls) IconButton(onClick = { onNavigate(Screen.Voicemail) }) {
-                    Icon(painterResource(R.drawable.voicemail),stringResource(R.string.voicemail))
-                }
                 val progress = com.cinxi.app.core.ui.components.LocalTabFractions.current[Screen.Contacts]
                 Box(Modifier.size(48.dp).graphicsLayer {
                     val t = progress?.value ?: (if (contactsTab) 1f else 0f)

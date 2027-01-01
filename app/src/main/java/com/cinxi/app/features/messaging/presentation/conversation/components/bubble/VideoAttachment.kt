@@ -259,6 +259,7 @@ fun VideoAttachment(
     ) {
         AsyncImage(
             model = request,
+            modifier=Modifier.fillMaxSize(),contentScale=ContentScale.Fit,
             contentDescription = null
         )
         Box(

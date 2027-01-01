@@ -38,6 +38,7 @@ object PrivateBook {
     val memory = path("memory")
     val me = path("me")
     val restricted = path("restricted")
+    val waOnly = path("waOnly")
     const val LOCAL = "Cinxi:local"
     const val LIST_ONLY = "_id NOT IN (SELECT CAST(v AS INTEGER) FROM meta WHERE k='me')"
     fun isFormer(context: Context, number: String): Boolean {
@@ -66,7 +67,10 @@ object PrivateBook {
         val unmasked = base.orEmpty().removePrefix("#31#").removePrefix("*31#")
         val keys = listOf(numberKey(number),numberKey(base.orEmpty()),numberKey(unmasked)).filter { it.isNotBlank() }.distinct()
         if (keys.isEmpty()) return false
-        val query = "match_key IN (" + keys.joinToString { "?" } + ")" + if (external) "" else " AND inactive=1"
+        val matches = "match_key IN (" + keys.joinToString { "?" } + ")"
+        if (!external && context.contentResolver.query(waOnly,arrayOf("match_key"),matches,
+                keys.toTypedArray(),null)?.use { it.moveToFirst() } == true) return true
+        val query = matches + if (external) "" else " AND inactive=1"
         return requireNotNull(context.contentResolver.query(restricted,arrayOf("_id"),query,keys.toTypedArray(),null))
             .use { it.moveToFirst() }
     }
@@ -98,6 +102,11 @@ private val supported = setOf(PHONE, EMAIL, NAME, PHOTO, NOTE, ORG, GROUP,
 private class Store(context: Context) : SQLiteOpenHelper(context,
     File(context.noBackupFilesDir, "cinxi-addresses.db").absolutePath, null, 1) {
     override fun onConfigure(db: SQLiteDatabase) { db.setForeignKeyConstraintsEnabled(true) }
+    override fun onOpen(db: SQLiteDatabase) {
+        super.onOpen(db)
+        // Ordinary names, including "Me", are non-unique. Only meta.me identifies the owner.
+        if (!db.isReadOnly) db.execSQL("CREATE INDEX IF NOT EXISTS people_names ON people(display_name COLLATE NOCASE, _id)")
+    }
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = error("Missing book migration")
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("""CREATE TABLE people(_id INTEGER PRIMARY KEY AUTOINCREMENT, lookup TEXT UNIQUE,
@@ -204,6 +213,9 @@ private fun SQLiteDatabase.rebuild() {
     val ids = mutableListOf<String>()
     rows("SELECT id FROM dirty") { ids.add(it.getString(0)) }
     if (ids.isEmpty()) return
+    execSQL("DELETE FROM meta WHERE k LIKE 'waOnly:%' AND NOT EXISTS (SELECT 1 FROM items WHERE mimetype='$PHONE' AND historic=0 AND match_key=meta.v)")
+    execSQL("UPDATE items SET is_primary=0,is_super_primary=0 WHERE raw_contact_id=(SELECT v FROM meta WHERE k='me') AND (is_primary=1 OR is_super_primary=1)")
+    execSQL("DELETE FROM meta WHERE k LIKE 'autoLine:%' AND NOT EXISTS (SELECT 1 FROM items WHERE _id=CAST(substr(meta.k,10) AS INTEGER) AND match_key=meta.v)")
     val format = scalar("SELECT v FROM meta WHERE k='nameFormat2'") ?: "caps"
     val caps = "caps" in format
     val familyFirst = "first" in format
@@ -322,14 +334,15 @@ private fun SQLiteDatabase.importMe(payload: ByteArray, legacyName: String): Int
     require(items.length() in 1..4096)
     val existing = scalar("SELECT v FROM meta WHERE k='me'")
     if (existing != null) {
-        // Opening a blank profile creates a single placeholder. Protect every edited card.
-        if (scalar("SELECT count(*) FROM items WHERE raw_contact_id=?",existing) != "1" ||
+        // Only ignore unchanged, auto-added SIM rows when checking for an empty profile.
+        // Preserve them across restore unless the backup contains the same line.
+        if (scalar("SELECT count(*) FROM items WHERE raw_contact_id=? AND NOT (mimetype=? AND data2='2' AND data3 IS NULL AND historic=0 AND EXISTS (SELECT 1 FROM meta WHERE k='autoLine:'||items._id AND v=items.match_key))",existing,PHONE) != "1" ||
             scalar("SELECT 1 FROM items WHERE raw_contact_id=? AND mimetype=? AND data1 IN ('Me',?) AND data2=data1 AND " +
                 fields.drop(2).joinToString(" AND ") { "$it IS NULL" }, existing, NAME, legacyName) == null ||
             scalar("SELECT 1 FROM people WHERE _id=? AND (starred=1 OR send_to_voicemail=1 OR custom_ringtone IS NOT NULL)",existing) != null) return 0
     }
     val id = existing?.toLong() ?: addPerson()
-    if (existing != null) delete("items","raw_contact_id=?",arrayOf(existing))
+    if (existing != null) delete("items","raw_contact_id=? AND mimetype=?",arrayOf(existing,NAME))
     execSQL("UPDATE people SET starred=?, send_to_voicemail=? WHERE _id=?",arrayOf<Any>(
         profile.optInt("starred").coerceIn(0,1),profile.optInt("voicemail").coerceIn(0,1),id))
     var count = 0
@@ -351,6 +364,11 @@ private fun SQLiteDatabase.importMe(payload: ByteArray, legacyName: String): Int
                 put("data15",bytes)
             }
         }
+        if (kind == PHONE && existing != null) {
+            row.normalize()
+            delete("items","raw_contact_id=? AND mimetype=? AND match_key=? AND EXISTS (SELECT 1 FROM meta WHERE k='autoLine:'||items._id AND v=items.match_key)",
+                arrayOf(existing,PHONE,row.getAsString("match_key").orEmpty()))
+        }
         addField(row)
         count++
     }
@@ -364,6 +382,11 @@ private fun SQLiteDatabase.merge(target: Long, source: Long) {
     check(scalar("SELECT 1 FROM meta WHERE k IN (?,?)","memory:$target","memory:$source") == null)
     execSQL("UPDATE meta SET v=? WHERE k='me' AND v=?",arrayOf(target.toString(),source.toString()))
     check(scalar("SELECT count(*) FROM cards WHERE _id IN (?,?)",target.toString(),source.toString()) == "2")
+    delete("items","raw_contact_id IN (?,?) AND mimetype IN (?,?) AND trim(coalesce(data1,''))=''",arrayOf(target.toString(),source.toString(),PHONE,EMAIL))
+    if (scalar("SELECT v FROM meta WHERE k='me'")==target.toString() &&
+        scalar("SELECT 1 FROM items WHERE raw_contact_id=? AND mimetype=? AND trim(coalesce(data1,'')||coalesce(data2,''))<>''",source.toString(),NAME)!=null &&
+        delete("items","raw_contact_id=? AND mimetype=? AND data1 IN ('Me','My profile') AND data2=data1 AND coalesce(data3,'')=''",arrayOf(target.toString(),NAME))>0)
+        execSQL("UPDATE people SET display_name='' WHERE _id=?",arrayOf(target))
     val values = mutableListOf<ContentValues>()
     rows("SELECT * FROM items WHERE raw_contact_id=? ORDER BY _id",source.toString()) { c ->
         val item = ContentValues()
@@ -515,6 +538,8 @@ class BookProvider : ContentProvider() {
         val kind = uri.pathSegments.first()
         if (kind == "me") return db.rawQuery("SELECT _id,display_name,photo_uri FROM cards WHERE _id=(SELECT CAST(v AS INTEGER) FROM meta WHERE k='me')",null)
         if (kind == "memory") return db.query("cards",projection,listOfNotNull("_id IN ($MEMORIES)",selection).joinToString(" AND "),selectionArgs,null,null,null)
+        if (kind == "waOnly") return db.query("(SELECT v AS match_key FROM meta WHERE k LIKE 'waOnly:%')",
+            projection,selection,selectionArgs,null,null,null)
         if (kind == "restricted") return db.query(
             "(SELECT _id,contact_id,data1,match_key,CASE WHEN historic=1 OR contact_id IN ($MEMORIES) THEN 1 ELSE 0 END AS inactive FROM entries WHERE mimetype='$PHONE' AND (historic=1 OR contact_id IN ($MEMORIES) OR (data2='0' AND data3='${PrivateBook.LOCAL}')))",
             projection,selection,selectionArgs,null,null,null)
@@ -579,7 +604,40 @@ class BookProvider : ContentProvider() {
         val row = requireNotNull(values)
         val table = uri.pathSegments.first()
         when (table) {
-            "me" -> db.importMe(requireNotNull(row.getAsByteArray("snapshot")),app.getString(com.cinxi.app.R.string.my_profile))
+            "me" -> if (row.containsKey("sim")) {
+                val id = requireNotNull(row.getAsLong("owner"))
+                check(db.scalar("SELECT v FROM meta WHERE k='me'")==id.toString())
+                val number = requireNotNull(row.getAsString("sim"))
+                val token = "line:$id:" + java.util.UUID.nameUUIDFromBytes(PrivateBook.numberKey(number).toByteArray())
+                if (db.scalar("SELECT v FROM meta WHERE k=?",token)==null) {
+                    val values = ContentValues().apply {
+                        put("raw_contact_id",id)
+                        put("mimetype",PHONE)
+                        put("data1",number)
+                        put("data2",2)
+                    }
+                    values.normalize()
+                    val key = values.getAsString("match_key").orEmpty()
+                    if (key.isNotBlank() && db.scalar("SELECT 1 FROM items WHERE raw_contact_id=? AND mimetype=? AND match_key=?",id.toString(),PHONE,key)==null) {
+                        val line = db.addField(values,true)
+                        db.execSQL("INSERT INTO meta VALUES(?,?)",arrayOf("autoLine:$line",key))
+                    }
+                    db.execSQL("INSERT INTO meta VALUES(?,'1')",arrayOf(token))
+                    1
+                } else 0
+            } else db.importMe(requireNotNull(row.getAsByteArray("snapshot")),app.getString(com.cinxi.app.R.string.my_profile))
+            "waOnly" -> {
+                val id = ContentUris.parseId(uri)
+                val key = PrivateBook.numberKey(requireNotNull(row.getAsString("number")))
+                require(key.matches(Regex("[+][0-9]{7,15}")))
+                check(db.scalar("SELECT 1 FROM entries WHERE contact_id=? AND mimetype=? AND match_key=? AND $ACTIVE",
+                    id.toString(),PHONE,key) != null)
+                val tag = "waOnly:$key"
+                if (row.getAsInteger("enabled") == 1)
+                    db.execSQL("INSERT OR REPLACE INTO meta VALUES(?,?)", arrayOf(tag,key))
+                else db.delete("meta","k=?",arrayOf(tag))
+                1
+            }
             "memory" -> {
                 val id = ContentUris.parseId(uri)
                 check(id > 0 && db.scalar("SELECT 1 FROM cards WHERE _id=? AND ${PrivateBook.LIST_ONLY}",id.toString()) != null)

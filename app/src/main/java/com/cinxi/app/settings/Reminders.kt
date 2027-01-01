@@ -77,7 +77,7 @@ class BirthdayWorker(context: Context, params: WorkerParameters) : CoroutineWork
         val lines = linkedMapOf<Long,String>()
         try {
             app.contentResolver.query(PrivateBook.data,arrayOf("contact_id","display_name","data1"),
-                "mimetype=? AND data2=? AND contact_id NOT IN (SELECT CAST(substr(k,8) AS INTEGER) FROM meta WHERE k LIKE 'memory:%')",arrayOf(Event.CONTENT_ITEM_TYPE,Event.TYPE_BIRTHDAY.toString()),
+                "mimetype=? AND data2=? AND contact_id NOT IN (SELECT CAST(v AS INTEGER) FROM meta WHERE k='me') AND contact_id NOT IN (SELECT CAST(substr(k,8) AS INTEGER) FROM meta WHERE k LIKE 'memory:%')",arrayOf(Event.CONTENT_ITEM_TYPE,Event.TYPE_BIRTHDAY.toString()),
                 "display_name COLLATE LOCALIZED")?.use { c ->
                 while (c.moveToNext()) {
                     val event = birthday(c.getString(2).orEmpty()) ?: continue

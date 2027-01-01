@@ -1,5 +1,7 @@
 package com.cinxi.app.features.messaging.presentation
 
+import androidx.compose.animation.animateContentSize
+import com.cinxi.app.core.ui.panelEntrance
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.PlaybackException
@@ -24,6 +26,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.foundation.lazy.*
@@ -79,10 +82,12 @@ internal data class Note(val dir: File,val time: Long,val body: String,val file:
     val clips:List<Clip> = emptyList(),val captions:List<Caption> = emptyList(),
     val front:Boolean=false,val photoBehind:Boolean=false,val attachment:Placement=Placement(y=88f),
     // Derived when loading the grid. Never persist this flag in the archive.
-    val recordingOnly:Boolean=false,val alignment:Int=0,val fillText:Boolean=false) {
+    val recordingOnly:Boolean=false,val alignment:Int=0,val fillText:Boolean=false,
+    val links:List<NoteLink> = emptyList(),val stamps:List<NoteStamp> = emptyList(),val activePhoto:String="photo",val others:List<PagePhoto> = emptyList()) {
+    fun photoFiles()=(others.map { it.id }+activePhoto).filter { it!="photo" }
     fun forWall(): Note {
         if (title.isNotBlank() || body.isNotBlank() || file.isNotBlank() || captions.isNotEmpty() || clips.any { it.target.isNotEmpty() } ||
-            clips.isEmpty() || File(dir,"photo").isFile || File(dir,"cover").isFile)
+            clips.isEmpty() || File(dir,activePhoto).isFile || File(dir,"cover").isFile)
             return this
         return copy(recordingOnly = !hasNoteDrawing(File(dir,"ink")) && !hasNoteDrawing(File(dir,"overlay")))
     }
@@ -91,6 +96,10 @@ internal data class Note(val dir: File,val time: Long,val body: String,val file:
     fun save() {
         val temp = File(dir,"draft")
         temp.writeText(JSONObject().put("time",time).put("body",body).put("name",file)
+            .put("links",org.json.JSONArray(links.map { it.json() }))
+            .put("stamps",org.json.JSONArray(stamps.map { it.json() }))
+            .put("activePhoto",activePhoto)
+            .apply { if(others.isNotEmpty()) put("otherPhotos",org.json.JSONArray(others.map { it.json() })) }
             .put("title",title).put("photoPos",photoPos.json()).put("scrap",scrap?.json()).put("sound",sound.json())
             .put("alignment",alignment).put("fillText",fillText).put("font",font).put("scale",scale.toDouble()).put("cuts",org.json.JSONArray(cuts)).put("inverse",inverse).put("link",link).put("typeRuns",org.json.JSONArray(runs.map { it.json() }))
             .put("captions",org.json.JSONArray(captions.map { it.json() }))
@@ -116,7 +125,7 @@ private fun readNote(dir: File): Note {
         json.optString("title").take(160),json.place("photoPos",json.optDouble("scale",1.0).coerceIn(.25,1.0).toFloat()),
         json.optJSONArray("scrap")?.let { json.place("scrap") },json.place("sound",.45f),json.readClips(dir),json.readCaptions(),
         json.optBoolean("front"),json.optBoolean("photoBehind"),if(json.has("attachment")) json.place("attachment") else Placement(y=88f),
-        alignment=json.optInt("alignment").coerceIn(0,3),fillText=json.optBoolean("fillText"))
+        alignment=json.optInt("alignment").coerceIn(0,3),fillText=json.optBoolean("fillText"),links=json.readLinks(),stamps=json.readStamps(),activePhoto=json.photoId(),others=json.otherPhotos(dir))
 }
 
 internal suspend fun exportMovedNotes(c: Context, target: Uri) = withContext(Dispatchers.IO) {
@@ -148,7 +157,7 @@ private fun archive(c: Context, target: Uri, root: File, restore: Boolean,
             }
             root.listFiles().orEmpty().filter { it.isDirectory && !it.name.startsWith(".") }.forEach { dir ->
                 val page=readNote(dir)
-                for (key in listOf("note","file","ink","cover","voice","overlay","photo") + page.clips.map { it.id }.filter { it!="voice" }) {
+                for (key in listOf("note","file","ink","cover","voice","overlay","photo") + page.photoFiles() + page.clips.map { it.id }.filter { it!="voice" }) {
                     val file = File(dir,key)
                     if (!file.isFile) continue
                     zip.putNextEntry(ZipEntry(dir.name + "/" + key))
@@ -163,7 +172,7 @@ private fun archive(c: Context, target: Uri, root: File, restore: Boolean,
     check(staging.mkdir())
     try {
         ZipInputStream(requireNotNull(c.contentResolver.openInputStream(target))).use { zip ->
-            val pattern = Regex("[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}/(note|file|ink|cover|voice|overlay|photo|voice_[a-f0-9]{32})")
+            val pattern = Regex("[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}/(note|file|ink|cover|voice|overlay|photo|photo_[a-f0-9]{32}|voice_[a-f0-9]{32})")
             val buffer = ByteArray(32768)
             var remaining = (root.usableSpace - 32000000L).coerceAtMost(2000000000L)
             var metadataLeft = 16000000L
@@ -178,7 +187,7 @@ private fun archive(c: Context, target: Uri, root: File, restore: Boolean,
                     while (true) {
                         val n = zip.read(buffer)
                         if (n < 0) break
-                        if (!file.name.startsWith("voice_") && file.name !in setOf("file","voice","cover","ink","overlay","photo","wall")) { metadataLeft -= n; check(metadataLeft >= 0L) }
+                        if (!file.name.startsWith("photo_") && !file.name.startsWith("voice_") && file.name !in setOf("file","voice","cover","ink","overlay","photo","wall")) { metadataLeft -= n; check(metadataLeft >= 0L) }
                         if (file.name in setOf("ink","overlay","wall")) check(file.length() + n <= 1000000L)
                         remaining -= n
                         check(remaining >= 0)
@@ -273,6 +282,8 @@ internal fun Notebook(initial: String,back: () -> Unit, snapshot: WallSnapshot) 
     var alarm by remember { mutableStateOf<Note?>(null) }
     var fileOut by remember { mutableStateOf<Note?>(null) }
     var menu by remember { mutableStateOf(false) }
+    var defaults by remember { mutableStateOf(false) }
+    if(defaults) NoteDefaults { defaults=false }
     var starredOnly by remember { mutableStateOf(false) }
     var exporting by remember { mutableStateOf(false) }
     fun task(success: () -> Unit = {}, block: () -> Unit) {
@@ -309,7 +320,7 @@ internal fun Notebook(initial: String,back: () -> Unit, snapshot: WallSnapshot) 
             try {
                 check(draft.mkdir())
                 if (note != null) {
-                    for (part in listOf("file","ink","cover","voice","overlay","photo") + note.clips.map { it.id }.filter { it!="voice" }) {
+                    for (part in listOf("file","ink","cover","voice","overlay","photo") + note.photoFiles() + note.clips.map { it.id }.filter { it!="voice" }) {
                         val source = File(note.dir,part)
                         if (source.isFile) {
                             val dest = File(draft,part)
@@ -389,9 +400,10 @@ internal fun Notebook(initial: String,back: () -> Unit, snapshot: WallSnapshot) 
     var drawing by remember { mutableStateOf(false) }
     var searching by remember { mutableStateOf(false) }
     val wall = File(root,".wall")
+    val dockMotion = remember { NoteDock() }
     val page = edit
     if (page != null) {
-        MixedPage(page,quickInk,busy,{ edit = null; task { page.dir.deleteRecursively() } }) { changed ->
+        MixedPage(page,quickInk,busy,dockMotion,{ edit = null; task { page.dir.deleteRecursively() } }) { changed ->
             val before = original
             task(success = {
                 edit = null
@@ -445,6 +457,7 @@ internal fun Notebook(initial: String,back: () -> Unit, snapshot: WallSnapshot) 
                             DropdownMenuItem(text={ Text(stringResource(R.string.attach_file)) },onClick={
                                 menu=false; openNoteFile.launch(arrayOf("*/*"))
                             })
+                            DropdownMenuItem(text={Text(stringResource(R.string.note_settings79))},onClick={menu=false; defaults=true})
                             DropdownMenuItem(text = { Text(stringResource(R.string.x18_notesexport)) },onClick = { menu = false; exporting = true })
                             DropdownMenuItem(text = { Text(stringResource(R.string.x18_notesrestore)) },onClick = { menu = false; restore.launch(arrayOf("application/zip")) })
                         }
@@ -453,7 +466,7 @@ internal fun Notebook(initial: String,back: () -> Unit, snapshot: WallSnapshot) 
             if (busy && notes.isEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (searching) OutlinedTextField(query,{ query = it },Modifier.fillMaxWidth(),singleLine = true,
                     placeholder = { Text(stringResource(R.string.search_here)) })
-                val visibleNotes = notes.filter { (!starredOnly || it.star) && (it.title.contains(query,true) || it.body.contains(query,true) || it.captions.any { caption -> caption.body.contains(query,true) } || it.file.contains(query,true)) }
+                val visibleNotes = notes.filter { (!starredOnly || it.star) && (it.links.any { link -> link.kind==2 && link.target.contains(query,true) } || it.title.contains(query,true) || it.body.contains(query,true) || it.captions.any { caption -> caption.body.contains(query,true) } || it.file.contains(query,true)) }
                 LazyVerticalStaggeredGrid(columns = StaggeredGridCells.Adaptive(146.dp),state = listState,
                     modifier = Modifier.weight(1f).fillMaxWidth(),contentPadding = PaddingValues(vertical = 10.dp),
                     verticalItemSpacing = 10.dp,horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -482,8 +495,8 @@ internal fun Notebook(initial: String,back: () -> Unit, snapshot: WallSnapshot) 
                                 if (!note.recordingOnly && note.body.isBlank() && drawingFile.isFile && !cover.exists()) Box(Modifier.fillMaxWidth().height(68.dp)) {
                                     InkLayer(drawingFile,revision,Modifier.matchParentSize())
                                 }
-                                if (!cover.exists() && note.body.isBlank() && !drawingFile.exists() && File(note.dir,"photo").exists())
-                                    coil3.compose.AsyncImage(File(note.dir,"photo"),stringResource(R.string.ten_picture),Modifier.fillMaxWidth().height(76.dp))
+                                if (!cover.exists() && note.body.isBlank() && !drawingFile.exists() && File(note.dir,note.activePhoto).exists())
+                                    coil3.compose.AsyncImage(File(note.dir,note.activePhoto),stringResource(R.string.ten_picture),Modifier.fillMaxWidth().height(76.dp))
                                 val previewText=note.body.ifBlank { note.captions.firstOrNull()?.body.orEmpty() }
                                 if (previewText.isNotBlank()) Text(previewText,Modifier.padding(top = 6.dp),maxLines = 4,
                                     overflow = TextOverflow.Ellipsis,style = MaterialTheme.typography.bodyMedium)
@@ -539,10 +552,10 @@ internal fun Notebook(initial: String,back: () -> Unit, snapshot: WallSnapshot) 
             }
                 if (selected != null) InputChip(selected = true,onClick = { selected = null },label = { Text(label,maxLines = 1) },
                     trailingIcon = { Icon(painterResource(R.drawable.cancel_filled),stringResource(R.string.delete)) })
-                Surface(Modifier.fillMaxWidth().padding(bottom = 18.dp,top = 4.dp),
+                Surface(Modifier.fillMaxWidth().padding(bottom = 14.dp,top = 4.dp).then(dockMotion.transition(false)),
                     shape = androidx.compose.foundation.shape.RoundedCornerShape(26.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,shadowElevation = 2.dp) {
-                Row(Modifier.padding(horizontal = 4.dp,vertical = 6.dp),verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.heightIn(min=56.dp).padding(horizontal = 4.dp),verticalAlignment = Alignment.CenterVertically) {
                     if(!wallRecording) IconButton(enabled=!busy,onClick={ editPage(null) }) {
                         Icon(painterResource(R.drawable.add),stringResource(R.string.ten_new18))
                     }
@@ -692,7 +705,7 @@ private fun copyAsset(c: Context,uri: Uri,target: File) {
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,cancel: () -> Unit,save: (Note) -> Unit) {
+private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,dockMotion: NoteDock,cancel: () -> Unit,save: (Note) -> Unit) {
     val c = LocalContext.current
     val scope = rememberCoroutineScope()
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
@@ -714,10 +727,17 @@ private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,cancel: () -> Unit
     var rateFor by remember { mutableStateOf("") }
     var deleting by remember { mutableStateOf("") }
     val layer = File(dir,"overlay")
-    val picture = File(dir,"photo")
+    var activePhoto by remember(dir) { mutableStateOf(seed.activePhoto) }
+    val others = remember(dir) { seed.others.toMutableStateList() }
+    val picture = File(dir,activePhoto)
     var removedOriginal by remember { mutableStateOf(false) }
     var value by remember { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(seed.body)) }
     val text = value.text
+    var timeline by remember { mutableStateOf(false) }
+    var links by remember(dir) { mutableStateOf(seed.links) }
+    var marks by remember(dir) { mutableStateOf(seed.stamps.ifEmpty {
+        if(seed.body.isEmpty()) emptyList() else listOf(NoteStamp(0,seed.time))
+    }) }
     var runs by remember { mutableStateOf(seed.runs) }
     var typing by remember { mutableStateOf<TypeRun?>(null) }
     var typeTools by remember { mutableStateOf(false) }
@@ -728,7 +748,8 @@ private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,cancel: () -> Unit
     var changed by remember { mutableStateOf(false) }
     val overlay = remember(dir) { PageInk(layer) }
     val legacyInk = remember(dir) { PageInk(ink) }
-    var pen by remember { mutableStateOf(Pen()) }
+    val initialPen=defaultNotePen()
+    var pen by remember(initialPen) { mutableStateOf(initialPen) }
     var palette by remember { mutableStateOf(false) }
     var finishRequested by remember { mutableStateOf(false) }
     var recording by remember { mutableStateOf(false) }
@@ -755,6 +776,7 @@ private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,cancel: () -> Unit
     var cuts by remember { mutableStateOf(seed.cuts) }
     var inverse by remember { mutableStateOf(seed.inverse) }
     var cutting by remember { mutableStateOf(false) }
+    val cutSteps=remember { mutableStateListOf<Int>() }
     var selected by remember { mutableStateOf("") }
     var append by remember { mutableStateOf(false) }
     var drawOver by remember { mutableStateOf(quick) }
@@ -813,6 +835,8 @@ private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,cancel: () -> Unit
     }
     fun edit(next:TextFieldValue) {
         if(next.text.length>200000) return
+        if(value.text!=next.text) marks=marks.edited(value.text,next.text,System.currentTimeMillis())
+        links=links.shiftLinks(value.text,next.text)
         runs=runs.afterEdit(value.text,next.text,typing)
         if(value.text!=next.text) { typeTools=false; relink { it.trackWord(value.text,next.text) } }
         if(recording) recordingTarget=recordingTarget.trackWord(value.text,next.text)
@@ -824,20 +848,44 @@ private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,cancel: () -> Unit
         palette=false
         focus.clearFocus()
     }
+    fun parkPhoto() {
+        if (!picture.isFile) return
+        others.add(PagePhoto(activePhoto,main,scrap,cuts,inverse))
+        relink { if(it=="photo" || it=="scrap") "$activePhoto:$it" else it }
+    }
+    fun restorePhoto(item:PagePhoto) {
+        others.remove(item)
+        activePhoto=item.id
+        main=item.pos
+        scrap=item.scrap
+        cuts=item.cuts
+        inverse=item.inverse
+        relink { it.removePrefix(item.id+":") }
+        resizing=false
+        selected="photo"
+        changed=true
+        revision++
+    }
     fun importPart(uri: Uri?,part: File) {
         if (uri == null || copying) return
         copying = true
         playing = ""
         scope.launch {
             try {
-                withContext(Dispatchers.IO) { copyAsset(c,uri,part) }
+                val adding = part==picture && picture.isFile
+                val dest = if(adding) File(dir,"photo_"+UUID.randomUUID().toString().replace("-","")) else part
+                withContext(Dispatchers.IO) { copyAsset(c,uri,dest) }
+                if(adding) {
+                    parkPhoto()
+                    activePhoto=dest.name
+                }
                 if (part == voice) { closeTools(); addClip(target()) }
                 if (part == picture) {
                     photoBehind=false
                     relink { if(it=="photo" || it=="scrap") "" else it }
                     cuts = emptyList()
                     inverse = false
-                    main=Placement(y=68f,chowder=pendingShape.size>=6); scrap=null
+                    main=Placement(y=68f+24f*(others.size%6),chowder=pendingShape.size>=6); scrap=null
                     cuts=pendingShape
                     pendingShape=emptyList()
                     closeTools()
@@ -885,7 +933,7 @@ private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,cancel: () -> Unit
                     !overlay.present && !legacyInk.present && !File(dir,"note").exists() && seed.body.isBlank() && !changed) cancel()
                 else save(seed.copy(file=if(removedOriginal) "" else seed.file,body=text,x=x,y=y,font=font,title=title,photoPos=main,scrap=scrap,sound=clips.firstOrNull()?.pos ?: Placement(zoom=.45f),
                     scale=main.zoom,cuts=cuts,inverse=inverse,link=clips.firstOrNull()?.target.orEmpty(),runs=runs,
-                    clips=clips.toList(),captions=captions.filter { it.body.isNotBlank() },front=front,photoBehind=photoBehind,attachment=attachment,alignment=alignIndex,fillText=textFill))
+                    clips=clips.toList(),captions=captions.filter { it.body.isNotBlank() },front=front,photoBehind=photoBehind,attachment=attachment,alignment=alignIndex,fillText=textFill,links=links,stamps=marks,activePhoto=activePhoto,others=others.toList()))
             } catch (e: CancellationException) { throw e } catch (_: Exception) {
                 Toast.makeText(c,R.string.x18_noteerror,Toast.LENGTH_LONG).show()
             } finally { copying = false }
@@ -926,6 +974,7 @@ private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,cancel: () -> Unit
         drawOver=false
         resizing=false
         corners=polygon
+        cutSteps.clear()
         prior=cuts
         previousInverse=inverse
         cuts=emptyList()
@@ -943,6 +992,7 @@ private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,cancel: () -> Unit
             insert.launch(arrayOf("image/*"))
             return
         }
+        main=main.copy(natural=true)
         cuts=path
         scrap=main.copy(zoom=minOf(.90f,main.zoom))
         main=main.copy(zoom=minOf(.90f,main.zoom),x=main.x+14f,y=main.y+18f)
@@ -963,6 +1013,7 @@ private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,cancel: () -> Unit
             cuts=emptyList()
             main=Placement()
             inverse=false
+            others.lastOrNull()?.let { restorePhoto(it) }
             revision++
         }
         resizing=false
@@ -1007,6 +1058,7 @@ private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,cancel: () -> Unit
         val root=regions["overlay"]?.takeIf { it.isAttached }?.localToRoot(point) ?: return null
         if(captions.any { contains(it.id,root) } || clips.any { contains(it.id,root) } ||
             contains("attachment",root) || contains("cover",root)) return null
+        if(others.any { contains(it.id,root) }) return null
         if(photo && !photoBehind && (contains("photo",root) || contains("scrap",root))) {
             val target=hitAt(root)
             if(target=="photo" || target=="scrap") return clips.firstOrNull { it.target==target }?.id
@@ -1050,15 +1102,17 @@ private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,cancel: () -> Unit
                     replay,drawOver && !frozen && sheet.isEmpty(),pen,{ changed = true },{ select("ink$it") })
                 val top = y.coerceAtLeast(0f)
                 Column(Modifier.fillMaxWidth().padding(start = x.coerceIn(0f,maxX).dp,top = top.dp)) {
+                    val tones=linkTones()
                     val words=clips.mapNotNull { it.target.wordRange(text) }
                     androidx.compose.foundation.text.BasicTextField(value = value,
                         onValueChange={ next -> edit(value.continueList(next)) },
                         onTextLayout={ layout=it },
-                        visualTransformation = remember(runs,words) {
+                        visualTransformation = remember(runs,words,links,tones) {
+                            val anchors=links
                             val styles=runs
                             val audio=words
                             androidx.compose.ui.text.input.VisualTransformation { source ->
-                                androidx.compose.ui.text.input.TransformedText(richText(source.text,styles,audio),
+                                androidx.compose.ui.text.input.TransformedText(richText(source.text,styles,audio,anchors,tones),
                                     androidx.compose.ui.text.input.OffsetMapping.Identity)
                             }
                         },
@@ -1076,9 +1130,8 @@ private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,cancel: () -> Unit
                 }
             }
         }
-        BoxWithConstraints(Modifier.matchParentSize().padding(horizontal=14.dp,vertical=10.dp).padding(top=if(cover.isFile) 158.dp else 0.dp)) {
+        BoxWithConstraints(Modifier.matchParentSize().padding(horizontal=14.dp,vertical=10.dp).padding(top=if(cover.isFile) 158.dp else 0.dp).clipToBounds()) {
             val w=maxWidth.value
-            val bottom=(maxHeight.value-w/1.55f).coerceAtLeast(0f)
             val source=if(picture.isFile) picture else seed.audio
             fun move(part:String) { closeTools(); selected=part }
             val limit=maxHeight.value
@@ -1093,24 +1146,43 @@ private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,cancel: () -> Unit
                     }
                 }
             }
+            others.forEach { item -> key(item.id) {
+                listOfNotNull(item.pos,item.scrap).forEachIndexed { i,pos ->
+                    val invert=item.inverse xor (i==1)
+                    fun activate() {
+                        if(frozen) return
+                        closeTools()
+                        parkPhoto()
+                        restorePhoto(item)
+                        selected=if(i==1) "scrap" else "photo"
+                    }
+                    val ratio=photoRatio79(File(dir,item.id),revision,item.cuts.isNotEmpty() && !pos.natural)
+                    FloatingPart(pos,w,limit,false,true,{}, {},pieceMask(item.cuts,invert),locate={ regions[item.id]=it },ratio=ratio) {
+                        CutPhoto(File(dir,item.id),revision,item.cuts,invert,false,false,{},style=pos,ratio=ratio,
+                            hold={ activate() }) { activate() }
+                    }
+                }
+            } }
             if(photo) {
                 val order=if(selected=="scrap") listOf("photo","scrap") else listOf("scrap","photo")
                 order.forEach { part ->
                     val other=part=="scrap"
                     val pos=if(other) scrap else main
-                    if(pos!=null) key(part) {
+                    if(pos!=null) key(activePhoto,part) {
                         val insideOut=if(other) !inverse else inverse
                         val bounds=remember(cuts,insideOut) {
                             if(cuts.size<6) null
                             else if(insideOut) .35f to .65f
                             else cuts.filterIndexed { i,_ -> i%2==0 }.let { it.min() to it.max() }
                         }
-                        FloatingPart(pos,w,bottom,resizing && selected==part,cutting,
+                        val ratio=photoRatio79(source,revision,cuts.isNotEmpty() && !pos.natural && !cutting)
+                        FloatingPart(pos,w,limit,resizing && selected==part,cutting,
                             { if(other) scrap=it else main=it },{ move(part) },
-                            pieceMask(cuts,insideOut),cutBounds=bounds,locate={ regions[part]=it }) {
-                            CutPhoto(source,revision,cuts,insideOut,false,false,{},style=pos,hold={
+                            pieceMask(cuts,insideOut),cutBounds=bounds,ratio=ratio,locate={ regions[part]=it }) {
+                            CutPhoto(source,revision,cuts,insideOut,false,false,{},style=pos,ratio=ratio,hold={
                                 move(part); resizing=false
                             }) { resizing=false; select(part) }
+                            if(selected==part) Box(Modifier.matchParentSize().border(2.dp,MaterialTheme.colorScheme.primary))
                             clips.firstOrNull { it.target==part }?.let { clip ->
                                 Surface(shape=androidx.compose.foundation.shape.CircleShape,color=MaterialTheme.colorScheme.primaryContainer) {
                                     Icon(painterResource(if(playing==clip.id) R.drawable.pause else R.drawable.speaker),
@@ -1255,6 +1327,7 @@ private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,cancel: () -> Unit
                     selected=""; resizing=false
                 } else leave()
             }
+            if(timeline) NoteTimeline(text,marks) { timeline=false }
             Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp),verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { leave() }) { Icon(painterResource(R.drawable.back),stringResource(R.string.back)) }
@@ -1267,12 +1340,22 @@ private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,cancel: () -> Unit
                         decorationBox={ inner -> Box { if(title.isEmpty()) Text(stringResource(R.string.ten_title17),
                             style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
                             inner() } })
+                    if(!cutting && !recording && text.isNotBlank()) IconButton(onClick={ timeline=true }) {
+                        Icon(painterResource(R.drawable.schedule),stringResource(R.string.timeline75))
+                    }
                     if(ime && !cutting && !recording) typeKey()
-                    if (!typeTools && !palette && !cutting && !ime && (legacyInk.canUndo || overlay.canUndo)) TextButton(enabled=!frozen,onClick = {
+                    if (!cutting && !recording && (drawOver || legacyInk.canUndo || overlay.canUndo)) IconButton(enabled=!frozen && (legacyInk.canUndo || overlay.canUndo),onClick = {
                         if (legacyInk.canUndo && (selected.startsWith("ink") || !overlay.canUndo)) legacyInk.undo() else overlay.undo()
-                    }) { Text(stringResource(R.string.b7_undo)) }
+                    }) { Icon(painterResource(R.drawable.notes_undo),stringResource(R.string.b7_undo)) }
                     if(!cutting) IconButton(enabled=!frozen,onClick = { if(typeTools || palette) { typeTools=false; palette=false } else commit() }) { Icon(painterResource(R.drawable.check),stringResource(R.string.ten_done)) }
                 }
+                if (!drawOver && !cutting && !recording && !frozen && selected=="text") {
+                    NoteLocation(value, ::edit) { item ->
+                        links=(links.filter { it.end<=item.start || it.start>=item.end }+item).sortedBy { it.start }
+                    }
+                    LinkTools(value,links,::edit) { links=it }
+                }
+                if (!drawOver && !cutting && !recording && ime) AlarmSuggestion(text)
                 if (drawOver && hint && !recording) Text(stringResource(R.string.ten_exitpen),
                     Modifier.padding(horizontal=16.dp),style=MaterialTheme.typography.labelSmall)
                 
@@ -1290,11 +1373,13 @@ private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,cancel: () -> Unit
                                     if(opts.outWidth>0 && opts.outHeight>0) opts.outWidth.toFloat()/opts.outHeight else 1.55f
                                 }
                             }
-                            val wide=minOf(viewportWidth*1.55f/minOf(1.55f,ratio),height.value*1.55f)
+                            var zoom by remember { mutableStateOf(false) }
+                            val wide=minOf(if(zoom) viewportWidth*1.6f else viewportWidth,height.value*ratio*(if(zoom) 1.6f else 1f))
                             if(silhouette) Text(stringResource(R.string.shape_hint),Modifier.align(Alignment.TopCenter).padding(12.dp))
                             Box(Modifier.requiredWidth(wide.dp)) {
-                                CutPhoto(source,revision,cuts,false,true,corners,{ cuts=it },finish={ cuts=it }) {}
+                                CutPhoto(source,revision,cuts,false,true,corners,{ cuts=it },ratio=ratio,finish={ cuts=it },strokeStarted={ cutSteps.add(cuts.size) },strokeCancelled={ if(cutSteps.isNotEmpty()) cutSteps.removeAt(cutSteps.lastIndex) }) {}
                             }
+                            TextButton(onClick={ zoom=!zoom },modifier=Modifier.align(Alignment.BottomEnd)) { Text(stringResource(if(zoom) R.string.fit75 else R.string.zoom75)) }
                         }
                     } else Box(Modifier.fillMaxWidth().verticalScroll(pageScroll).heightIn(min = height)) {
                         overlay.Draw(Modifier.noteTouches(!drawOver && !frozen && !replay,::resolveTouch,{ id ->
@@ -1338,159 +1423,174 @@ private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,cancel: () -> Unit
                 val imageSelected=selected=="photo" || selected=="scrap"
                 val inkSelected=selected.startsWith("overlay") || selected.startsWith("ink")
                 val contextBar=!recording && !ime && !typeTools && !palette && (imageSelected || inkSelected)
-                val dock=Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=10.dp)
-                if(typeTools || palette) Surface(dock,shape=MaterialTheme.shapes.extraLarge,color=MaterialTheme.colorScheme.surfaceContainerHigh) {
-                    Column(Modifier.padding(4.dp)) {
-                        if(typeTools) {
-                            val pairAction:(()->Unit)?=if(value.selection.collapsed || clips.isEmpty()) null else ({ pair(word()) })
-                            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                                var menuOpen by remember { mutableStateOf(false) }
-                                val labels=listOf(R.string.t_left,R.string.t_center,R.string.t_right,R.string.t_justify)
-                                Box {
-                                    TextButton(onClick={menuOpen=true}) { Text(stringResource(labels[alignIndex])+" ▾") }
-                                    DropdownMenu(expanded=menuOpen,onDismissRequest={menuOpen=false}) {
-                                        labels.forEachIndexed { i,label ->
-                                            DropdownMenuItem(text={Text(stringResource(label))},onClick={alignIndex=i; changed=true; menuOpen=false})
+                Box(Modifier.fillMaxWidth().animateContentSize(
+                    androidx.compose.animation.core.tween(185), alignment = Alignment.BottomCenter
+                ), contentAlignment = Alignment.BottomCenter) {
+                    val dock=Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=10.dp)
+                    if(typeTools || palette) Surface(dock.panelEntrance(if (palette) .23f else .1f),shape=MaterialTheme.shapes.extraLarge,color=MaterialTheme.colorScheme.surfaceContainerHigh) {
+                        Column(Modifier.padding(4.dp)) {
+                            if(typeTools) {
+                                val pairAction:(()->Unit)?=if(value.selection.collapsed || clips.isEmpty()) null else ({ pair(word()) })
+                                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                                    var menuOpen by remember { mutableStateOf(false) }
+                                    val labels=listOf(R.string.t_left,R.string.t_center,R.string.t_right,R.string.t_justify)
+                                    Box {
+                                        TextButton(onClick={menuOpen=true}) { Text(stringResource(labels[alignIndex])+" ▾") }
+                                        DropdownMenu(expanded=menuOpen,onDismissRequest={menuOpen=false}) {
+                                            labels.forEachIndexed { i,label ->
+                                                DropdownMenuItem(text={Text(stringResource(label))},onClick={alignIndex=i; changed=true; menuOpen=false})
+                                            }
                                         }
                                     }
+                                    FilterChip(selected=textFill,onClick={textFill=!textFill; changed=true},label={Text(stringResource(R.string.t_fill))})
                                 }
-                                FilterChip(selected=textFill,onClick={textFill=!textFill; changed=true},label={Text(stringResource(R.string.t_fill))})
-                            }
-                            TypeTools(value,runs,font,typing,pairAction) { styles,current -> runs=styles; typing=current }
-                        } else Brushes(pen) { pen=it; drawOver=true; if(it.kind==4) palette=false }
-                    }
-                } else if(cutting || contextBar) {
-                    Surface(dock,shape=MaterialTheme.shapes.extraLarge,color=MaterialTheme.colorScheme.surfaceContainerHigh) {
-                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically) {
-                            if(cutting) {
-                                IconButton(onClick={ leave() }) { Icon(painterResource(R.drawable.close),stringResource(R.string.cancel)) }
-                                IconButton(enabled=cuts.isNotEmpty(),onClick={ cuts=if(corners) cuts.dropLast(2) else emptyList() }) {
-                                    Icon(painterResource(R.drawable.notes_undo),stringResource(R.string.b7_undo))
-                                }
-                                IconButton(enabled=cuts.size>=6,onClick={ split(cuts) }) {
-                                    Icon(painterResource(R.drawable.check),stringResource(R.string.ten_done))
-                                }
-                            } else {
-                                if(imageSelected) {
-                                    FilledTonalIconToggleButton(checked=resizing,onCheckedChange={ resizing=it }) {
-                                        Icon(painterResource(R.drawable.arrow_45),stringResource(R.string.ten_resize18))
+                                TypeTools(value,runs,font,typing,pairAction) { styles,current -> runs=styles; typing=current }
+                            } else Brushes(pen) { pen=it; drawOver=true }
+                        }
+                    } else if(cutting || contextBar) {
+                        Surface(dock.panelEntrance(),shape=MaterialTheme.shapes.extraLarge,color=MaterialTheme.colorScheme.surfaceContainerHigh) {
+                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically) {
+                                if(cutting) {
+                                    IconButton(onClick={ leave() }) { Icon(painterResource(R.drawable.close),stringResource(R.string.cancel)) }
+                                    IconButton(enabled=cuts.isNotEmpty(),onClick={ cuts=if(corners) cuts.dropLast(2) else if(cutSteps.isEmpty()) emptyList() else cuts.take(cutSteps.removeAt(cutSteps.lastIndex)) }) {
+                                        Icon(painterResource(R.drawable.notes_undo),stringResource(R.string.b7_undo))
                                     }
-                                    if(scrap==null && !resizing) Box(Modifier.size(48.dp).combinedClickable(
-                                        onClick={ startCut(false) },onLongClickLabel=stringResource(R.string.ten_poly17),
-                                        onLongClick={ startCut(true) }),contentAlignment=Alignment.Center) {
-                                        Icon(painterResource(R.drawable.cut18),stringResource(R.string.ten_scissors))
+                                    IconButton(enabled=cuts.size>=6,onClick={ split(cuts) }) {
+                                        Icon(painterResource(R.drawable.check),stringResource(R.string.ten_done))
                                     }
-                                }
-                                if(clips.isNotEmpty()) IconButton(onClick={ pair(selected) }) {
-                                    val linked=clips.any { it.target==selected }
-                                    Icon(painterResource(R.drawable.speaker),stringResource(if(linked) R.string.ten_unpair else R.string.ten_pair),
-                                        tint=if(linked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
-                                }
-                                Box {
-                                    var extras by remember { mutableStateOf(false) }
-                                    IconButton(onClick={ extras=true }) { Icon(painterResource(R.drawable.more_vert),stringResource(R.string.settings)) }
-                                    DropdownMenu(expanded=extras,onDismissRequest={ extras=false }) {
-                                        val forward=if(imageSelected) photoBehind else !front
-                                        DropdownMenuItem(text={ Text(stringResource(if(forward) R.string.notes22_front else R.string.notes22_back)) },
-                                            onClick={
-                                                extras=false
-                                                if(imageSelected) photoBehind=!photoBehind else front=!front
-                                                drawOver=false; selected=""; resizing=false
-                                            })
-                                        if(imageSelected) {
+                                } else {
+                                    if(imageSelected) {
+                                        FilledTonalIconToggleButton(checked=resizing,onCheckedChange={ resizing=it }) {
+                                            Icon(painterResource(R.drawable.arrow_45),stringResource(R.string.ten_resize18))
+                                        }
+                                        if(resizing) {
                                             val part=if(selected=="scrap") scrap ?: main else main
-                                            fun applyStyle(value:Placement) {
-                                                if(selected=="scrap") scrap=value else main=value
-                                                changed=true
-                                            }
-                                            Column(Modifier.width(222.dp).padding(horizontal=16.dp)) {
-                                                var adjust by remember { mutableStateOf(false) }
-                                                TextButton(onClick={adjust=!adjust}) {
-                                                    Text(stringResource(R.string.photo_opacity,(part.opacity*100+.5f).toInt()))
-                                                }
-                                                if(adjust) Slider(value=part.opacity,onValueChange={ applyStyle(part.copy(opacity=it)) },valueRange=.05f..1f)
-                                                if(cuts.isNotEmpty() && part.chowder) TextButton(onClick={applyStyle(part.copy(chowder=false))}) {
-                                                    Text(stringResource(R.string.stop_silhouette))
-                                                }
-                                            }
+                                            Slider(value=part.zoom.coerceIn(.15f,5f),onValueChange={ z ->
+                                                val p=part.copy(zoom=z,x=part.x*(z/part.zoom),y=part.y*(z/part.zoom))
+                                                if(selected=="scrap") scrap=p else main=p
+                                            },modifier=Modifier.weight(1f),valueRange=.15f..5f)
                                         }
-                                        if(imageSelected && cuts.isNotEmpty()) DropdownMenuItem(text={ Text(stringResource(R.string.ten_join17)) },onClick={
-                                            extras=false; cuts=emptyList(); inverse=false; scrap=null; selected=""; resizing=false
-                                            relink { if(it=="scrap") "" else it }
-                                        })
-                                        if(imageSelected) DropdownMenuItem(text={ Text(stringResource(R.string.delete),color=MaterialTheme.colorScheme.error) },
-                                            onClick={ extras=false; removePart() })
+                                        if(scrap==null && !resizing) Box(Modifier.size(48.dp).combinedClickable(
+                                            onClick={ startCut(false) },onLongClickLabel=stringResource(R.string.ten_poly17),
+                                            onLongClick={ startCut(true) }),contentAlignment=Alignment.Center) {
+                                            Icon(painterResource(R.drawable.cut18),stringResource(R.string.ten_scissors))
+                                        }
                                     }
-                                }
-                                IconButton(onClick={ selected=""; resizing=false }) {
-                                    Icon(painterResource(R.drawable.check),stringResource(R.string.ten_done))
+                                    if(clips.isNotEmpty()) IconButton(onClick={ pair(selected) }) {
+                                        val linked=clips.any { it.target==selected }
+                                        Icon(painterResource(R.drawable.speaker),stringResource(if(linked) R.string.ten_unpair else R.string.ten_pair),
+                                            tint=if(linked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                                    }
+                                    Box {
+                                        var extras by remember { mutableStateOf(false) }
+                                        IconButton(onClick={ extras=true }) { Icon(painterResource(R.drawable.more_vert),stringResource(R.string.settings)) }
+                                        DropdownMenu(expanded=extras,onDismissRequest={ extras=false }) {
+                                            val forward=if(imageSelected) photoBehind else !front
+                                            DropdownMenuItem(text={ Text(stringResource(if(forward) R.string.notes22_front else R.string.notes22_back)) },
+                                                onClick={
+                                                    extras=false
+                                                    if(imageSelected) photoBehind=!photoBehind else front=!front
+                                                    drawOver=false; selected=""; resizing=false
+                                                })
+                                            if(imageSelected) {
+                                                val part=if(selected=="scrap") scrap ?: main else main
+                                                fun applyStyle(value:Placement) {
+                                                    if(selected=="scrap") scrap=value else main=value
+                                                    changed=true
+                                                }
+                                                Column(Modifier.width(222.dp).padding(horizontal=16.dp)) {
+                                                    var adjust by remember { mutableStateOf(false) }
+                                                    TextButton(onClick={adjust=!adjust}) {
+                                                        Text(stringResource(R.string.photo_opacity,(part.opacity*100+.5f).toInt()))
+                                                    }
+                                                    if(adjust) Slider(value=part.opacity,onValueChange={ applyStyle(part.copy(opacity=it)) },valueRange=.05f..1f)
+                                                    if(cuts.isNotEmpty() && part.chowder) TextButton(onClick={applyStyle(part.copy(chowder=false))}) {
+                                                        Text(stringResource(R.string.stop_silhouette))
+                                                    }
+                                                }
+                                            }
+                                            if(imageSelected && cuts.isNotEmpty()) DropdownMenuItem(text={ Text(stringResource(R.string.ten_join17)) },onClick={
+                                                extras=false; cuts=emptyList(); inverse=false; scrap=null; selected=""; resizing=false
+                                                relink { if(it=="scrap") "" else it }
+                                            })
+                                            if(imageSelected) DropdownMenuItem(text={ Text(stringResource(R.string.delete),color=MaterialTheme.colorScheme.error) },
+                                                onClick={ extras=false; removePart() })
+                                        }
+                                    }
+                                    IconButton(onClick={ selected=""; resizing=false }) {
+                                        Icon(painterResource(R.drawable.check),stringResource(R.string.ten_done))
+                                    }
                                 }
                             }
                         }
                     }
-                }
-                if((!ime || recording) && !cutting && !contextBar && !typeTools && !palette)
-                Surface(Modifier.fillMaxWidth().padding(horizontal = 12.dp,vertical = 14.dp),
-                    shape = MaterialTheme.shapes.extraLarge,color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-                    Row(if(recording) Modifier.fillMaxWidth() else Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement = if(recording) Arrangement.Center else Arrangement.SpaceEvenly,verticalAlignment = Alignment.CenterVertically) {
-                        if(!recording) {
-                        typeKey()
-                        PenButton(drawOver,!frozen,{
-                            focus.clearFocus()
+                    if((!ime || recording) && !cutting && !contextBar && !typeTools && !palette)
+                    Surface(Modifier.fillMaxWidth().padding(horizontal = 14.dp,vertical = 14.dp).then(dockMotion.transition(true)),
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(26.dp),color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                        Row(if(recording) Modifier.fillMaxWidth().heightIn(min=56.dp) else Modifier.heightIn(min=56.dp).horizontalScroll(rememberScrollState()),horizontalArrangement = if(recording) Arrangement.Center else Arrangement.SpaceEvenly,verticalAlignment = Alignment.CenterVertically) {
+                            if(!recording) {
+                            typeKey()
+                            PenButton(drawOver,!frozen,{
+                                focus.clearFocus()
 
-                            if (!drawOver) selected = ""
-                            drawOver = !drawOver
-                            cutting = false
-                            typeTools = false
-                            palette = false
-                        },{
-                            focus.clearFocus()
-                            cutting=false
-                            typeTools=false
-                            palette=!palette
-                            drawOver=true
-                        })
-                        if(!overlay.animated && !legacyInk.animated) IconButton(enabled = !frozen && overlay.canAdd,onClick = { append = true; commit("overlay") }) {
-                            Icon(painterResource(R.drawable.notes_add_frame),stringResource(R.string.ten_next))
-                        }
-                        if (overlay.animated || legacyInk.animated) IconButton(onClick={ replay=!replay }) {
-                            Icon(painterResource(if(replay) R.drawable.pause else R.drawable.play),stringResource(if(replay) R.string.ten_pause else R.string.ten_play))
-                        }
-                        }
-
-                        if (loaded) VoiceButton(voice,!frozen,finishRequested,{ active ->
-                            recording = active
-                            if(active) { playing=""; recordingTarget=target(); selected=""; palette=false; typeTools=false; drawOver=false }
-                            playing = ""
-                        }) { addClip(recordingTarget) }
-                        if(!recording) IconButton(enabled = !frozen,onClick = { closeTools(); insert.launch(arrayOf("image/*")) }) {
-                            Icon(painterResource(R.drawable.add_photo),stringResource(R.string.ten_picture))
-                        }
-                        if(!recording) Box {
-                            IconButton(enabled = !frozen,onClick = { tools = true }) {
-                                Icon(painterResource(R.drawable.more_vert),stringResource(R.string.settings))
+                                if (!drawOver) selected = ""
+                                drawOver = !drawOver
+                                cutting = false
+                                typeTools = false
+                                palette = false
+                            },{
+                                focus.clearFocus()
+                                cutting=false
+                                typeTools=false
+                                palette=!palette
+                                drawOver=true
+                            })
+                            if(!overlay.animated && !legacyInk.animated) IconButton(enabled = !frozen && overlay.canAdd,onClick = { append = true; commit("overlay") }) {
+                                Icon(painterResource(R.drawable.notes_add_frame),stringResource(R.string.ten_next))
                             }
-                            DropdownMenu(expanded = tools,onDismissRequest = { tools = false }) {
-                                if(!photo) DropdownMenuItem(text={Text(stringResource(R.string.notes_silhouette))},onClick={
-                                    tools=false; silhouette=true; startCut(false)
-                                })
-                                DropdownMenuItem(text = { Text(stringResource(R.string.ten_cover)) },
-                                    onClick = { tools = false; image.launch(arrayOf("image/*")) })
-                                if ((overlay.animated || legacyInk.animated) && overlay.canAdd) DropdownMenuItem(
-                                    text={ Text(stringResource(R.string.ten_next)) },onClick={ tools=false; append=true; commit("overlay") })
-                                if (overlay.present) DropdownMenuItem(text = { Text(stringResource(R.string.ten_frames15)) },
-                                    onClick = { tools = false; append = false; commit("overlay") })
-                                if (legacyInk.present) DropdownMenuItem(text = { Text(stringResource(R.string.ten_inside)) },
-                                    onClick = { tools = false; commit("ink") })
-                                DropdownMenuItem(text = { Text(stringResource(R.string.ten_voiceadd)) },onClick = {
-                                    tools = false; audio.launch(arrayOf("audio/*"))
-                                })
-                                if (picture.isFile) DropdownMenuItem(text = { Text(stringResource(R.string.ten_removephoto)) },
-                                    onClick = { tools = false; relink { if(it=="photo" || it=="scrap") "" else it }; picture.delete(); cuts = emptyList(); main=Placement(y=68f); scrap=null; cutting = false; selected = ""; revision++; changed = true })
-                                if (cover.isFile) DropdownMenuItem(text = { Text(stringResource(R.string.ten_uncover)) },
-                                    onClick = { tools = false; cover.delete(); revision++; changed = true })
-                                if(clips.isNotEmpty()) DropdownMenuItem(text={ Text(stringResource(R.string.notes22_recordings)) },
-                                    onClick={ tools=false; pairing=""; manage=true })
+                            if (overlay.animated || legacyInk.animated) IconButton(onClick={ replay=!replay }) {
+                                Icon(painterResource(if(replay) R.drawable.pause else R.drawable.play),stringResource(if(replay) R.string.ten_pause else R.string.ten_play))
+                            }
+                            }
+
+                            if (loaded) VoiceButton(voice,!frozen,finishRequested,{ active ->
+                                recording = active
+                                if(active) { playing=""; recordingTarget=target(); selected=""; palette=false; typeTools=false; drawOver=false }
+                                playing = ""
+                            }) { addClip(recordingTarget) }
+                            if(!recording) IconButton(enabled = !frozen && others.size<23,onClick = { closeTools(); insert.launch(arrayOf("image/*")) }) {
+                                Icon(painterResource(R.drawable.add_photo),stringResource(R.string.ten_picture))
+                            }
+                            if(!recording) Box {
+                                IconButton(enabled = !frozen,onClick = { tools = true }) {
+                                    Icon(painterResource(R.drawable.more_vert),stringResource(R.string.settings))
+                                }
+                                DropdownMenu(expanded = tools,onDismissRequest = { tools = false }) {
+                                    others.forEachIndexed { i,item ->
+                                        DropdownMenuItem(text={ Text(stringResource(R.string.photo75,i+1)) },
+                                            onClick={ tools=false; closeTools(); parkPhoto(); restorePhoto(item) })
+                                    }
+                                    if(!photo) DropdownMenuItem(text={Text(stringResource(R.string.notes_silhouette))},onClick={
+                                        tools=false; silhouette=true; startCut(false)
+                                    })
+                                    DropdownMenuItem(text = { Text(stringResource(R.string.ten_cover)) },
+                                        onClick = { tools = false; image.launch(arrayOf("image/*")) })
+                                    if ((overlay.animated || legacyInk.animated) && overlay.canAdd) DropdownMenuItem(
+                                        text={ Text(stringResource(R.string.ten_next)) },onClick={ tools=false; append=true; commit("overlay") })
+                                    if (overlay.present) DropdownMenuItem(text = { Text(stringResource(R.string.ten_frames15)) },
+                                        onClick = { tools = false; append = false; commit("overlay") })
+                                    if (legacyInk.present) DropdownMenuItem(text = { Text(stringResource(R.string.ten_inside)) },
+                                        onClick = { tools = false; commit("ink") })
+                                    DropdownMenuItem(text = { Text(stringResource(R.string.ten_voiceadd)) },onClick = {
+                                        tools = false; audio.launch(arrayOf("audio/*"))
+                                    })
+                                    if (picture.isFile) DropdownMenuItem(text = { Text(stringResource(R.string.ten_removephoto)) },
+                                        onClick = { tools=false; selected="photo"; relink { if(it=="scrap") "" else it }; scrap=null; removePart() })
+                                    if (cover.isFile) DropdownMenuItem(text = { Text(stringResource(R.string.ten_uncover)) },
+                                        onClick = { tools = false; cover.delete(); revision++; changed = true })
+                                    if(clips.isNotEmpty()) DropdownMenuItem(text={ Text(stringResource(R.string.notes22_recordings)) },
+                                        onClick={ tools=false; pairing=""; manage=true })
+                                }
                             }
                         }
                     }
@@ -1498,4 +1598,16 @@ private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,cancel: () -> Unit
             }
         }
     }
+}
+
+@Composable
+private fun photoRatio79(file:File,revision:Int,legacy:Boolean):Float {
+    if(legacy) return 1.55f
+    return produceState(1.55f,file,revision) {
+        value=withContext(Dispatchers.IO) {
+            val opts=android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds=true }
+            android.graphics.BitmapFactory.decodeFile(file.path,opts)
+            if(opts.outWidth>0 && opts.outHeight>0) (opts.outWidth.toFloat()/opts.outHeight).coerceIn(.05f,20f) else 1.55f
+        }
+    }.value
 }

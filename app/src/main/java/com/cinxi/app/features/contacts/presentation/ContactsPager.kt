@@ -2,6 +2,7 @@
 
 package com.cinxi.app.features.contacts.presentation
 
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.debounce
 import android.provider.ContactsContract
@@ -80,6 +81,13 @@ class ContactsPager(
                 }
         }
         .stateIn(scope, SharingStarted.WhileSubscribed(5000), null)
+
+    suspend fun allMatching(): List<CuteContact> {
+        val (selection, ascending) = query.first()
+        val result = contactsRepository.getContactsPage(selection,ascending,0,Int.MAX_VALUE)
+        check(query.replayCache.lastOrNull() == (selection to ascending))
+        return result.contacts.map { it.toDomain() }.distinctBy { it.id }
+    }
 
     private var pagingSourceFactory: InvalidatingPagingSourceFactory<Int, CuteContactEntity>? = null
 

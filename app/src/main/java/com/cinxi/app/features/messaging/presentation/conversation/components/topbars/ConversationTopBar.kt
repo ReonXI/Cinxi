@@ -82,7 +82,7 @@ fun ConversationTopBar(
     if (options && peer != null) com.cinxi.app.features.messaging.presentation.conversation.PeerOptions(peer) { options = false }
     val actions = listOfNotNull(
         if (peer == null) null else MoreOptions(onClick = { options = true },text = R.string.b7_mode,icon = R.drawable.ci_bubble_off),
-        MoreOptions(onClick = { onNavigate(Screen.Saved((state.linkedThreads + state.threadId).distinct())) },text = R.string.x18_stars,icon = R.drawable.ci18_star),
+        MoreOptions(onClick = { onNavigate(Screen.Saved((state.linkedThreads + state.threadId).distinct())) },text = R.string.saved75,icon = R.drawable.ci18_star),
         MoreOptions(
             onClick = { onHandleConversationActions(ConversationActions.OpenSearch) },
             text = R.string.search,
@@ -176,7 +176,7 @@ fun ConversationTopBar(
                 if (opaque != null) Text(stringResource(R.string.ci11_opaque),
                     modifier = Modifier.clickable { inspect = true }, style = MaterialTheme.typography.labelSmall)
                 state.participants.singleOrNull()?.let {
-                    com.cinxi.app.features.contacts.presentation.ServiceLabel(it.displayName, it.contactId, it.rawNumber, profile = true)
+                    com.cinxi.app.features.contacts.presentation.ServiceLabel(it.displayName, it.contactId)
                 }
                 val subtitle = if (state.participants.any { it.former }) stringResource(R.string.b6_former)
                 else if (state.participants.isGroupChat()) {

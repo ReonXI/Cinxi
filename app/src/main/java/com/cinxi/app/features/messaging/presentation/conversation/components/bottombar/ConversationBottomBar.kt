@@ -294,11 +294,6 @@ internal fun ConversationBottomBar(
     val attachmentOptions = listOf(
         MoreOptions(onClick = {
             isActionPickerExpanded = false
-            keyboard?.hide()
-            startDrawing()
-        },icon = R.drawable.draw,text = R.string.b7_draw),
-        MoreOptions(onClick = {
-            isActionPickerExpanded = false
             try { recorder.launch(android.content.Intent(android.provider.MediaStore.Audio.Media.RECORD_SOUND_ACTION)) }
             catch (_: android.content.ActivityNotFoundException) { documentsLauncher.launch(arrayOf("audio/*")) }
         },icon = R.drawable.ci18_mic,text = R.string.x18_record),
@@ -328,14 +323,11 @@ internal fun ConversationBottomBar(
             icon = R.drawable.attach_file,
             text = R.string.attach_file
         ),
-        MoreOptions(
-            onClick = {
-                if (bottomBarState.attachments.isEmpty()) showSchedulerDialog = true
-                isActionPickerExpanded = false
-            },
-            icon = R.drawable.schedule,
-            text = R.string.schedule_message
-        )
+        MoreOptions(onClick = {
+            isActionPickerExpanded = false
+            keyboard?.hide()
+            startDrawing()
+        },icon = R.drawable.draw,text = R.string.b7_draw)
     )
 
     RetainedEffect(Unit) {
@@ -345,6 +337,8 @@ internal fun ConversationBottomBar(
     if (showSchedulerDialog) {
         ScheduleMessageDialog(
             onDismissRequest = { showSchedulerDialog = false },
+            recipient = state.participants.singleOrNull(),
+            schedulingMessage = true,
             onSetScheduledTime = viewModel::setScheduledTime
         )
     }
@@ -608,10 +602,12 @@ private fun AttachmentPicker(
     onToggle: () -> Unit
 ) {
     val attachmentRotation by animateFloatAsState(
-        targetValue = if (expanded) 45f else 0f
+        targetValue = if (expanded) 45f else 0f,
+        animationSpec = androidx.compose.animation.core.tween(165)
     )
     val attachContainer by animateColorAsState(
-        if (expanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest
+        if (expanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest,
+        animationSpec = androidx.compose.animation.core.tween(155)
     )
     val attachShape = rememberAnimatedShape(
         condition = expanded,

@@ -30,19 +30,80 @@ import androidx.compose.ui.graphics.toArgb
 
 internal val swatches = listOf(Color.Unspecified,Color(0xFF9082FF),Color(0xFF3BBFA4),Color(0xFFF49773),
     Color(0xFFFFCD54),Color(0xFFEE79AA),Color(0xFF4397F7),Color.White,Color.Black)
-internal data class Pen(val kind: Int = 0,val color: Int = 0,val tone:Tone?=null)
+internal data class Pen(val kind: Int = 0,val color: Int = 0,val tone:Tone?=null,val weight:Int=1)
 private data class Stroke(val points: List<Offset>,val pen: Pen,val id: Long = 0L): List<Offset> by points
 private fun List<Offset>.restyle(points: List<Offset>) = (this as? Stroke)?.copy(points=points) ?: Stroke(points,Pen())
+// Clip each segment against the eraser disk, including long segments with no
+// recorded touch point inside it. Keep the original attachment ID on one piece.
+private fun Frame.eraseAt(center: Offset, radius: Float, w: Float, h: Float, whole: Boolean): Frame {
+    val result = mutableListOf<List<Offset>>()
+    val r2 = radius * radius
+    fun relative(p: Offset) = Offset(p.x*w-center.x,p.y*h-center.y)
+    fun squared(p: Offset) = p.x*p.x+p.y*p.y
+    for (line in this) {
+        if (line.isEmpty()) continue
+        var part: MutableList<Offset>? = null
+        var pieces = 0
+        fun finish() {
+            val points = part ?: return
+            if (points.isNotEmpty()) {
+                val piece = line.restyle(points)
+                result.add(if (pieces++ == 0) piece else piece.copy(id=System.nanoTime()))
+            }
+            part = null
+        }
+        var cut = squared(relative(line.first())) < r2
+        if (whole && cut) continue
+        for (i in 1 until line.size) {
+            val a = line[i-1]
+            val b = line[i]
+            val p = relative(a)
+            val q = relative(b)
+            if ((p.x>radius && q.x>radius) || (p.x< -radius && q.x< -radius) ||
+                (p.y>radius && q.y>radius) || (p.y< -radius && q.y< -radius)) {
+                part?.add(b)
+                continue
+            }
+            val d = q-p
+            val len = squared(d)
+            val dot = p.x*d.x+p.y*d.y
+            val disc = dot*dot-len*(squared(p)-r2)
+            if (disc <= 0f || len == 0f) {
+                part?.add(b)
+                continue
+            }
+            val root = kotlin.math.sqrt(disc)
+            val start = ((-dot-root)/len).coerceIn(0f,1f)
+            val end = ((-dot+root)/len).coerceIn(0f,1f)
+            if (start >= end) {
+                part?.add(b)
+                continue
+            }
+            if (whole) { cut = true; break }
+            if (!cut) part = line.take(i).toMutableList()
+            cut = true
+            if (start > 0f) part?.add(a+(b-a)*start)
+            finish()
+            if (end < 1f) part = mutableListOf(a+(b-a)*end,b)
+        }
+        if (!cut) result.add(line) else finish()
+    }
+    return result
+}
+
 private typealias Frame = List<List<Offset>>
 private data class Book(val pages: List<Frame> = listOf(emptyList()),val wobble: Boolean = false,val interval: Int = 235,val ratio: Float = 0f) {
     fun write(file: File) {
         val array = JSONArray()
         val styles = JSONArray()
+        val widths=JSONArray()
         val tones = JSONArray()
         val ids = JSONArray()
         pages.forEach { page ->
             val row = JSONArray()
             styles.put(row)
+            val sizes=JSONArray()
+            widths.put(sizes)
             val paints=JSONArray()
             tones.put(paints)
             val keys = JSONArray()
@@ -54,6 +115,7 @@ private data class Book(val pages: List<Frame> = listOf(emptyList()),val wobble:
                 val pen = (line as? Stroke)?.pen ?: Pen()
                 keys.put((line as? Stroke)?.id ?: 0L)
                 paints.put(pen.tone?.json() ?: JSONObject.NULL)
+                sizes.put(pen.weight)
                 row.put(pen.kind*10+pen.color)
                 lines.put(pts)
             }
@@ -61,7 +123,7 @@ private data class Book(val pages: List<Frame> = listOf(emptyList()),val wobble:
         }
         file.parentFile?.mkdirs()
         val tmp = File(file.parentFile,file.name+".tmp")
-        tmp.writeText(JSONObject().put("frames",array).put("styles",styles).put("tones",tones).put("ids",ids).put("wobble",wobble).put("interval",interval).put("ratio",ratio.toDouble()).toString())
+        tmp.writeText(JSONObject().put("widths",widths).put("frames",array).put("styles",styles).put("tones",tones).put("ids",ids).put("wobble",wobble).put("interval",interval).put("ratio",ratio.toDouble()).toString())
         check(tmp.length() <= 1000000L && tmp.renameTo(file))
     }
 }
@@ -87,7 +149,8 @@ private fun readBook(file: File, wall: Boolean = false): Book {
             val style = data.optJSONArray("styles")?.optJSONArray(i)?.optInt(j,0) ?: 0
             Stroke(List(pts.length()/2) { k ->
                 Offset(pts.getInt(k*2).coerceIn(0,10000)/10000f,pts.getInt(k*2+1).coerceIn(0,10000)/10000f)
-            },Pen((style/10).coerceIn(0,3),(style%10).coerceIn(swatches.indices),data.optJSONArray("tones")?.optJSONArray(i)?.optJSONArray(j).tone()),
+            },Pen(if(style/10==6) 6 else (style/10).coerceIn(0,3),(style%10).coerceIn(swatches.indices),data.optJSONArray("tones")?.optJSONArray(i)?.optJSONArray(j).tone(),
+                data.optJSONArray("widths")?.optJSONArray(i)?.optInt(j,1)?.coerceIn(0,2) ?: 1),
                 data.optJSONArray("ids")?.optJSONArray(i)?.optLong(j) ?: (1L+i*500+j))
         }
     },!wall && data.optBoolean("wobble"),data.optInt("interval",235).coerceIn(80,1200),
@@ -95,27 +158,6 @@ private fun readBook(file: File, wall: Boolean = false): Book {
 }
 
 private fun Book.shakes() = wobble || pages.any { page -> page.any { (it as? Stroke)?.pen?.kind == 3 } }
-
-@Composable
-internal fun Brushes(pen: Pen,select: (Pen) -> Unit) {
-    var pickerVisible by remember { mutableStateOf(false) }
-    val kinds=listOf(R.string.ten_pen15,R.string.ten_marker15,R.string.ten_fine15,R.string.ten_wiggle,R.string.ten_erase15)
-    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically) {
-        Box(Modifier.weight(1f,fill=false)) {
-            FilledTonalButton(onClick={ pickerVisible=true },contentPadding=PaddingValues(horizontal=10.dp)) {
-                Text(stringResource(kinds[pen.kind]),maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-            }
-            DropdownMenu(expanded=pickerVisible,onDismissRequest={ pickerVisible=false }) {
-                kinds.forEachIndexed { i,label ->
-                    DropdownMenuItem(text={ Text(stringResource(label)) },onClick={ select(pen.copy(kind=i)); pickerVisible=false })
-                }
-            }
-        }
-        QuickColors(pen.tone ?: Tone((if(pen.color==0) MaterialTheme.colorScheme.primary else swatches[pen.color]).toArgb())) {
-            select(Pen(if(pen.kind==4) 0 else pen.kind,0,it))
-        }
-    }
-}
 
 @Composable
 private fun Paper(book: Book,index: Int,play: Boolean,modifier: Modifier,stroke: List<Offset> = emptyList(),onion: Boolean = false,preview: Boolean = false) {
@@ -135,7 +177,7 @@ private fun Paper(book: Book,index: Int,play: Boolean,modifier: Modifier,stroke:
             val style = (line as? Stroke)?.pen ?: Pen()
             val base = style.tone?.let { Color(it.first) } ?: if (style.color == 0) pen else swatches[style.color]
             val ink = base.copy(alpha = if (ghost) .2f else if (style.kind == 1) .36f else 1f)
-            val width = when(style.kind) { 1 -> 11.dp; 2 -> 1.5.dp; else -> 3.2.dp }.toPx()
+            val width = when(style.kind) { 1 -> 11.dp; 2 -> 1.5.dp; 6 -> 1.15.dp; else -> 3.2.dp }.toPx()*style.factor
             if (line.isEmpty()) return
             val gradient=style.tone?.takeIf { it.first!=it.last }
             val brush=gradient?.let { tone ->
@@ -145,12 +187,23 @@ private fun Paper(book: Book,index: Int,play: Boolean,modifier: Modifier,stroke:
                 if(tone.vertical) androidx.compose.ui.graphics.Brush.verticalGradient(shades,start,maxOf(start+1f,end))
                 else androidx.compose.ui.graphics.Brush.horizontalGradient(shades,start,maxOf(start+1f,end))
             }
-            var a = point(line.first(),0,style.kind == 3)
-            drawCircle(ink,width/2,a)
-            for (i in 1 until line.size) {
-                val b = point(line[i],i,style.kind == 3)
-                if(brush==null) drawLine(ink,a,b,width,StrokeCap.Round) else drawLine(brush,a,b,width,StrokeCap.Round)
-                a = b
+            val start=point(line.first(),0,style.kind == 3)
+            if(line.size==1) drawCircle(ink,width/2,start)
+            else {
+                val path=androidx.compose.ui.graphics.Path().apply { moveTo(start.x,start.y) }
+                var prev=start
+                for(i in 1 until line.size) {
+                    val b=point(line[i],i,style.kind == 3)
+                    path.lineTo(b.x,b.y)
+                    if(style.kind==6 && i%3==1) {
+                        val d=b-prev
+                        val offset=Offset(-d.y,d.x)*(width*.84f/d.getDistance().coerceAtLeast(1f))
+                        drawLine(ink.copy(alpha=ink.alpha*.35f),prev+offset,prev+offset+d*.57f,width*.42f)
+                    }
+                    prev=b
+                }
+                val strokeStyle=androidx.compose.ui.graphics.drawscope.Stroke(width,cap=StrokeCap.Round,join=androidx.compose.ui.graphics.StrokeJoin.Round)
+                if(brush==null) drawPath(path,ink,style=strokeStyle) else drawPath(path,brush,style=strokeStyle)
             }
         }
         if (onion && !play && index > 0) book.pages[index-1].forEach { drawLineStrip(it,true) }
@@ -512,21 +565,43 @@ private fun TouchPaper(data: Book,index: Int,playing: Boolean,enabled: Boolean,m
                     near
                 }
             }
-            if (pen.kind == 4) {
+            if (pen.kind >= 4 && pen.kind <= 5) {
                 pick = -1
-                val removed = mutableSetOf(hitAt(start))
-                do {
-                    val touch = awaitPointerEvent().changes.first()
-                    touch.consume()
-                    removed.add(hitAt(touch.position))
-                } while (touch.pressed)
-                if (removed.any { it >= 0 }) commit(page.filterIndexed { i,_ -> i !in removed },w/h)
+                down.consume()
+                val radius = 13.dp.toPx()*pen.factor
+                var draft = page
+                var previous = start
+                fun erase(to: Offset) {
+                    val delta = to-previous
+                    val samples = kotlin.math.ceil(delta.getDistance()/radius).toInt().coerceIn(1,128)
+                    for (i in 1..samples) {
+                        draft = draft.eraseAt(previous+delta*(i.toFloat()/samples),radius,w,h,pen.kind==4)
+                    }
+                    moving = draft
+                    previous = to
+                }
+                try {
+                    erase(start)
+                    while (true) {
+                        val touch = awaitPointerEvent().changes.singleOrNull() ?: break
+                        if (touch.id != down.id || touch.isConsumed) break
+                        touch.consume()
+                        if (touch.position != previous) erase(touch.position)
+                        if (!touch.pressed) {
+                            if (draft.size > 500 || draft.sumOf { it.size } > 16000)
+                                Toast.makeText(c,R.string.ten_limit,Toast.LENGTH_SHORT).show()
+                            else if (draft != page) commit(draft,w/h)
+                            break
+                        }
+                    }
+                } finally { moving = null }
                 return@awaitEachGesture
             }
             val b = page.boundsOf(pick)
             val resize = b != null && (start-Offset(b.right*w,b.bottom*h)).getDistance() < 20.dp.toPx()
-            val drag = b != null && (resize || b.contains(unit(start)) || hitAt(start) == pick)
-            if (!drag && scrollGutter && start.x > w-22.dp.toPx()) return@awaitEachGesture
+            val dragCandidate = b != null && (resize || b.contains(unit(start)) || hitAt(start) == pick)
+            var drag = false
+            if (!dragCandidate && scrollGutter && start.x > w-22.dp.toPx()) return@awaitEachGesture
             var changed = false
             try {
                 while (true) {
@@ -536,11 +611,12 @@ private fun TouchPaper(data: Book,index: Int,playing: Boolean,enabled: Boolean,m
                     val delta = touch.position-start
                     if (!changed && delta.getDistance() >= 3.dp.toPx()) {
                         changed = true
+                        drag = dragCandidate && (resize || touch.uptimeMillis-down.uptimeMillis >= viewConfiguration.longPressTimeoutMillis + 200L)
                         if (!drag) { pick = -1; live.add(unit(start)) }
                     }
                     if (changed) {
                         touch.consume()
-                        if (drag) moving = page.adjust(pick,b,Offset(delta.x/w,delta.y/h),resize)
+                        if (drag && b != null) moving = page.adjust(pick,b,Offset(delta.x/w,delta.y/h),resize)
                         else if (live.size < 16000 && live.lastOrNull() != unit(touch.position)) live.add(unit(touch.position))
                     }
                     if (!touch.pressed) {

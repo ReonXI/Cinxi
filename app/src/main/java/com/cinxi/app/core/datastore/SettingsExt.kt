@@ -6,7 +6,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.Dispatchers
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.datastore.preferences.core.Preferences
@@ -15,26 +20,36 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
+// Keep a single warm snapshot for returning screens. Writes survive navigation.
+private val preferenceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+private var snapshot: kotlinx.coroutines.flow.StateFlow<Preferences?>? = null
+@Synchronized
+internal fun preferencesFor(context: android.content.Context): kotlinx.coroutines.flow.StateFlow<Preferences?> =
+    snapshot ?: context.applicationContext.dataStore.data.catch { error ->
+        if (error is java.io.IOException) emit(androidx.datastore.preferences.core.emptyPreferences()) else throw error
+    }.stateIn(preferenceScope, SharingStarted.Eagerly, null).also { snapshot = it }
+
 @Composable
 fun <T> rememberPreference(
     key: Preferences.Key<T>,
     defaultValue: T,
 ): MutableState<T> {
-    val coroutineScope = rememberCoroutineScope()
-    val context = LocalContext.current
-    val state by remember(context, key) {
-        context.dataStore.data
-            .map { it[key] ?: defaultValue }.distinctUntilChanged()
-    }.collectAsStateWithLifecycle(defaultValue)
+    val context = LocalContext.current.applicationContext
+    val prefs = remember(context) { preferencesFor(context) }
+    val state by remember(prefs, key, defaultValue) {
+        prefs.map { it?.get(key) ?: defaultValue }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(prefs.value?.get(key) ?: defaultValue)
 
     return remember(context, key, state) {
         object : MutableState<T> {
             override var value: T
                 get() = state
                 set(value) {
-                    coroutineScope.launch {
-                        context.dataStore.edit {
-                            it[key] = value
+                    preferenceScope.launch {
+                        try {
+                            context.dataStore.edit { it[key] = value }
+                        } catch (_: java.io.IOException) {
+                            android.widget.Toast.makeText(context,com.cinxi.app.R.string.save73,android.widget.Toast.LENGTH_SHORT).show()
                         }
                     }
                 }

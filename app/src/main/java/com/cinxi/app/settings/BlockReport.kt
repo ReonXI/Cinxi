@@ -97,12 +97,12 @@ internal fun BlockReport(back: () -> Unit) {
         LazyColumn(Modifier.fillMaxSize().padding(padding),contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
             item {
-                Text(stringResource(R.string.ci10_history),style = MaterialTheme.typography.headlineMedium,modifier = Modifier.fillMaxWidth(),textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                Text(stringResource(R.string.history73),style = MaterialTheme.typography.headlineMedium,modifier = Modifier.fillMaxWidth(),textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 Spacer(Modifier.height(14.dp))
                 Surface(shape = MaterialTheme.shapes.extraLarge,color = MaterialTheme.colorScheme.secondaryContainer,
                     modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.fillMaxWidth().padding(18.dp),horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Icon(painterResource(R.drawable.ic_screened),null)
+                        Icon(painterResource(R.drawable.ci_tile_on),null)
                         when {
                             failed -> Text(stringResource(R.string.ci10_report_error))
                             calls == null -> LinearProgressIndicator()

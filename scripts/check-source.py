@@ -105,7 +105,7 @@ assert 'it[PreferencesKeys.SIM_ALERT] != false' in sim
 assert 'data.first()[PreferencesKeys.SIM_ALERT] == false' in sim
 assert 'if (!access) return@collectLatest' in sim
 guide=(src/'settings/Discover.kt').read_text()
-assert guide.count('    Topic(')==8 and 'BatteryReview()' in guide and 'CallAlertChecks(fullScreen)' in guide and 'HorizontalPager(' in guide
+assert guide.count('    Topic(')==8 and 'BatteryReview()' in guide and 'CallAlertChecks(fullScreen,guide = true)' in guide and 'HorizontalPager(' in guide
 report=(src/'settings/BlockReport.kt').read_text()
 assert 'Role.RadioButton' in report and 'selectableGroup()' in report
 assert 'putBoolean("notify",enabled).putBoolean("bursts",burstOnly)' in report
@@ -140,9 +140,11 @@ assert 'callUiState.displayName.isNullOrBlank() && callUiState.contactId == -1L'
 assert 'publicCallLabel(callUiState.number)' in call and 'R.string.beta_match' in call
 home=single('SettingsScreen').split('private fun SettingsHome(')[1].split('private data class PreferenceLink')[0]
 for destination in ['Phone','Contacts','Messages','Navigation','LookAndFeel','Protection',
-                    'Privacy','Gestures','Backup','Guide','Permissions']:
+                    'Privacy','Backup','Guide','Permissions']:
     assert home.count('backStack.add(SettingsScreens.'+destination+')') == 1
 assert 'onClick = onReport' in home
+assert 'backStack.add(SettingsScreens.Gestures)' not in home
+assert 'SettingsPhone(); IncomingOptions(); GestureSettings()' in single('SettingsScreen')
 print('Beta 1 settings routes and directory checks passed.',len(numbers),'unique full Tunisian numbers.')
 
 # Beta 2. Exercise the literal typo patterns against synthetic messages.
@@ -160,8 +162,8 @@ assert bar.index('possibleTypo(')<bar.index('requiresConfirmation(')<bar.index('
 assert 'reviewedText = true' in bar
 for key in ('B2_TAP','B2_BEEP'):
     assert key in single('SettingsPhone') and key in single('DialFeedback')
-assert 'CallType.USER_ENDED -> R.drawable.block' in single('CallLogItem')
-assert 'CallType.BLOCKED -> R.drawable.ic_screened' in single('CallLogItem')
+assert 'CallType.USER_ENDED -> R.drawable.call_missed' in single('CallLogItem')
+assert 'CallType.BLOCKED -> R.drawable.block' in single('CallLogItem')
 print('Beta 2 phrase, review ordering, dial settings and call icon checks passed.')
 
 # Beta 3 source and resource checks.
@@ -204,7 +206,7 @@ assert '.setNumber(if (counts) total else 0)' in single('MissedCallReceiver')
 print('Beta 4 tile independence, hidden call guards, palette and notification count paths checked.')
 
 row = single('CallLogItem')
-assert 'callLog.sim?.name' in row and 'networkName' not in row
+assert 'callLog.sim?.slot' in row and 'networkName' not in row
 assert 'R.drawable.ci_tile_on' in row and '0xFF9082FF' in row and 'ScreeningMark.DECLINED' in row
 assert 'CallMarks.save' in single('CallService') and 'CallMarks.save' in single('CallScreeningService')
 repo = single('CallLogsRepository')
@@ -214,10 +216,10 @@ assert '0xFF9082FF' in single('CinxiStyle') and '#9082FF' in (res/'values/ic_lau
 print('Beta 5 checks passed for SIM labels, screening marks, grouping, call search wiring and violet theme.')
 
 # Beta 6
-assert 'CallType.REJECTED -> R.drawable.block' in row
+assert 'CallType.REJECTED -> R.drawable.call_missed' in row
 assert 'ci11_hangup' not in row
-assert 'github.com/reonxi/cinxi/issues' in single('SettingsScreen')
-assert 'if (expanded) info.retained' in single('ContactChannels')
+assert 'github.com/reonxi/cinxi/issues' not in single('SettingsScreen')
+assert 'former = if (memory) emptyList() else channels?.retained.orEmpty()' in single('ContactDetailsScreen') and 'personal || expanded' in single('ContactInfos')
 types = single('EditContactScreen').split('private val PhoneTypes = listOf(')[1].split(')')[0]
 assert types.strip().endswith('TYPE_CUSTOM') and types.strip().splitlines()[0].endswith('TYPE_MOBILE,')
 assert 'guard.awaitConfirmation(number, label)' in launcher
@@ -397,7 +399,7 @@ for icon,android in [('cinxi','launcher_off'),('quiet','tile_on'),('messages','b
     svg=ET.parse(root/path).findall('{http://www.w3.org/2000/svg}path')
     vector=ET.parse(res/f'drawable/ci_{android}.xml').findall('path')
     assert svg and [p.get('d') for p in svg]==[p.get('{http://schemas.android.com/apk/res/android}pathData') for p in vector]
-assert 'github.com/reonxi/cinxi/releases' in single('SettingsScreen')
+assert 'github.com/reonxi/cinxi/releases' not in single('SettingsScreen')
 print('Beta 19 offline license copies, README icons and release link checked.')
 
 # Beta 20
@@ -431,7 +433,7 @@ for path in ['../voice','voice_','voice_../photo','voice_'+'a'*33,'voice/child',
     assert not re.fullmatch(archive_path,folder+path)
 assert 'viewConfiguration.longPressTimeoutMillis' in objects
 assert 'if(!pickerVisible) return' in palette and 'heightIn(max=320.dp)' in palette
-assert 'QuickColors(' in ink and 'QuickColors(' in styles and 'listEdits' not in styles
+assert 'QuickColors(' in single('BrushPicker') and 'QuickColors(' in styles and 'listEdits' not in styles
 assert 'val simple = trigger == CallTrigger.EXPLICIT' in launcher
 simple=re.search(r'val simple = .*?number.matches\(Regex\("""(.*?)"""',launcher,re.S)[1]
 assert re.fullmatch(simple,'*121#')
@@ -452,3 +454,97 @@ assert 'selected?.sms==true' in restricted and 'lock.isLocked.value && messages.
 assert 'R.drawable.ci_tile_on else R.drawable.ci_tile_off' in single('PinEntry')
 assert 'FLAG_SECURE' not in single('AppLockGate')
 print('Locked navigation, guest messaging and game guards checked.')
+
+for screen in ('ConversationsScreen','ArchivedConversationsScreen'):
+    assert 'rememberSweetSelectState<Long>()' in single(screen)
+for screen in ('ConversationDetailsScreen','VoicemailScreen','CallLogsScreen','ContactsScreen'):
+    assert 'memorySelection { rememberSweetSelectState<' in single(screen)
+assert 'LocalSaveableStateRegistry provides null' in single('SelectedBarSurface')
+assert 'callUiState.outgoing' in call and 'emergencyTitle(callUiState.number)' in call
+assert 'fields.removeAt(i)' in single('ContactProtectionSettings')
+print('Selection, emergency labels and rule fields checked.')
+
+# Patch 73. All three lists share display metrics, with an independent dialer.
+for row in ['ContactListItem','Conversation','CallLogItem']:
+    assert 'listNameStyle(' in single(row)
+for screen in ['ContactsScreen','ConversationsScreen','CallLogsScreen']:
+    assert 'SizedList {' in single(screen)
+assert 'allMatching = viewModel::allMatching' in single('Navigation')
+assert 'DeviceChecks()' not in single('SettingsPrivacy')
+assert 'contactClipboard(number.number)' in single('ContactInfos')
+assert 'nanpRegion(national.take(3))' in single('NumberDisplay')
+print('Shared list styles, selection, copy and country wiring checked.')
+
+# Only the Contacts screen needs Select all. Shared list renderers have no selection callback.
+contacts73 = single('ContactsScreen')
+assert 'allMatching = allMatching' in contacts73
+assert 'allMatching' not in contacts73.split('fun LazyListScope.contactsList(',1)[1]
+
+# beta.22.75
+assert 'allMatching = viewModel::allMatching' in single('Navigation')
+assert 'allMatching = allMatching' in single('ContactsScreen')
+assert 'val MESSAGE_PINS' in single('DataStore')
+assert 'PreferencesKeys.STARS' not in single('UserPreferences').split('val starredThreads =')[1].split('val pinnedConversations')[0]
+assert 'rememberAuthenticationLauncher' in single('AppLockScreen') and 'ACTION_APPLICATION_DETAILS_SETTINGS' not in single('AppLockScreen')
+assert 'AuthenticationResult.Success' in single('SettingsPrivacy')
+assert 'moving = draft' in ink and 'draft.eraseAt' in ink and 'pen.kind >= 4' in ink
+assert 'marks.edited' in notes and 'page.photoFiles()' in notes and 'note.photoFiles()' in notes
+assert 'Clock' in single('NoteTimeline') and 'stamps=json.readStamps()' in notes
+assert 'zoned.toLocalDateTime() == chosen' in single('ScheduleMessageDialog')
+assert 'timePickerState.hour >= localTime.hour' not in single('ScheduleMessageDialog')
+print('Beta 22.75 source wiring checked.')
+
+location = single('NoteLocation')
+permissions = {p.get('{http://schemas.android.com/apk/res/android}name') for p in ET.parse(main/'AndroidManifest.xml').findall('uses-permission')}
+assert 'android.permission.ACCESS_COARSE_LOCATION' in permissions
+assert not permissions.intersection({'android.permission.ACCESS_BACKGROUND_LOCATION', 'android.permission.ACCESS_FINE_LOCATION'})
+assert 'NoteLocation(value, ::edit)' in notes and 'replaceRange(token.range, label)' in location
+assert 'signal.cancel()' in location and 'Lifecycle.Event.ON_STOP' in location
+assert 'ageSeconds() in 0L..3599L' in location and 'getLastKnownLocation' in location
+assert 'MoreOptionsMenu(' in single('Starred')
+assert 'if (topContent != null)' in single('SortingDropdownMenu')
+print('Beta 22.76 location and menu source wiring checked.')
+
+saved = single('Starred')
+repo77 = single('MessagesRepository')
+assert 'savedMessages(stars, names.keys)' in saved and 'getSearchableMessages(' not in saved
+assert 'thread !in visible' in repo77 and 'if (key in keys)' in repo77
+assert 'savedPosition(ids, targetStar)' in single('ConversationDetailsScreen')
+assert 'if (waiting)' in single('ContactDetailsScreen') and 'enabled = !waiting' in single('ContactDetailsScreen')
+assert 'contact_retry77' in single('NoteTimeline') and 'CancellationException' in single('NoteTimeline')
+assert 'ACTION_APPLICATION_DETAILS_SETTINGS' in location and 'here_denied' in location
+assert 'repeatOnLifecycle' in single('ScheduleMessageDialog') and 'past_time77' in single('ScheduleMessageDialog')
+print('Beta 22.77 saved message, contact, Notes and scheduling wiring checked.')
+
+# Beta 22.78. Runtime timing and frame pacing are device checks.
+motion = single('Motion')
+assert 'LocalNavAnimatedContentScope.current' in motion and 'sharedTransitionScope = shared' in single('Navigation')
+assert 'Portrait(id, favorite)' in motion and 'portraitModifier(contactId)' in single('ContactDetailsScreen')
+assert 'portraitModifier(contact.id, favorite)' in single('ContactsScreen')
+for screen in ['ContactsScreen','CallLogsScreen','ConversationsScreen','Starred']:
+    assert 'movingRow()' in single(screen)
+for screen in ['ContactListItem','Conversation','CallLogItem']:
+    assert 'SelectionAvatar(' in single(screen) and 'rowTint(' in single(screen)
+assert 'dockMotion.transition(true)' in notes and 'dockMotion.transition(false)' in notes
+assert 'if (animateIn)' in single('MessageLayout') and 'animatedBubbleKeys.add(message.listKey)' in single('ConversationDetailsScreen')
+assert 'DependentSettings(bubbles)' in single('SettingsMessages')
+assert 'panelEntrance()' in single('SimPickerDialog')
+print('Beta 22.78 motion and shared portrait wiring checked.')
+
+# 22.79 Keep new note metadata paired on both sides of serialization.
+picker79 = single('BrushPicker')
+links79 = single('NoteLinks')
+assert 'drawPath(path,ink,style=strokeStyle)' in ink and 'drawLine(ink,a,b,width' not in ink
+assert 'put("widths",widths)' in ink and 'optJSONArray("widths")' in ink
+assert 'style/10==6' in ink and 'pen.kind <= 5' in ink
+assert 'allowEraser' in picker79 and 'pen.weight==index' in picker79
+assert 'rememberNoteColors()' in palette and 'rememberNoteTool()' in picker79
+assert 'links=json.readLinks()' in notes and 'links=links' in notes and 'links.map { it.json() }' in notes
+assert 'links.shiftLinks' in notes and '"data7","data8","data9"' in links79
+assert 'ACTION_LOCATION_SOURCE_SETTINGS' in location and 'LocationManagerCompat.isLocationEnabled' in location
+assert 'NoteLink(end-5,end-5+label.length,1,coordinates)' in location
+assert 'photoRatio79(' in notes and 'unbounded=true' in single('NoteMedia')
+assert 'val fits by remember(totalCount,listState)' not in single('ConversationDetailsScreen')
+assert 'Screen.Calls -> rememberNavBackStack(SettingsScreens.Settings,SettingsScreens.Phone)' in single('SettingsScreen')
+assert 'Screen.Conversations -> rememberNavBackStack(SettingsScreens.Settings,SettingsScreens.Messages)' in single('SettingsScreen')
+print('Beta 22.79 tools, note metadata, location, conversation and navigation wiring checked.')

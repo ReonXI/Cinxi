@@ -56,7 +56,7 @@ class UserPreferences(
     val archiveUnknownMessages = context.dataStore.data.map { it[PreferencesKeys.ARCHIVE_UNKNOWN_MESSAGES] ?: false }
 
     val starredThreads = context.dataStore.data.map { p ->
-        (p[PreferencesKeys.CHAT_STARS].orEmpty() + p[PreferencesKeys.STARS].orEmpty())
+        p[PreferencesKeys.CHAT_STARS].orEmpty()
             .mapNotNull { it.substringBefore(':').toLongOrNull() }.toSet()
     }.distinctUntilChanged()
 

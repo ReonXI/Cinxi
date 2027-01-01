@@ -343,7 +343,7 @@ private fun PinEntryLayout(
             ) { (title, description) ->
                 if(reaction!=null) LockBingus(reaction,title,description)
                 else CuteHero(
-                    icon = R.drawable.lock_filled,
+                    icon = R.drawable.ci_tile_off,
                     title = title,
                     description = description,
                     size = 96.dp
@@ -404,10 +404,8 @@ private fun LockBingus(reaction:Int,title:String,description:String) {
         turn.snapTo(0f)
         if(!android.animation.ValueAnimator.areAnimatorsEnabled()) return@LaunchedEffect
         if(reaction == -2) {
-            turn.animateTo(-18f,tween(155))
-            turn.animateTo(-6f,tween(105))
-            turn.animateTo(-11f,tween(75))
-            turn.animateTo(0f,tween(100))
+            turn.animateTo(-10f,tween(115))
+            turn.animateTo(0f,tween(155))
             return@LaunchedEffect
         }
         if(reaction>0) {

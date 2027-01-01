@@ -228,7 +228,9 @@ class CallLauncher(
             SimChoice(
                 handle = handle,
                 label = simsRepository.displayLabel(handle) ?: account.label?.toString().orEmpty(),
-                color = account.highlightColor
+                color = account.highlightColor,
+                slot = try { simsRepository.subIdFor(handle)?.let { simsRepository.simLookup()[it]?.slot } }
+                    catch (_: SecurityException) { null }
             )
         }
     }

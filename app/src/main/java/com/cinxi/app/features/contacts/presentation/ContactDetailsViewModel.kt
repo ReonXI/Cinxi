@@ -64,7 +64,7 @@ class ContactDetailsViewModel(
         contactGroupsRepository.observeMemberships(contactId)
     ) { groups, memberships ->
         groups.filter { it.id in memberships }.map { it.title }.distinct()
-    }
+    }.onStart { emit(emptyList()) }
     private val _state = MutableStateFlow(ContactDetailsState())
     val state = combine(
         _state,

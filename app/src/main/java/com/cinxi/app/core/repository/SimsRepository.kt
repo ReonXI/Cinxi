@@ -91,7 +91,7 @@ class SimsRepository(
                 peers.count { prefixes[it.subscriptionId] == prefix } == 1 -> prefix + "…"
                 else -> slot
             }
-            CuteSimCard(subId = id, name = SimNames.label(context,id,auto),
+            CuteSimCard(subId = id, slot = card.simSlotIndex.takeIf { it >= 0 }?.plus(1), name = SimNames.label(context,id,auto),
                 carrierName = provider.ifBlank { context.getString(R.string.no_carrier) }, color = card.iconTint)
         }
     }

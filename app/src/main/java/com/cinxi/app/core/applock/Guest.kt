@@ -433,7 +433,7 @@ internal fun RestrictedDialer(exit:()->Unit,requestedTab:(Screen?)->Unit) {
                 }
                 if(error) Text(stringResource(R.string.guest_error),color=MaterialTheme.colorScheme.error)
                 if(tab is Screen.Dialer && number.isNotBlank() && !permittedDial(number)) {
-                    Text(stringResource(R.string.guest_codes))
+                    Surface(shape=MaterialTheme.shapes.large,color=MaterialTheme.colorScheme.surfaceContainerHigh) { Text(stringResource(R.string.guest_codes),Modifier.fillMaxWidth().padding(14.dp),style=MaterialTheme.typography.bodyMedium) }
                 }
                 cards.filter { item->
                     when(tab) {

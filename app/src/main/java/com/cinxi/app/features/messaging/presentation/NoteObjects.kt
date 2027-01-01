@@ -142,3 +142,28 @@ internal fun CaptionBox(item:Caption,width:Float,height:Float,alignment:androidx
         }
     }
 }
+
+internal data class PagePhoto(val id:String,val pos:Placement,val scrap:Placement?,
+    val cuts:List<Float>,val inverse:Boolean) {
+    fun json()=JSONObject().put("id",id).put("photoPos",pos.json()).put("scrap",scrap?.json())
+        .put("cuts",org.json.JSONArray(cuts)).put("inverse",inverse)
+}
+
+internal fun JSONObject.photoId():String = optString("activePhoto","photo").also {
+    require(it.matches(Regex("photo(_[a-f0-9]{32})?")))
+}
+
+internal fun JSONObject.otherPhotos(dir:File):List<PagePhoto> {
+    val data=optJSONArray("otherPhotos") ?: return emptyList()
+    val ids=mutableSetOf(photoId())
+    require(data.length()<24 && File(dir,photoId()).isFile)
+    return List(data.length()) { i ->
+        val row=data.getJSONObject(i)
+        val id=row.getString("id")
+        require(id.matches(Regex("photo(_[a-f0-9]{32})?")) && ids.add(id) && File(dir,id).isFile)
+        val path=row.getJSONArray("cuts")
+        require(path.length()<=4096 && path.length()%2==0)
+        PagePhoto(id,row.place("photoPos"),if(row.has("scrap")) row.place("scrap") else null,
+            List(path.length()) { path.getDouble(it).toFloat().coerceIn(0f,1f) },row.optBoolean("inverse"))
+    }
+}

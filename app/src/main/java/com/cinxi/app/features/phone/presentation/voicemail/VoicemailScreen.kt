@@ -63,7 +63,7 @@ fun VoicemailScreen(
     }
     var isVoicemailPlaying by remember { mutableStateOf(false) }
     var activeVoicemail by remember { mutableStateOf<CuteVoicemail?>(null) }
-    val sweetSelectState = rememberSweetSelectState<CuteVoicemail>()
+    val sweetSelectState = com.cinxi.app.core.ui.components.memorySelection { rememberSweetSelectState<CuteVoicemail>() }
 
 
 

@@ -73,6 +73,10 @@ object FrameSummary {
 
 @Composable
 fun DeviceChecks() {
+    var show by remember { mutableStateOf(false) }
+    com.sosauce.nekobites.components.settings.SettingsClickable(
+        title = stringResource(R.string.checks72),onClick = { show = !show })
+    if (!show) return
     val context = LocalContext.current
     var refresh by remember { mutableIntStateOf(0) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { refresh++ }

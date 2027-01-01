@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class, androidx.compose.animation.ExperimentalSharedTransitionApi::class)
 
 package com.cinxi.app.app.navigation
 
@@ -10,9 +10,6 @@ import android.content.res.Resources
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ContentTransform
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
@@ -110,10 +107,7 @@ private fun tabMetadata(screen: Screen) = metadata {
 
 private fun AnimatedContentTransitionScope<Scene<NavKey>>.tabTransition(): ContentTransform? {
     if (initialState.metadata[TabIndex] == null || targetState.metadata[TabIndex] == null) return null
-    return ContentTransform(
-        targetContentEnter = fadeIn(tween(120)),
-        initialContentExit = fadeOut(tween(120,delayMillis = 35))
-    )
+    return com.cinxi.app.core.ui.navTabTransition()
 }
 
 @Composable
@@ -207,7 +201,9 @@ fun Nav(
         LocalCovers provides covers,
         LocalScreen provides (backStack.last() as Screen)
     ) {
+        com.cinxi.app.core.ui.PortraitTransitions { shared ->
         NavDisplay(
+            sharedTransitionScope = shared,
             backStack = backStack,
             modifier = Modifier.background(MaterialTheme.colorScheme.background),
             entryDecorators = listOf(
@@ -269,6 +265,7 @@ fun Nav(
                     }
 
                     ContactsScreen(
+                        allMatching = viewModel::allMatching,
                         tabScroll = contactScroll,
                         state = state,
                         contacts = contacts,
@@ -330,6 +327,7 @@ fun Nav(
                     }
 
                     ContactDetailsScreen(
+                        contactId = key.contactId,
                         state = state,
                         onNavigateBack = backStack::navigateBack,
                         onNavigate = backStack::navigate,
@@ -656,6 +654,7 @@ fun Nav(
                 }
                 entry<Screen.Settings> {
                     SettingsScreen(
+                        origin = androidx.compose.runtime.remember { backStack.getOrNull(backStack.lastIndex-1) as? Screen },
                         onGames = {
                             requestGames.value = true
                             backStack.navigate(Screen.Dialer())
@@ -708,6 +707,7 @@ fun Nav(
                 }
             }
         )
+        }
     }
 
 }

@@ -1,6 +1,6 @@
 [versions]
 sketchbook = "1.0.4"
-agp = "9.4.0"
+agp = "9.4.1"
 biometric = "1.4.0"
 coilGif = "3.7.0"
 mmslib = "1.0.1"

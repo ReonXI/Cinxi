@@ -10,6 +10,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
@@ -60,6 +63,8 @@ fun MmsBubble(
         CompositionLocalProvider(LocalContentColor provides contentColorFor(bubbleColor)) {
             attachment.attachmentDetails.forEachIndexed { index,details ->
                 Box {
+                androidx.compose.runtime.key(details.uri) {
+                Column {
                 MmsAttachmentRouter(
                     details = details,
                     bubbleColor = bubbleColor,
@@ -67,6 +72,8 @@ fun MmsBubble(
                     messageType = message.type,
                     onHandleConversationActions = onHandleConversationActions
                 )
+                }
+                }
                 if(attachment.body.isEmpty() && index==attachment.attachmentDetails.lastIndex &&
                     LocalStamp.current.isNotBlank() && (details.attachmentType==AttachmentType.IMAGE ||
                     details.attachmentType==AttachmentType.VIDEO)) {
@@ -154,39 +161,29 @@ private fun MmsAttachmentRouter(
         modifier = Modifier.basicMarquee(), style = MaterialTheme.typography.labelSmallEmphasized)
     when {
         details.attachmentType == AttachmentType.IMAGE -> ImageAttachment(
-            image = uri,
+            image = uri,modifier=Modifier.size(228.dp,172.dp),
             onHandleConversationActions = onHandleConversationActions
         )
 
-        details.attachmentType == AttachmentType.VIDEO -> VideoAttachment(video = uri)
+        details.attachmentType == AttachmentType.VIDEO -> VideoAttachment(video = uri,modifier=Modifier.size(228.dp,172.dp))
 
         details.attachmentType == AttachmentType.AUDIO -> AudioAttachment(
             audio = uri,
             bubbleColor = bubbleColor
         )
 
-        vcardName != null -> {
-            val contactName = vcardName.orEmpty()
-
-            FileAttachment(
-                details = details,
-                bubbleColor = bubbleColor,
-                sandwichPosition = sandwichPosition,
-                messageType = messageType,
-                title = "$contactName · ${details.filename}",
-                leadingContent = {
-                    DefaultContactIcon(
-                        firstLetter = contactName.firstOrNull()
-                    )
-                }
-            )
-        }
-
         else -> FileAttachment(
             details = details,
             bubbleColor = bubbleColor,
             sandwichPosition = sandwichPosition,
-            messageType = messageType
+            messageType = messageType,
+            title = vcardName?.let { "$it · ${details.filename}" } ?: details.filename,
+            leadingContent = {
+                Box(Modifier.size(40.dp),contentAlignment=Alignment.Center) {
+                    if(vcardName!=null) DefaultContactIcon(firstLetter=vcardName?.firstOrNull())
+                    else Icon(painterResource(R.drawable.file),null)
+                }
+            }
         )
     }
 }
@@ -217,7 +214,7 @@ private fun FileAttachment(
             }
     ) {
         Row(
-            modifier = Modifier.padding(all = 12.dp),
+            modifier = Modifier.width(244.dp).heightIn(min=84.dp).padding(all = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -225,7 +222,7 @@ private fun FileAttachment(
             Column {
                 Text(
                     text = title,
-                    maxLines = 4,
+                    maxLines = 2,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.bodyMediumEmphasized
                 )

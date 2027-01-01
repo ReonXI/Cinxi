@@ -5,6 +5,7 @@
 
 package com.cinxi.app.features.messaging.presentation.conversation
 
+import com.cinxi.app.core.ui.movingRow
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
@@ -43,6 +44,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import kotlinx.coroutines.launch
+import com.cinxi.app.core.utils.blockNumbers
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -105,7 +107,7 @@ fun ConversationsScreen(
         }
         inbox.returnAnchor = null
     }
-    val sweetSelectState = rememberSweetSelectState<CuteConversation>()
+    val sweetSelectState = rememberSweetSelectState<Long>()
     val isDefaultSmsApp by PermissionUtils.observeHasDefaultApp(PermissionUtils.SMS)
     val swipeRight by rememberConversationSwipeRight()
     val swipeLeft by rememberConversationSwipeLeft()
@@ -158,7 +160,7 @@ fun ConversationsScreen(
                         items = state.pinnedConversations + conversations.itemSnapshotList.items,
                         multiSelectState = sweetSelectState,
                         onDeleteConversations = {
-                            val threadIds = sweetSelectState.selectedItems.map { it.threadId }
+                            val threadIds = sweetSelectState.selectedItems.toList()
                             onHandleConversationsAction(
                                 ConversationsAction.DeleteConversations(
                                     threadIds
@@ -167,7 +169,7 @@ fun ConversationsScreen(
                             sweetSelectState.clearSelected()
                         },
                         onArchiveThreads = {
-                            val threadIds = sweetSelectState.selectedItems.map { it.threadId }
+                            val threadIds = sweetSelectState.selectedItems.toList()
                             onHandleConversationsAction(
                                 ConversationsAction.ArchiveConversations(
                                     threadIds
@@ -176,7 +178,7 @@ fun ConversationsScreen(
                             sweetSelectState.clearSelected()
                         },
                         onPinThreads = {
-                            val threadIds = sweetSelectState.selectedItems.map { it.threadId }
+                            val threadIds = sweetSelectState.selectedItems.toList()
                             onHandleConversationsAction(
                                 ConversationsAction.PinConversations(
                                     threadIds
@@ -222,36 +224,40 @@ fun ConversationsScreen(
                     conversations.refresh()
                 }
             ) {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxSize().padding(paddingValues),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 0.dp,bottom = if (isDefaultSmsApp) 80.dp else 4.dp),
-                    state = listState
-                ) {
-                    threadsList(
-                        pinnedConversations = state.pinnedConversations,
-                        conversations = conversations,
-                        searchQuery = state.searchQuery,
-                        sweetSelectState = sweetSelectState,
-                        swipeRight = swipeRight,
-                        swipeLeft = swipeLeft,
-                        onNavigate = { screen ->
-                            val index = listState.firstVisibleItemIndex - 1
-                            inbox.returnAnchor = conversations.itemSnapshotList.items.getOrNull(index)?.let {
-                                Triple(it.threadId, listState.firstVisibleItemScrollOffset, state.searchQuery)
-                            }
-                            onNavigate(screen)
-                        },
-                        onHandleConversationsAction = onHandleConversationsAction,
-                        emptyState = {
-                            NoXFound(
-                                modifier = Modifier,
-                                headlineText = R.string.no_convo_found,
-                                bodyText = R.string.no_convo_found_desc,
-                                icon = R.drawable.message_rounded
+                androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().padding(paddingValues)) {
+                    com.cinxi.app.core.ui.SizedList {
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxSize(),
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 0.dp,bottom = if (isDefaultSmsApp && !sweetSelectState.isInSelectionMode) 80.dp else 4.dp),
+                            state = listState
+                        ) {
+                            threadsList(
+                                pinnedConversations = state.pinnedConversations,
+                                conversations = conversations,
+                                searchQuery = state.searchQuery,
+                                sweetSelectState = sweetSelectState,
+                                swipeRight = swipeRight,
+                                swipeLeft = swipeLeft,
+                                onNavigate = { screen ->
+                                    val index = listState.firstVisibleItemIndex - 1
+                                    inbox.returnAnchor = conversations.itemSnapshotList.items.getOrNull(index)?.let {
+                                        Triple(it.threadId, listState.firstVisibleItemScrollOffset, state.searchQuery)
+                                    }
+                                    onNavigate(screen)
+                                },
+                                onHandleConversationsAction = onHandleConversationsAction,
+                                emptyState = {
+                                    NoXFound(
+                                        modifier = Modifier,
+                                        headlineText = R.string.no_convo_found,
+                                        bodyText = R.string.no_convo_found_desc,
+                                        icon = R.drawable.message_rounded
+                                    )
+                                }
                             )
                         }
-                    )
+                    }
                 }
             }
         }
@@ -262,7 +268,7 @@ fun LazyListScope.threadsList(
     pinnedConversations: List<CuteConversation>,
     conversations: LazyPagingItems<CuteConversation>,
     searchQuery: String,
-    sweetSelectState: SweetSelectState<CuteConversation>,
+    sweetSelectState: SweetSelectState<Long>,
     swipeRight: String,
     swipeLeft: String,
     onNavigate: (Screen) -> Unit,
@@ -291,7 +297,7 @@ fun LazyListScope.threadsList(
 fun LazyListScope.threadsList(
     pinnedConversations: List<CuteConversation>,
     conversations: List<CuteConversation>,
-    sweetSelectState: SweetSelectState<CuteConversation>,
+    sweetSelectState: SweetSelectState<Long>,
     swipeRight: String,
     swipeLeft: String,
     onNavigate: (Screen) -> Unit,
@@ -320,7 +326,7 @@ private fun LazyListScope.threadsList(
     conversationAt: (Int) -> CuteConversation?,
     isEmpty: Boolean,
     searchQuery: String = "",
-    sweetSelectState: SweetSelectState<CuteConversation>,
+    sweetSelectState: SweetSelectState<Long>,
     swipeRight: String,
     swipeLeft: String,
     onNavigate: (Screen) -> Unit,
@@ -342,7 +348,7 @@ private fun LazyListScope.threadsList(
                 contentType = { "pinned" }
             ) { conversation ->
 
-                val isSelected by sweetSelectState.isSelectedAsState(conversation)
+                val isSelected = conversation.threadId in sweetSelectState.selectedItems
 
                 SelectOverlayItem(
                     modifier = Modifier
@@ -354,7 +360,7 @@ private fun LazyListScope.threadsList(
                         isPinned = true,
                         onHandleConversationsAction = onHandleConversationsAction
                     ),
-                    onSelect = { sweetSelectState.toggle(conversation) }
+                    onSelect = { sweetSelectState.toggle(conversation.threadId) }
                 ) { showOverlay ->
                     PinnedConversation(
                         modifier = Modifier.fillMaxHeight(),
@@ -363,14 +369,14 @@ private fun LazyListScope.threadsList(
                         isInSelectionMode = sweetSelectState.isInSelectionMode,
                         onClick = {
                             if (sweetSelectState.isInSelectionMode) {
-                                sweetSelectState.toggle(conversation)
+                                sweetSelectState.toggle(conversation.threadId)
                             } else {
                                 onNavigate(conversation.toDetailsScreen(searchQuery))
                             }
                         },
                         onLongClick = {
                             if (sweetSelectState.isInSelectionMode) {
-                                sweetSelectState.toggle(conversation)
+                                sweetSelectState.toggle(conversation.threadId)
                             } else {
                                 showOverlay()
                             }
@@ -388,21 +394,17 @@ private fun LazyListScope.threadsList(
     ) { index ->
         val conversation = conversationAt(index) ?: return@items
 
-        val isSelected by sweetSelectState.isSelectedAsState(conversation)
+        val isSelected = conversation.threadId in sweetSelectState.selectedItems
 
         SelectOverlayItem(
-            modifier = Modifier.animateItem(
-                fadeInSpec = androidx.compose.animation.core.tween(125),
-                placementSpec = null,
-                fadeOutSpec = androidx.compose.animation.core.tween(90)
-            ),
+            modifier = movingRow(),
             enabled = !sweetSelectState.isInSelectionMode,
             actions = conversationSelectActions(
                 conversation = conversation,
                 isPinned = false,
                 onHandleConversationsAction = onHandleConversationsAction
             ),
-            onSelect = { sweetSelectState.toggle(conversation) }
+            onSelect = { sweetSelectState.toggle(conversation.threadId) }
         ) { showOverlay ->
             ConversationSwipeBox(
                 conversation = conversation,
@@ -415,14 +417,14 @@ private fun LazyListScope.threadsList(
                     conversation = conversation,
                     onClick = {
                         if (sweetSelectState.isInSelectionMode) {
-                            sweetSelectState.toggle(conversation)
+                            sweetSelectState.toggle(conversation.threadId)
                         } else {
                             onNavigate(conversation.toDetailsScreen(searchQuery))
                         }
                     },
                     onLongClick = {
                         if (sweetSelectState.isInSelectionMode) {
-                            sweetSelectState.toggle(conversation)
+                            sweetSelectState.toggle(conversation.threadId)
                         } else {
                             showOverlay()
                         }
@@ -433,7 +435,7 @@ private fun LazyListScope.threadsList(
         }
     }
     if (isEmpty && pinnedConversations.isEmpty()) {
-        item { emptyState() }
+        item(LazyListKeys.EMPTY_STATE) { androidx.compose.foundation.layout.Box(movingRow()) { emptyState(this@item) } }
     }
 }
 
@@ -458,7 +460,29 @@ private fun conversationSelectActions(
         )
     }
 
-    return listOf(
+    val peer = conversation.participants.singleOrNull()?.takeUnless {
+        it.isBlocked || it.rawNumber.isBlank() || com.cinxi.app.core.utils.blockedPreset(it.rawNumber)
+    }
+    var confirm by remember(conversation.threadId) { mutableStateOf(false) }
+    val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    if (confirm && peer != null) com.cinxi.app.core.ui.components.dialogs.BlockUnblockDialog(
+        displayName = peer.displayName.ifBlank { peer.rawNumber }, isBlocked = false,
+        onDismissRequest = { confirm=false },
+        onConfirm = {
+            confirm=false
+            scope.launch {
+                if (!context.blockNumbers(listOf(peer.rawNumber))) android.widget.Toast.makeText(
+                    context,context.getString(R.string.block_one_fail,peer.rawNumber),android.widget.Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    )
+    return listOfNotNull(
+        if (peer != null) SelectOverlayAction(
+            label = stringResource(R.string.block),icon = R.drawable.block,
+            onClick = { confirm=true }
+        ) else null,
         SelectOverlayAction(
             label = stringResource(if (isPinned) R.string.unpin else R.string.pin),
             icon = if (isPinned) R.drawable.unpin else R.drawable.pin,

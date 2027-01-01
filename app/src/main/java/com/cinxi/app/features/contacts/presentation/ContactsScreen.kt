@@ -2,6 +2,7 @@
 
 package com.cinxi.app.features.contacts.presentation
 
+import com.cinxi.app.core.ui.movingRow
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
@@ -72,6 +73,7 @@ fun ContactsScreen(
     tabScroll: androidx.compose.foundation.lazy.LazyListState,
     state: ContactsState,
     contacts: LazyPagingItems<ContactsListItem>,
+    allMatching: suspend () -> List<CuteContact>,
     textFieldState: TextFieldState,
     onNavigate: (Screen) -> Unit,
     onHandleContactsAction: (ContactsAction) -> Unit
@@ -80,7 +82,7 @@ fun ContactsScreen(
     var sortContactsAscending by rememberSortContactsAscending()
     val swipeRight by rememberContactSwipeRight()
     val swipeLeft by rememberContactSwipeLeft()
-    val sweetSelectState = rememberSweetSelectState<CuteContact>()
+    val sweetSelectState = com.cinxi.app.core.ui.components.memorySelection { rememberSweetSelectState<CuteContact>() }
     var merging by remember { mutableStateOf(emptyList<CuteContact>()) }
     if (merging.size >= 2) MergeSelection(merging, close = { merging = emptyList() }) {
         merging = emptyList()
@@ -200,6 +202,7 @@ fun ContactsScreen(
                     ContactsSelectedBar(
                         modifier = Modifier.selfAlignHorizontally(),
                         items = state.favorites + contacts.loadedContacts(),
+                        allMatching = allMatching,
                         multiSelectState = sweetSelectState,
                         onMergeContacts = {
                             merging = sweetSelectState.selectedItems.distinctBy { it.id }
@@ -254,61 +257,67 @@ fun ContactsScreen(
                     contacts.refresh()
                 }
             ) {
-                LazyColumn(
-                    state = tabScroll,
-                    contentPadding = PaddingValues(bottom = 80.dp),
-                    modifier = Modifier.fillMaxSize().padding(paddingValues)
-                ) {
-                    // selects the contact while in selection mode, opens it otherwise
-                    val onContactClick: (CuteContact) -> Unit = { contact ->
-                        if (sweetSelectState.isInSelectionMode) {
-                            sweetSelectState.toggle(contact)
-                        } else {
-                            onNavigate(Screen.ContactDetails(contact.id))
-                        }
-                    }
+                androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().padding(paddingValues)) {
+                    com.cinxi.app.core.ui.SizedList {
+                        LazyColumn(
+                            state = tabScroll,
+                            contentPadding = PaddingValues(bottom = if (sweetSelectState.isInSelectionMode) 4.dp else 80.dp),
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            // selects the contact while in selection mode, opens it otherwise
+                            val onContactClick: (CuteContact) -> Unit = { contact ->
+                                if (sweetSelectState.isInSelectionMode) {
+                                    sweetSelectState.toggle(contact)
+                                } else {
+                                    onNavigate(Screen.ContactDetails(contact.id))
+                                }
+                            }
 
-                    groupedBook(
-                        favorites = state.favorites,
-                        contacts = contacts,
-                        emptyState = {
-                            NoXFound(
-                                headlineText = R.string.no_contacts_found,
-                                bodyText = R.string.no_contacts_found_desc,
-                                icon = R.drawable.contacts
-                            )
-                        },
-                    ) { contact, first, last ->
-                        val isSelected by sweetSelectState.isSelectedAsState(contact)
+                            groupedBook(
+                                favorites = state.favorites,
+                                contacts = contacts,
+                                emptyState = {
+                                    NoXFound(
+                                        headlineText = R.string.no_contacts_found,
+                                        bodyText = R.string.no_contacts_found_desc,
+                                        icon = R.drawable.contacts
+                                    )
+                                },
+                            ) { contact, first, last, favorite ->
+                                val isSelected by sweetSelectState.isSelectedAsState(contact)
 
-                        SelectOverlayItem(
-                            modifier = Modifier.padding(horizontal = 6.dp),
-                            enabled = !sweetSelectState.isInSelectionMode,
-                            actions = contactSelectActions(contact, onHandleContactsAction),
-                            onSelect = { sweetSelectState.toggle(contact) }
-                        ) { showOverlay ->
-                            ContactSwipeBox(
-                                contact = contact,
-                                swipeRight = swipeRight,
-                                swipeLeft = swipeLeft,
-                                enabled = !sweetSelectState.isInSelectionMode,
-                                onHandleContactsAction = onHandleContactsAction,
-                                onNavigate = onNavigate
-                            ) {
-                                ContactListItem(
-                                    groupShape = com.sosauce.nekobites.utils.groupedShape(isFirst = first, isLast = last),
-                                    contact = contact,
-                                    isSelected = isSelected,
-                                    onClick = { onContactClick(contact) },
-                                    onLongClick = {
-                                        if (sweetSelectState.isInSelectionMode) {
-                                            sweetSelectState.toggle(contact)
-                                        } else {
-                                            showOverlay()
-                                        }
-                                    },
-                                    showNumber = false
-                                )
+                                SelectOverlayItem(
+                                    modifier = movingRow().padding(horizontal = 6.dp),
+                                    enabled = !sweetSelectState.isInSelectionMode,
+                                    actions = contactSelectActions(contact, onHandleContactsAction),
+                                    onSelect = { sweetSelectState.toggle(contact) }
+                                ) { showOverlay ->
+                                    ContactSwipeBox(
+                                        contact = contact,
+                                        swipeRight = swipeRight,
+                                        swipeLeft = swipeLeft,
+                                        enabled = !sweetSelectState.isInSelectionMode,
+                                        onHandleContactsAction = onHandleContactsAction,
+                                        onNavigate = onNavigate
+                                    ) {
+                                        ContactListItem(
+                                            groupShape = com.sosauce.nekobites.utils.groupedShape(isFirst = first, isLast = last),
+                                            contact = contact,
+                                            isSelected = isSelected,
+                                            avatarModifier = com.cinxi.app.core.ui.portraitModifier(contact.id, favorite),
+                                            onClick = if (sweetSelectState.isInSelectionMode) ({ onContactClick(contact) })
+                                                else com.cinxi.app.core.ui.rememberPortraitClick(contact.id, favorite) { onContactClick(contact) },
+                                            onLongClick = {
+                                                if (sweetSelectState.isInSelectionMode) {
+                                                    sweetSelectState.toggle(contact)
+                                                } else {
+                                                    showOverlay()
+                                                }
+                                            },
+                                            showNumber = false
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -348,7 +357,7 @@ fun LazyListScope.contactsList(
 ) {
     if (starHeading && favorites.isNotEmpty()) item {
         Text(stringResource(R.string.x18_favs),Modifier.padding(horizontal = 16.dp,vertical = 3.dp),
-            color = MaterialTheme.colorScheme.primary,style = MaterialTheme.typography.titleSmall)
+            color = MaterialTheme.colorScheme.primary,style = MaterialTheme.typography.titleMedium)
     }
     if (inlineFavorites && favorites.isNotEmpty()) {
         items(
@@ -377,7 +386,7 @@ fun LazyListScope.contactsList(
     if (suggestions != null) {
         if (suggestions.isNotEmpty()) item {
             Text(stringResource(R.string.x18_recent),Modifier.padding(horizontal = 16.dp,vertical = 6.dp),
-                color = MaterialTheme.colorScheme.primary,style = MaterialTheme.typography.titleSmall)
+                color = MaterialTheme.colorScheme.primary,style = MaterialTheme.typography.titleMedium)
         }
         items(suggestions,key = { "recent_" + it.id }) { contactItem(it) }
         return
@@ -427,38 +436,38 @@ private fun LazyListScope.groupedBook(
     favorites: List<CuteContact>,
     contacts: LazyPagingItems<ContactsListItem>,
     emptyState: @Composable LazyItemScope.() -> Unit,
-    row: @Composable (CuteContact, Boolean, Boolean) -> Unit
+    row: @Composable LazyItemScope.(CuteContact, Boolean, Boolean, Boolean) -> Unit
 ) {
     if (favorites.isNotEmpty()) {
         item(key = "book:star", contentType = "section") {
-            BookHeading(stringResource(R.string.ci12_favorites))
+            BookHeading(stringResource(R.string.ci12_favorites), movingRow())
         }
         itemsIndexed(favorites, key = { _, contact -> "star:${contact.id}" },
             contentType = { _, _ -> "bookRow" }) { position, contact ->
-            row(contact, position == 0, position == favorites.lastIndex)
+            row(contact, position == 0, position == favorites.lastIndex, true)
         }
     }
     items(count = contacts.itemCount, key = contacts.itemKey { it.key },
         contentType = contacts.itemContentType { if (it is ContactsListItem.Header) "section" else "bookRow" }
     ) { index ->
         when (val item = contacts[index]) {
-            is ContactsListItem.Header -> BookHeading(item.letter)
+            is ContactsListItem.Header -> BookHeading(item.letter, movingRow())
             is ContactsListItem.Contact -> {
                 val first = index == 0 || contacts.peek(index - 1) is ContactsListItem.Header
                 val last = index + 1 >= contacts.itemCount || contacts.peek(index + 1) is ContactsListItem.Header
-                row(item.contact, first, last)
+                row(item.contact, first, last, false)
             }
             null -> Unit
         }
     }
     if (favorites.isEmpty() && contacts.itemCount == 0 && contacts.loadState.refresh is LoadState.NotLoading)
-        item(key = LazyListKeys.EMPTY_STATE) { emptyState() }
+        item(key = LazyListKeys.EMPTY_STATE) { Box(movingRow()) { emptyState(this@item) } }
     pagingLoadStates(contacts)
 }
 
 @Composable
-private fun BookHeading(title: String) {
+private fun BookHeading(title: String, modifier: Modifier) {
     Text(title, color = MaterialTheme.colorScheme.primary,
-        style = MaterialTheme.typography.labelLarge,
-        modifier = Modifier.padding(start = 30.dp, top = 14.dp, bottom = 8.dp))
+        style = MaterialTheme.typography.titleMedium,
+        modifier = modifier.padding(start = 30.dp, top = 14.dp, bottom = 8.dp))
 }

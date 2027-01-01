@@ -320,14 +320,14 @@ private fun SettingsItemHeader(
             shape = badgeShape
         )
         Spacer(Modifier.width(16.dp))
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleMediumEmphasized
+                style = MaterialTheme.typography.titleMedium
             )
             Text(
                 text = description,
-                style = MaterialTheme.typography.bodyMediumEmphasized,
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }

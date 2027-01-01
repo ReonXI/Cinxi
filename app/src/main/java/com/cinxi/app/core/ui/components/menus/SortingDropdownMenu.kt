@@ -66,12 +66,15 @@ fun SortingDropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false }
         ) {
+            if (topContent != null) {
+                DropdownMenuGroup(
+                    shapes = MenuDefaults.groupShape(0, 2)
+                ) { topContent() }
+                Spacer(Modifier.height(MenuDefaults.GroupSpacing))
+            }
             DropdownMenuGroup(
-                shapes = MenuDefaults.groupShape(0, 2)
-            ) { topContent?.invoke() }
-            Spacer(Modifier.height(MenuDefaults.GroupSpacing))
-            DropdownMenuGroup(
-                shapes = MenuDefaults.groupShape(1, 2),
+                shapes = if (topContent == null) MenuDefaults.groupShape(0, 1)
+                    else MenuDefaults.groupShape(1, 2),
                 content = content
             )
             Spacer(Modifier.height(MenuDefaults.GroupSpacing))

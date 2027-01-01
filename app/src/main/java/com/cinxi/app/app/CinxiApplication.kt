@@ -28,6 +28,7 @@ class CinxiApplication : Application(), KoinStartup, SingletonImageLoader.Factor
 
     override fun onCreate() {
         super.onCreate()
+        com.cinxi.app.core.datastore.preferencesFor(this)
         QuietBrand.start(this)
         com.cinxi.app.core.repository.SimCountry.update(this)
         com.cinxi.app.settings.SimWatch.start(this)

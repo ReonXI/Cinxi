@@ -54,7 +54,7 @@ fun ArchivedConversationsScreen(
         else -> state.conversations
     }
     val showHeld = folder == 2
-    val sweetSelectState = rememberSweetSelectState<CuteConversation>()
+    val sweetSelectState = rememberSweetSelectState<Long>()
     val swipeRight by rememberConversationSwipeRight()
     val swipeLeft by rememberConversationSwipeLeft()
     var showDeleteConversationsDialog by remember { mutableStateOf(false) }
@@ -63,7 +63,7 @@ fun ArchivedConversationsScreen(
         DeleteConversationsDialog(
             onDismissRequest = { showDeleteConversationsDialog = false },
             onDelete = {
-                val threadIds = sweetSelectState.selectedItems.map { it.threadId }
+                val threadIds = sweetSelectState.selectedItems.toList()
                 onHandleThreadsAction(ConversationsAction.DeleteConversations(threadIds))
 
                 showDeleteConversationsDialog = false
@@ -103,17 +103,17 @@ fun ArchivedConversationsScreen(
                         items = visible,
                         multiSelectState = sweetSelectState,
                         onDeleteConversations = {
-                            val threadIds = sweetSelectState.selectedItems.map { it.threadId }
+                            val threadIds = sweetSelectState.selectedItems.toList()
                             onHandleThreadsAction(ConversationsAction.DeleteConversations(threadIds))
                             sweetSelectState.clearSelected()
                         },
                         onArchiveThreads = {
-                            val threadIds = sweetSelectState.selectedItems.map { it.threadId }
+                            val threadIds = sweetSelectState.selectedItems.toList()
                             onHandleThreadsAction(ConversationsAction.ArchiveConversations(threadIds))
                             sweetSelectState.clearSelected()
                         },
                         onPinThreads = {
-                            val threadIds = sweetSelectState.selectedItems.map { it.threadId }
+                            val threadIds = sweetSelectState.selectedItems.toList()
                             onHandleThreadsAction(ConversationsAction.PinConversations(threadIds))
                             sweetSelectState.clearSelected()
                         }

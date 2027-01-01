@@ -60,6 +60,7 @@ class CallingStateMapper(
         val isInConference = participants.isNotEmpty()
         return CallingState(
             callState = primary.state.toUiState(),
+            outgoing = primary.direction == com.cinxi.app.features.incall.CallDirection.OUTGOING,
             number = primary.number?.beautifyNumber().orEmpty(),
             callStartMillis = primary.creationTimeMillis,
             displayName = if (primary.numberPresentation == android.telecom.TelecomManager.PRESENTATION_RESTRICTED)
@@ -138,7 +139,8 @@ class CallingStateMapper(
                 subId = activeSubInfo?.subscriptionId ?: subId,
                 name = simsRepository.displayLabel(handle) ?: activeSubInfo?.displayName?.toString().orEmpty(),
                 carrierName = activeSubInfo?.carrierName?.toString() ?: "",
-                color = activeSubInfo?.iconTint ?: 0
+                color = activeSubInfo?.iconTint ?: 0,
+                slot = activeSubInfo?.simSlotIndex?.takeIf { it >= 0 }?.plus(1)
             )
         }
     }

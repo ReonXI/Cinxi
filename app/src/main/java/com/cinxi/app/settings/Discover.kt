@@ -1,5 +1,7 @@
 package com.cinxi.app.settings
 
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -23,8 +25,8 @@ import com.cinxi.app.core.datastore.rememberIncomingCallFullscreen
 
 private data class Topic(val icon: Int, val title: Int, val body: Int, val tips: List<Pair<Int,Int>>)
 private val topics = listOf(
-    Topic(R.drawable.ic_screened,R.string.x17_calls,R.string.x17_calls_body,listOf(
-        R.string.ten_symbols to R.string.ten_legend, R.string.x17_tile to R.string.x17_tile_body, R.string.x17_flip to R.string.x17_flip_body)),
+    Topic(R.drawable.ci_launcher_off,R.string.x17_calls,R.string.x17_calls_body,listOf(
+        R.string.ten_symbols to R.string.ten_legend, R.string.x17_flip to R.string.x17_flip_body)),
     Topic(R.drawable.messages_filled,R.string.x17_sms,R.string.x17_sms_body,listOf(
         R.string.x17_search to R.string.x17_search_body, R.string.x17_priority to R.string.x17_priority_body)),
     Topic(R.drawable.ci_tile_off,R.string.tour65_style,R.string.tour65_style_body,listOf(
@@ -34,9 +36,9 @@ private val topics = listOf(
     Topic(R.drawable.favorite_filled,R.string.x17_memory,R.string.x17_memory_body,listOf(
         R.string.x17_listen to R.string.x17_listen_body, R.string.x17_export to R.string.x17_export_body)),
     Topic(R.drawable.draw,R.string.x18_notes,R.string.ten_notestour,listOf(
-        R.string.ten_brushes to R.string.ten_selectink,R.string.ten_voice to R.string.ten_speakhelp)),
+        R.string.ten_brushes to R.string.tools79, R.string.links79 to R.string.links_body79, R.string.here_action to R.string.here_body79, R.string.zoom75 to R.string.zoom_body79,R.string.ten_voice to R.string.ten_speakhelp)),
     Topic(R.drawable.phone,R.string.x17_phone,R.string.x17_phone_body,listOf(
-        R.string.x17_former to R.string.x17_former_body, R.string.x17_backup to R.string.x17_backup_body)),
+        R.string.settings to R.string.settings_body79, R.string.ci10_local to R.string.ci10_local_hint, R.string.x17_former to R.string.x17_former_body, R.string.x17_backup to R.string.x17_backup_body)),
     Topic(R.drawable.phone_filled,R.string.tour65_alerts,R.string.tour65_alerts_body,emptyList())
 )
 
@@ -62,38 +64,50 @@ internal fun Discover(modifier: Modifier = Modifier, done: () -> Unit) {
             HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxWidth(),pageSpacing = 16.dp) { index ->
                 val topic = topics[index]
                 BoxWithConstraints(Modifier.fillMaxSize()) {
-                    val hero = (maxHeight * 0.32f).coerceIn(146.dp,250.dp)
-                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
+                    val hero = 170.dp
+                    Column(Modifier.fillMaxSize().padding(vertical = 10.dp).verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Surface(shape = MaterialTheme.shapes.extraLarge, color = when (index) {
+                        Surface(shape = MaterialTheme.shapes.large, color = when (index) {
                             1, 4 -> colors.secondaryContainer
                             3 -> colors.tertiaryContainer
                             else -> colors.primaryContainer
                         }) {
-                            Column(Modifier.fillMaxWidth().heightIn(min = hero).padding(20.dp),
+                            Column(Modifier.fillMaxWidth().heightIn(min = hero).padding(16.dp),
                                 verticalArrangement = Arrangement.spacedBy(12.dp,Alignment.CenterVertically)) {
                                 Icon(painterResource(topic.icon),null,Modifier.size((hero * .18f).coerceIn(36.dp,60.dp)))
-                                Text(stringResource(topic.title),style = MaterialTheme.typography.headlineMedium)
-                                Text(stringResource(topic.body),style = MaterialTheme.typography.bodyLarge)
+                                Text(stringResource(topic.title),style = MaterialTheme.typography.headlineSmall)
+                                Text(stringResource(topic.body),style = MaterialTheme.typography.bodyMedium)
                             }
                         }
-                        if (index == 0) com.sosauce.nekobites.components.settings.SettingsGroup(title = stringResource(R.string.privacy_tile)) {
-                            AddTile()
-                        }
+                        if (index == 0) AddTile(guide = true)
                         if (index == topics.lastIndex) {
                             BatteryReview()
                             val fullScreen by rememberIncomingCallFullscreen()
-                            CallAlertChecks(fullScreen)
+                            CallAlertChecks(fullScreen,guide = true)
                         }
                         topic.tips.forEach { (title,body) ->
-                            var expanded by remember(title) { mutableStateOf(false) }
-                            Surface(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth(),shape = MaterialTheme.shapes.large,color = colors.surfaceContainer) {
-                                Column(Modifier.padding(16.dp),verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(stringResource(title),Modifier.weight(1f),style = MaterialTheme.typography.titleMedium,color = colors.primary)
-                                        Text(if (expanded) "−" else "+",style = MaterialTheme.typography.titleLarge)
-                                    }
-                                    if (expanded) Text(stringResource(body),style = MaterialTheme.typography.bodyMedium)
+                            Surface(modifier = Modifier.fillMaxWidth(),shape = MaterialTheme.shapes.large,color = colors.surfaceContainer) {
+                                Column(Modifier.padding(16.dp),verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(stringResource(title),style = MaterialTheme.typography.titleMedium,color = colors.primary)
+                                    if (title == R.string.ten_symbols) {
+                                        val dark = colors.surface.luminance() < .5f
+                                        listOf(
+                                            Triple(R.drawable.arrow_315,R.string.incoming,if (dark) Color(0xFF81C784) else Color(0xFF2E7D32)),
+                                            Triple(R.drawable.arrow_45,R.string.outgoing,if (dark) Color(0xFF81C784) else Color(0xFF2E7D32)),
+                                            Triple(R.drawable.call_missed,R.string.missed,colors.error),
+                                            Triple(R.drawable.call_missed,R.string.ci_declined,if (dark) Color(0xFF85CBFF) else Color(0xFF005FA5)),
+                                            Triple(R.drawable.ci_cancel_setup,R.string.ci_cancel_setup,colors.onSurfaceVariant),
+                                            Triple(R.drawable.ci_cancel_dial,R.string.ci_cancel_dial,if (dark) Color(0xFFFFC16B) else Color(0xFF8C5000)),
+                                            Triple(R.drawable.ci_tile_on,R.string.b5_silent,Color(0xFF9082FF)),
+                                            Triple(R.drawable.ci_tile_on,R.string.b5_reject,if (dark) Color(0xFFFF686F) else Color(0xFFC62828)),
+                                            Triple(R.drawable.block,R.string.system72,colors.onSurfaceVariant)
+                                        ).forEach { (symbol,label,tint) ->
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Icon(painterResource(symbol),null,Modifier.size(22.dp),tint = tint)
+                                                Text(stringResource(label),Modifier.padding(start = 10.dp),style = MaterialTheme.typography.bodyMedium)
+                                            }
+                                        }
+                                    } else Text(stringResource(body),style = MaterialTheme.typography.bodyMedium)
                                 }
                             }
                         }
@@ -122,10 +136,21 @@ private fun BatteryReview() {
     Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(stringResource(R.string.tour65_battery), style = MaterialTheme.typography.titleMedium)
-            Text(stringResource(if (exempt) R.string.tour65_exempt else R.string.tour65_review))
+            Text(stringResource(if (exempt) R.string.tour65_exempt else R.string.tour65_review),style = MaterialTheme.typography.bodyMedium)
             if (!exempt) OutlinedButton(onClick = {
                 c.openSystemPage(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
             }) { Text(stringResource(R.string.tour65_button)) }
+        }
+    }
+}
+
+@Composable
+internal fun GuideAction(title: String, description: String, onClick: () -> Unit) {
+    Surface(onClick = onClick,modifier = Modifier.fillMaxWidth(),shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainer) {
+        Column(Modifier.padding(16.dp),verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+            Text(description, style = MaterialTheme.typography.bodyMedium)
         }
     }
 }

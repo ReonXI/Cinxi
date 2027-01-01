@@ -114,7 +114,7 @@ class InCallRepository(
         val call = callsById[id] ?: return
         val state = call.compatState
         val incoming = call.toCallDirection() == CallDirection.INCOMING
-        val setup = state == Call.STATE_CONNECTING || state == Call.STATE_SELECT_PHONE_ACCOUNT
+        val setup = state == Call.STATE_NEW || state == Call.STATE_CONNECTING || state == Call.STATE_SELECT_PHONE_ACCOUNT
         val pending = setup || state == Call.STATE_DIALING || state == Call.STATE_RINGING
         call.disconnect()
         if (pending) recordEnd(call, incoming, setup)

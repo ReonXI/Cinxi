@@ -20,6 +20,7 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -58,6 +59,8 @@ import com.sosauce.nekobites.animations.bouncySpec
 
 @Composable
 fun ContactInfos(
+    waOnly: Set<String>,
+    personal: Boolean = false, former: List<String> = emptyList(),
     keptNumbers: List<com.cinxi.app.features.contacts.domain.ContactPhone>? = null,
     state: ContactDetailsState,
     onHandleContactDetailsAction: (ContactDetailsAction) -> Unit,
@@ -77,20 +80,21 @@ fun ContactInfos(
         }
     }
     val uriHandler = LocalUriHandler.current
-    val phones = keptNumbers ?: state.contact.phoneNumbers
+    var expanded by remember(state.contact.id) { mutableStateOf(false) }
+    val active = keptNumbers ?: state.contact.phoneNumbers
+    val history = former.distinct().filter { old -> active.none { it.number == old } }
+    val formerLabel = stringResource(R.string.ci8_former)
+    val phones = if (personal || expanded) active + history.map {
+        com.cinxi.app.features.contacts.domain.ContactPhone(it,0,false,customLabel = formerLabel)
+    } else active
     val hasInfo =
-        phones.isNotEmpty() || state.details.emails.isNotEmpty() || state.details.addresses.isNotEmpty()
+        phones.isNotEmpty() || history.isNotEmpty() || state.details.emails.isNotEmpty() || state.details.addresses.isNotEmpty()
     val emailOffset = phones.count()
     val addressOffset = emailOffset + state.details.emails.count()
     val infoItemCount = addressOffset + state.details.addresses.count()
     val eventOffset = state.details.websites.count()
     val noteOffset = eventOffset + state.details.events.count()
-    val ringtoneOffset = noteOffset + if (state.details.note?.isNotEmpty() == true) 1 else 0
-    val aboutItemCount = ringtoneOffset + 1
-
-    val ringtonePicker = rememberLauncherForActivityResult(PickRingtone()) { picked ->
-        picked?.let { onHandleContactDetailsAction(ContactDetailsAction.SetRingtone(it.uri)) }
-    }
+    val aboutItemCount = noteOffset + if (state.details.note?.isNotEmpty() == true) 1 else 0
 
     var valueToUnblock by remember { mutableStateOf<String?>(null) }
 
@@ -111,8 +115,16 @@ fun ContactInfos(
             Column {
                 HeaderText(stringResource(R.string.contact_info))
                 phones.forEachIndexed { index, number ->
+                    val only = number.number in waOnly
+                    val service = com.cinxi.app.features.incall.serviceDial(number.number).service
+                    val available = !only && keptNumbers == null && !personal && index < active.size
+                    val region = if (number.isBlocked) null else com.cinxi.app.core.utils.numberDisplay(number.number)
+                        .country(androidx.compose.ui.platform.LocalConfiguration.current.locales[0])
                     CuteListItem(
-                        onClick = if (keptNumbers != null) null else ({
+                        splitTrailing = region != null,
+                        onClick = if (service) ({
+                            copyValue(number.number,R.string.number_copied)
+                        }) else if (!available) null else ({
                             onHandleContactDetailsAction(
                                 ContactDetailsAction.CallNumber(
                                     number.number, CallTrigger.IMPLICIT
@@ -120,14 +132,19 @@ fun ContactInfos(
                             )
                         }),
                         onLongClick = {
-                            copyValue(com.cinxi.app.core.utils.internationalContact(number.number), R.string.number_copied)
+                            if (service && available) onNavigate(Screen.Dialer(number.number))
+                            else copyValue(com.cinxi.app.core.utils.contactClipboard(number.number), R.string.number_copied)
                         },
                         shape = CuteListItemDefaults.getItemShape(index, infoItemCount),
                         backgroundColor = MaterialTheme.colorScheme.surfaceContainer,
                         leadingContent = {
-                            InfoLeadingIcon(icon = R.drawable.phone, visible = index == 0)
+                            InfoLeadingIcon(icon = if(service) R.drawable.copy else R.drawable.phone, visible = service || index == 0)
                         },
                         trailingContent = {
+                            if (service && available) com.cinxi.app.features.contacts.presentation.NumberSim(number.number,compact=true,showLabel=true)
+                            if (region != null) Text(region,Modifier.widthIn(max = 112.dp).padding(horizontal = 10.dp),
+                                style = MaterialTheme.typography.labelSmall,maxLines = 2,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                             AnimatedVisibility(
                                 visible = number.isBlocked,
                                 enter = scaleIn(bouncySpec()),
@@ -150,16 +167,20 @@ fun ContactInfos(
                             maxLines = 1,
                             modifier = Modifier.basicMarquee()
                         )
-                        com.cinxi.app.core.utils.NumberHint(number.number)
                         InfoTypeLabel(
-                            typeLabel = ContactsContract.CommonDataKinds.Phone.getTypeLabel(
+                            typeLabel = if (only) stringResource(R.string.wa_only75) else ContactsContract.CommonDataKinds.Phone.getTypeLabel(
                                 resources,
                                 number.type,
                                 if (number.customLabel == com.cinxi.app.core.book.PrivateBook.LOCAL) stringResource(R.string.ci10_local) else number.customLabel ?: stringResource(R.string.custom_label)
                             ),
-                            isDefault = number.isDefault
+                            isDefault = !only && !personal && number.isDefault
                         )
                     }
+                }
+                if (!personal && history.isNotEmpty()) androidx.compose.material3.TextButton(
+                    onClick = { expanded = !expanded }
+                ) {
+                    Text(if (expanded) stringResource(R.string.less73) else stringResource(R.string.more73,history.size))
                 }
                 state.details.emails.forEachIndexed { index, email ->
                     CuteListItem(
@@ -212,9 +233,9 @@ fun ContactInfos(
                             typeLabel = ContactsContract.CommonDataKinds.Email.getTypeLabel(
                                 resources,
                                 email.type,
-                                stringResource(R.string.custom_label)
+                                email.customLabel ?: stringResource(R.string.custom_label)
                             ),
-                            isDefault = email.isDefault
+                            isDefault = !personal && email.isDefault
                         )
                     }
                 }
@@ -253,13 +274,13 @@ fun ContactInfos(
                                 address.type,
                                 stringResource(R.string.custom_label)
                             ),
-                            isDefault = address.isDefault
+                            isDefault = !personal && address.isDefault
                         )
                     }
                 }
             }
         }
-        Column {
+        if (aboutItemCount > 0) Column {
             HeaderText(stringResource(R.string.ci10_about))
             state.details.websites.forEachIndexed { index, website ->
                 CuteListItem(
@@ -322,36 +343,7 @@ fun ContactInfos(
                     }
                 ) { Text(note) }
             }
-            CuteListItem(
-                onClick = {
-                    try {
-                        ringtonePicker.launch(state.details.ringtone)
-                    } catch (_: ActivityNotFoundException) {
-                        onHandleContactDetailsAction(ContactDetailsAction.RingtonePickerUnavailable)
-                    }
-                },
-                shape = CuteListItemDefaults.getItemShape(ringtoneOffset, aboutItemCount),
-                backgroundColor = MaterialTheme.colorScheme.surfaceContainer,
-                leadingContent = {
-                    InfoLeadingIcon(icon = R.drawable.ringtone, visible = true)
-                }
-            ) {
-                Text(
-                    text = if (state.details.ringtone == null) {
-                        stringResource(R.string.default_ringtone)
-                    } else {
-                        state.details.ringtoneName ?: stringResource(R.string.unknown_ringtone)
-                    },
-                    maxLines = 1,
-                    modifier = Modifier.basicMarquee()
-                )
-                Text(
-                    text = stringResource(R.string.ci8_local_tone),
-                    style = MaterialTheme.typography.bodyMediumEmphasized.copy(
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                )
-            }
+
         }
     }
 }
@@ -387,4 +379,19 @@ private fun InfoTypeLabel(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     )
+}
+
+@Composable
+internal fun ContactRingtone(state: ContactDetailsState, onHandleContactDetailsAction: (ContactDetailsAction) -> Unit) {
+    val ringtonePicker = rememberLauncherForActivityResult(PickRingtone()) { picked ->
+        picked?.let { onHandleContactDetailsAction(ContactDetailsAction.SetRingtone(it.uri)) }
+    }
+
+    com.cinxi.app.features.contacts.presentation.ContactOption(R.drawable.ringtone, R.string.ringtone,
+        state.details.ringtoneName ?: stringResource(R.string.default_ringtone)) {
+        try { ringtonePicker.launch(state.details.ringtone) }
+        catch (_: ActivityNotFoundException) {
+            onHandleContactDetailsAction(ContactDetailsAction.RingtonePickerUnavailable)
+        }
+    }
 }

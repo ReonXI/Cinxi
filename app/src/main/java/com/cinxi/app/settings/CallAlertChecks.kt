@@ -23,7 +23,7 @@ internal fun Context.openSystemPage(intent:Intent) {
 }
 
 @Composable
-internal fun CallAlertChecks(fullScreen:Boolean) {
+internal fun CallAlertChecks(fullScreen:Boolean,guide:Boolean = false) {
     val c=LocalContext.current
     val manager=c.getSystemService(NotificationManager::class.java) ?: return
     var revision by remember { mutableIntStateOf(0) }
@@ -31,8 +31,12 @@ internal fun CallAlertChecks(fullScreen:Boolean) {
     val id=CallNotificationManager.CALLS_CHANNEL_ID
     val enabled=remember(revision) { manager.areNotificationsEnabled() }
     val importance=remember(revision) { manager.getNotificationChannel(id)?.importance ?: 0 }
-    SettingsGroup(title=stringResource(R.string.notifications)) {
-        SettingsClickable(title=stringResource(R.string.call63_banner),icon=R.drawable.phone,
+    @Composable fun alertRow(title:String,description:String,onClick:()->Unit) {
+        if (guide) GuideAction(title,description,onClick)
+        else SettingsClickable(title=title,description=description,onClick=onClick)
+    }
+    val rows: @Composable () -> Unit = {
+        alertRow(title=stringResource(R.string.call63_banner),
             description=stringResource(when {
                 !enabled -> R.string.call63_off
                 importance<NotificationManager.IMPORTANCE_HIGH -> R.string.call63_low
@@ -43,9 +47,10 @@ internal fun CallAlertChecks(fullScreen:Boolean) {
             })
         if(fullScreen && Build.VERSION.SDK_INT>=34) {
             val allowed=remember(revision) { manager.canUseFullScreenIntent() }
-            SettingsClickable(title=stringResource(R.string.call63_screen),icon=R.drawable.phone_filled,
+            alertRow(title=stringResource(R.string.call63_screen),
                 description=stringResource(if(allowed) R.string.call63_granted else R.string.call63_allow),
                 onClick={ c.openSystemPage(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,Uri.parse("package:${c.packageName}"))) })
         }
     }
+    if (guide) rows() else SettingsGroup(title=stringResource(R.string.notifications)) { rows() }
 }

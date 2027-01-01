@@ -2,6 +2,7 @@
 
 package com.cinxi.app.core.ui.components.dialogs
 
+import com.cinxi.app.core.ui.panelEntrance
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Surface
 import androidx.compose.ui.window.Dialog
@@ -37,7 +38,7 @@ fun SimPickerDialog(
 ) {
     Dialog(onDismissRequest = onDismissRequest) {
         Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainer,
-            modifier = Modifier.widthIn(max = 320.dp)) {
+            modifier = Modifier.widthIn(max = 320.dp).panelEntrance()) {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(stringResource(R.string.call_with), style = MaterialTheme.typography.titleMedium,
@@ -52,8 +53,8 @@ fun SimPickerDialog(
                             .padding(horizontal = 14.dp, vertical = 8.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalAlignment = Alignment.CenterVertically) {
-                            Icon(painterResource(R.drawable.sim_card_filled), null,
-                                Modifier.size(20.dp), tint = if (sim.color == 0) MaterialTheme.colorScheme.primary else Color(sim.color))
+                            Icon(painterResource(com.cinxi.app.settings.components.simIcon(sim.slot)), null,
+                                Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
                             Text(sim.label.ifBlank { stringResource(R.string.unknown) },
                                 style = MaterialTheme.typography.bodyLarge)
                         }

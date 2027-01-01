@@ -21,63 +21,60 @@ import com.cinxi.app.core.utils.displayPhone
 import com.cinxi.app.core.utils.observe
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
-internal data class Channels(val memory: Boolean,val owner: Boolean,val retained: List<String>,val chat: List<String>,val saved: List<ContactPhone>)
+internal data class Channels(val whatsapp: Boolean,val memory: Boolean,val owner: Boolean,val retained: List<String>,val chat: List<String>,val saved: List<ContactPhone>,val waOnly: Set<String>)
 
 @Composable
-internal fun rememberChannels(id: Long): Channels? {
+internal fun rememberChannels(id: Long, onFailure: () -> Unit = {}): Channels? {
     val context = LocalContext.current
     val resolver = context.contentResolver
     val result by key(id) { produceState<Channels?>(null,id) {
         if (id <= 0) return@produceState
-        resolver.observe(PrivateBook.contacts).collect {
-            value = withContext(Dispatchers.IO) {
+        resolver.observe(PrivateBook.contacts).map {
+            withContext(Dispatchers.IO) {
                 val args = arrayOf(id.toString())
-                val memorial = resolver.query(PrivateBook.memory,arrayOf("_id"),"_id=?",args,null)
-                    ?.use { it.moveToFirst() } == true
-                val owner = resolver.query(PrivateBook.me,null,null,null,null)
-                    ?.use { it.moveToFirst() && it.getLong(0) == id } == true
+                val memorial = checkNotNull(resolver.query(PrivateBook.memory,arrayOf("_id"),"_id=?",args,null)).use { it.moveToFirst() }
+                val owner = checkNotNull(resolver.query(PrivateBook.me,null,null,null,null)).use { it.moveToFirst() && it.getLong(0) == id }
                 val retained = mutableListOf<String>()
                 val active = mutableListOf<String>()
                 val saved = mutableListOf<ContactPhone>()
-                resolver.query(PrivateBook.data,arrayOf("data1","historic","data2","data3","is_primary"),
+                checkNotNull(resolver.query(PrivateBook.data,arrayOf("data1","historic","data2","data3","is_primary"),
                     "contact_id=? AND mimetype=?",arrayOf(id.toString(),android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE),
-                    "is_primary DESC")?.use { c ->
+                    "is_primary DESC")).use { c ->
                     while (c.moveToNext()) {
-                        val n = c.getString(0) ?: continue
+                        val n = c.getString(0)?.takeIf { it.isNotBlank() } ?: continue
                         if (memorial) saved.add(ContactPhone(n,c.getInt(2),c.getInt(4)!=0,customLabel=c.getString(3)))
                         if (memorial || c.getInt(1) == 1) retained.add(n)
                         else if (!owner && PrivateBook.numberKey(n).matches(Regex("[+][0-9]{7,15}")) &&
                             !PrivateBook.isRestricted(context,n,true)) active.add(n)
                     }
                 }
-                Channels(memorial,owner,retained,active,saved)
+                val only = mutableSetOf<String>()
+                val keys = active.map(PrivateBook::numberKey).distinct()
+                if (keys.isNotEmpty()) checkNotNull(resolver.query(PrivateBook.waOnly,arrayOf("match_key"),
+                    "match_key IN ("+keys.joinToString { "?" }+")",keys.toTypedArray(),null)).use { flags ->
+                    while (flags.moveToNext()) only.add(flags.getString(0))
+                }
+                Channels(checkNotNull(resolver.query(PrivateBook.contacts,arrayOf("whatsapp"),"_id=?",args,null)).use { it.moveToFirst() && it.getInt(0)==1 },memorial,owner,retained,active,saved,active.filterTo(mutableSetOf()) { PrivateBook.numberKey(it) in only })
             }
-        }
+        }.catch {
+            value = null
+            onFailure()
+        }.collect { value = it }
     } }
     return result
 }
 
 @Composable
-internal fun ContactChannels(id: Long,info: Channels,request: Boolean,handled: () -> Unit,edit: () -> Unit) {
+internal fun ContactChannels(id: Long,info: Channels,request: Boolean,handled: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var choice by remember(id) { mutableStateOf(0) }
     var busy by remember { mutableStateOf(false) }
     LaunchedEffect(request) { if (request) { choice = 3; handled() } }
-    var expanded by remember(id) { mutableStateOf(false) }
-    if (!info.memory && info.retained.isNotEmpty()) {
-        Surface(shape = MaterialTheme.shapes.large,color = MaterialTheme.colorScheme.surfaceContainer,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 3.dp)) {
-            Column(Modifier.padding(16.dp),verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                TextButton(onClick = { expanded = !expanded }) {
-                    Text(stringResource(R.string.ci8_former) + " (" + info.retained.size + ")" + if (expanded) "  ⌃" else "  ⌄")
-                }
-                if (expanded) info.retained.forEach { Text(displayPhone(it)) }
-            }
-        }
-    }
     fun openChat(n: String) {
         if (busy || info.memory) return
         busy = true
@@ -95,28 +92,49 @@ internal fun ContactChannels(id: Long,info: Channels,request: Boolean,handled: (
             finally { busy = false }
         }
     }
-    if (!info.memory) {
-        if (info.chat.isNotEmpty()) ContactOption(R.drawable.message_rounded,R.string.ci8_wa) { openChat(info.chat.first()) }
-        ContactOption(R.drawable.security,R.string.ci10_privacy) { choice = 2 }
+    var manage by remember(id) { mutableStateOf(false) }
+    if (!info.memory && info.chat.isNotEmpty()) {
+        ContactOption(R.drawable.message_rounded,R.string.ci8_wa) { manage = true }
+        if (manage) AlertDialog(onDismissRequest = { manage = false },
+            title = { Text(stringResource(R.string.ci8_wa_tag)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text(stringResource(R.string.wa_hint75),style = MaterialTheme.typography.bodyMedium)
+                    info.chat.distinct().forEach { number ->
+                        TextButton(enabled = !busy,onClick = { openChat(number) }) { Text(displayPhone(number)) }
+                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            Text(stringResource(R.string.wa_only75),Modifier.weight(1f))
+                            Switch(checked = number in info.waOnly,enabled = !busy,onCheckedChange = { enabled ->
+                                busy = true
+                                scope.launch {
+                                    try {
+                                        withContext(Dispatchers.IO) {
+                                            context.contentResolver.update(ContentUris.withAppendedId(PrivateBook.waOnly,id),
+                                                ContentValues().apply {
+                                                    put("number",number)
+                                                    put("enabled",if (enabled) 1 else 0)
+                                                },null,null)
+                                        }
+                                    } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                                    catch (_: Exception) { Toast.makeText(context,R.string.save73,Toast.LENGTH_SHORT).show() }
+                                    finally { busy = false }
+                                }
+                            })
+                        }
+                    }
+                }
+            }, confirmButton = { TextButton(onClick = { manage = false }) { Text(stringResource(android.R.string.ok)) } })
     }
     if (info.memory) ContactOption(R.drawable.lock_filled,R.string.ci10_restore) { choice = 3 }
     if (choice == 0) return
-    val title = when(choice) {
-        2 -> R.string.ci10_privacy
-        else -> if (info.memory) R.string.ci10_restore else R.string.ci10_remember
-    }
+    val title = if (info.memory) R.string.ci10_restore else R.string.ci10_remember
     AlertDialog(onDismissRequest = { if (!busy) choice = 0 },
         title = { Text(stringResource(title)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text(stringResource(when(choice) {
-                    2 -> R.string.ci10_privacy_hint
-                    else -> if (info.memory) R.string.ci10_restore_body else R.string.ci10_remember_body
-                }))
-
+                Text(stringResource(if (info.memory) R.string.ci10_restore_body else R.string.ci10_remember_body))
             }
         },confirmButton = {
-            if (choice == 2) TextButton(onClick = { choice = 0; edit() }) { Text(stringResource(R.string.edit_contact)) }
             if (choice == 3) TextButton(enabled = !busy,onClick = {
                 busy = true
                 scope.launch {

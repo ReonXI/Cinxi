@@ -138,6 +138,7 @@ fun MyProfileCard(onNavigate: (Screen) -> Unit) {
                     }
                     created
                 }
+                withContext(Dispatchers.IO) { syncMeLines(context,id) }
                 onNavigate(Screen.ContactDetails(id))
             } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) {
                 android.widget.Toast.makeText(context,R.string.ci10_guard_error,android.widget.Toast.LENGTH_LONG).show()
@@ -195,30 +196,37 @@ fun ContactExtras(contact: CuteContact) {
 }
 
 @Composable
-fun NumberSim(number: String, compact: Boolean = false) {
+fun NumberSim(number: String, compact: Boolean = false, showLabel: Boolean = false) {
     val repository = koinInject<SimsRepository>()
     var saved by rememberPreference(PreferencesKeys.NUMBER_ACCOUNTS, emptySet<String>())
     val prefix = dialKey(number) + "|"
     if (prefix.length <= 1 || '|' in number) return
     val selected = saved.firstOrNull { it.startsWith(prefix) }?.removePrefix(prefix)
     var menuOpen by remember(number) { mutableStateOf(false) }
-    val choices by produceState(emptyMap<String, String>(), repository, menuOpen, selected, compact) {
+    val choices by produceState(emptyMap<String, Pair<String, Int?>>(), repository, menuOpen, selected, compact) {
         if (!menuOpen && selected == null) return@produceState
         value = withContext(Dispatchers.IO) {
+            val cards = repository.simLookup()
             repository.fetchPhoneHandles().entries.associate { (account, handle) ->
-                (handle.componentName.flattenToString() + "|" + handle.id) to (repository.displayLabel(handle) ?: account.label?.toString().orEmpty())
+                val card = repository.subIdFor(handle)?.let { cards[it] }
+                (handle.componentName.flattenToString() + "|" + handle.id) to ((card?.name ?: account.label?.toString().orEmpty()) to card?.slot)
             }
         }
     }
     val title = stringResource(R.string.cinxi_sim)
     val label = if (selected == null) stringResource(R.string.cinxi_global)
-        else choices[selected] ?: stringResource(R.string.cinxi_missing)
+        else choices[selected]?.first ?: stringResource(R.string.cinxi_missing)
+    val icon = com.cinxi.app.settings.components.simIcon(selected?.let { choices[it]?.second })
     Box {
-        if (compact) {
-            IconButton(onClick = { menuOpen = true }) {
-                Icon(painterResource(if (selected == null) R.drawable.sim_card else R.drawable.sim_card_filled), "$title · $label")
+        if (compact && showLabel) {
+            androidx.compose.material3.TextButton(onClick = { menuOpen = true }) {
+                Text(label,Modifier.widthIn(max=100.dp),maxLines=2,style=MaterialTheme.typography.labelSmall)
             }
-        } else ContactOption(R.drawable.sim_card,R.string.cinxi_sim,
+        } else if (compact) {
+            IconButton(onClick = { menuOpen = true }) {
+                Icon(painterResource(icon), "$title · $label")
+            }
+        } else ContactOption(icon,R.string.cinxi_sim,
             displayPhone(number) + if (selected == null) "" else " · $label") { menuOpen = true }
         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
             val rest = saved.filterNot { it.startsWith(prefix) }.toSet()
@@ -226,8 +234,9 @@ fun NumberSim(number: String, compact: Boolean = false) {
                 onClick = { saved = rest; menuOpen = false })
             if (choices.isEmpty()) DropdownMenuItem(enabled = false,
                 text = { Text(stringResource(R.string.cinxi_missing)) }, onClick = {})
-            choices.entries.forEachIndexed { index, (key, name) ->
-                DropdownMenuItem(text = { Text((if (selected == key) "✓ " else "") + "${index+1} · $name") },
+            choices.forEach { (key, choice) ->
+                DropdownMenuItem(text = { Text((if (selected == key) "✓ " else "") + choice.first) },
+                    leadingIcon = { Icon(painterResource(com.cinxi.app.settings.components.simIcon(choice.second)),null) },
                     onClick = { saved = rest + (prefix + key); menuOpen = false })
             }
         }
@@ -268,4 +277,20 @@ private fun ProfilePhoto(photo: androidx.compose.ui.graphics.painter.Painter?) {
         if (photo != null) androidx.compose.foundation.Image(painter = photo, contentDescription = null,
             modifier = Modifier.matchParentSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
     }
+}
+
+@Suppress("DEPRECATION")
+@android.annotation.SuppressLint("MissingPermission")
+internal fun syncMeLines(c: android.content.Context,id: Long) {
+    val manager = c.getSystemService(android.telephony.SubscriptionManager::class.java) ?: return
+    val cards = try { manager.activeSubscriptionInfoList.orEmpty() } catch (_: RuntimeException) { return }
+    for (card in cards) try {
+        val number = (if (android.os.Build.VERSION.SDK_INT >= 33) manager.getPhoneNumber(card.subscriptionId)
+            else card.number.orEmpty()).trim()
+        if (!number.matches(Regex("[+]?[0-9]{7,15}"))) continue
+        c.contentResolver.update(PrivateBook.me, android.content.ContentValues().apply {
+            put("owner",id)
+            put("sim",number)
+        },null,null)
+    } catch (_: RuntimeException) { continue }
 }

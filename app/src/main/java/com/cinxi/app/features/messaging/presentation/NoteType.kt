@@ -86,13 +86,16 @@ internal fun List<TypeRun>.afterEdit(old:String,new:String,typing:TypeRun?):List
     return if (inherit==null || a==end) kept else kept.applyStyle(a,end,inherit) { it }
 }
 
-internal fun richText(body:String,runs:List<TypeRun>,audio:List<TextRange>) = buildAnnotatedString {
+internal fun richText(body:String,runs:List<TypeRun>,audio:List<TextRange>,links:List<NoteLink> = emptyList(),tones:List<Tone> = emptyList()) = buildAnnotatedString {
     append(body)
     runs.forEach { run ->
         if(run.end<=body.length) {
             addStyle(run.span(),run.start,run.end)
             run.tone?.let { addStyle(SpanStyle(brush=it.brush()),run.start,run.end) }
         }
+    }
+    for(link in links) if(link.end<=body.length && link.kind in tones.indices) {
+        addStyle(SpanStyle(brush=(link.tone ?: tones[link.kind]).brush(),textDecoration=TextDecoration.Underline),link.start,link.end)
     }
     audio.forEach { if(it.max<=body.length) addStyle(SpanStyle(textDecoration=TextDecoration.Underline),it.min,it.max) }
 }

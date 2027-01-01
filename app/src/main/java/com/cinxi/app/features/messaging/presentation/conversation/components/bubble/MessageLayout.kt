@@ -44,7 +44,6 @@ import com.cinxi.app.features.messaging.domain.CuteMessage
 import com.cinxi.app.features.messaging.domain.MessageType
 import com.cinxi.app.features.messaging.domain.Participant
 import com.cinxi.app.features.messaging.domain.listKey
-import com.sosauce.nekobites.animations.bouncySpec
 import com.sosauce.nekobites.helpers.rememberInteractionSource
 
 @SuppressLint("ConfigurationScreenWidthHeight")
@@ -77,11 +76,14 @@ fun MessageLayout(
         else -> 1.dp
     }
     val interactionSource = rememberInteractionSource()
+    val ltr = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Ltr
     val popProgress = if (animateIn) remember(message.listKey) { Animatable(0f) } else null
     if (popProgress != null) LaunchedEffect(popProgress) {
-        popProgress.animateTo(1f, bouncySpec())
+        popProgress.animateTo(1f, tween(205, easing = androidx.compose.animation.core.LinearOutSlowInEasing))
     }
-    val selectionColor = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else Color.Transparent
+    val selectionColor = androidx.compose.animation.animateColorAsState(
+        if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else Color.Transparent,
+        tween(135), label = "Message selection").value
     val showSender = isGroupChat && message.type == MessageType.RECEIVED
     val isFirstOfRun =
         sandwichPosition == SandwichPosition.SOLO || sandwichPosition == SandwichPosition.TOP
@@ -142,7 +144,11 @@ fun MessageLayout(
                 modifier = Modifier
                     .widthIn(max = config.screenWidthDp.dp * 0.8f)
                     .then(if (popProgress == null) Modifier else Modifier.graphicsLayer {
-                        scaleX = 0.8f + 0.2f * popProgress.value
+                        val outgoing = message.type != MessageType.RECEIVED
+                        val right = outgoing == ltr
+                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(if (right) 1f else 0f, 1f)
+                        translationY = (if (outgoing) 24.dp else 8.dp).toPx() * (1f - popProgress.value)
+                        scaleX = .94f + .06f * popProgress.value
                         scaleY = scaleX
                         alpha = popProgress.value
                     })
@@ -152,7 +158,7 @@ fun MessageLayout(
             }
         }
         androidx.compose.animation.AnimatedVisibility(
-            visible = expanded || starred || (isTimestampVisible && (message.delivered || message.isScheduled)),
+            visible = expanded || starred || (isTimestampVisible && (message.isScheduled)),
             modifier = Modifier.align(alignment),
             enter = androidx.compose.animation.expandVertically(
                 androidx.compose.animation.core.tween(155), expandFrom = Alignment.Top
@@ -166,7 +172,7 @@ fun MessageLayout(
                 if (starred) Icon(painterResource(R.drawable.ci18_star),stringResource(R.string.x18_star),
                     Modifier.size(15.dp),tint = com.cinxi.app.core.ui.Scale.star)
                 if (isTimestampVisible || expanded) {
-                    if (message.delivered || message.isScheduled) Icon(
+                    if (message.isScheduled) Icon(
                         painterResource(if (message.isScheduled) R.drawable.timer else R.drawable.delivered),
                         stringResource(if (message.isScheduled) R.string.message_scheduled_for else R.string.message_delivered),
                         Modifier.size(15.dp),tint = MaterialTheme.colorScheme.primary)

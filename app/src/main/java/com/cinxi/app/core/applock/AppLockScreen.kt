@@ -1,13 +1,13 @@
 package com.cinxi.app.core.applock
 
-import android.content.Intent
-import android.net.Uri
-import android.provider.Settings
+import androidx.biometric.AuthenticationRequest
+import androidx.biometric.AuthenticationResult
+import androidx.biometric.compose.rememberAuthenticationLauncher
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -22,11 +22,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.cinxi.app.R
-import com.cinxi.app.core.utils.safeStartActivity
 import org.koin.compose.koinInject
 
 /**
@@ -52,7 +50,47 @@ fun AppLockScreen(
         keyboardController?.hide()
     }
 
-    BackHandler(onBack = onExit)
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var resetting by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+    val auth = rememberAuthenticationLauncher { result ->
+        if (showForgotPin && result is AuthenticationResult.Success) resetting = true
+        showForgotPin = false
+    }
+    BackHandler {
+        if (!saving) {
+            if (resetting) resetting = false else onExit()
+        }
+    }
+    if (resetting) {
+        val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+        androidx.compose.runtime.DisposableEffect(lifecycle) {
+            val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+                if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) resetting = false
+            }
+            lifecycle.addObserver(observer)
+            onDispose { lifecycle.removeObserver(observer) }
+        }
+        Surface(modifier = modifier.fillMaxSize()) {
+            if (saving) androidx.compose.foundation.layout.Box(contentAlignment=androidx.compose.ui.Alignment.Center) { androidx.compose.material3.CircularProgressIndicator() }
+            else PinCreation(onPinCreated = { pin ->
+                if (resetting && !saving && lifecycle.currentState == androidx.lifecycle.Lifecycle.State.RESUMED) {
+                    saving = true
+                    scope.launch {
+                        try {
+                            appLockManager.changePin(pin)
+                            android.widget.Toast.makeText(context,R.string.pin_saved75,android.widget.Toast.LENGTH_SHORT).show()
+                        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                        catch (_: Exception) {
+                            android.widget.Toast.makeText(context,R.string.save73,android.widget.Toast.LENGTH_LONG).show()
+                        } finally { saving=false; resetting=false }
+                    }
+                }
+            })
+        }
+        return
+    }
 
     Surface(
         color = MaterialTheme.colorScheme.background,
@@ -65,7 +103,21 @@ fun AppLockScreen(
             autoPromptKey = foregroundCount,
             footer = {
                 TextButton(
-                    onClick = { showForgotPin = true },
+                    enabled = !showForgotPin,
+                    onClick = {
+                        if (context.getSystemService(android.app.KeyguardManager::class.java)?.isDeviceSecure != true) {
+                            android.widget.Toast.makeText(context,R.string.owner_missing,android.widget.Toast.LENGTH_LONG).show()
+                        } else {
+                            showForgotPin = true
+                            auth.launch(AuthenticationRequest.biometricRequest(
+                                context.getString(R.string.owner_pin),
+                                AuthenticationRequest.Biometric.Fallback.DeviceCredential
+                            ) {
+                                setMinStrength(AuthenticationRequest.Biometric.Strength.Class2)
+                                setIsConfirmationRequired(true)
+                            })
+                        }
+                    },
                     shapes = ButtonDefaults.shapes()
                 ) {
                     Text(
@@ -77,48 +129,4 @@ fun AppLockScreen(
         )
     }
 
-    if (showForgotPin) {
-        ForgotPinDialog(onDismissRequest = { showForgotPin = false })
-    }
-}
-
-@Composable
-private fun ForgotPinDialog(onDismissRequest: () -> Unit) {
-    val context = LocalContext.current
-
-    AlertDialog(
-        onDismissRequest = onDismissRequest,
-        icon = {
-            Icon(
-                painter = painterResource(R.drawable.lock_filled),
-                contentDescription = null
-            )
-        },
-        title = { Text(stringResource(R.string.forgot_pin_title)) },
-        text = { Text(stringResource(R.string.forgot_pin_desc)) },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    onDismissRequest()
-                    context.safeStartActivity(
-                        Intent(
-                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                            Uri.fromParts("package", context.packageName, null)
-                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    )
-                },
-                shapes = ButtonDefaults.shapes()
-            ) {
-                Text(stringResource(R.string.open_app_info))
-            }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = onDismissRequest,
-                shapes = ButtonDefaults.shapes()
-            ) {
-                Text(stringResource(R.string.close))
-            }
-        }
-    )
 }

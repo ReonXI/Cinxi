@@ -43,7 +43,8 @@ import com.cinxi.app.core.ui.components.dialogs.BlockUnblockDialog
 import com.cinxi.app.core.ui.components.items.CuteListItem
 import com.cinxi.app.core.utils.unblock
 import com.cinxi.app.features.messaging.domain.CuteConversation
-import com.sosauce.nekobites.components.AnimatedSelectedIcon
+import com.cinxi.app.core.ui.SelectionAvatar
+import com.cinxi.app.core.ui.rowTint
 
 @Composable
 fun Conversation(
@@ -74,18 +75,19 @@ fun Conversation(
     val cover=com.cinxi.app.features.messaging.presentation.customization.conversationCover(conversation.threadId)
     val surface=MaterialTheme.colorScheme.surfaceContainerHigh
     val tint=cover.color?.let { androidx.compose.ui.graphics.lerp(surface,it,.14f) } ?: surface
-    Box(modifier.padding(horizontal=8.dp,vertical=1.dp).clip(MaterialTheme.shapes.small).background(tint)) {
+    Box(modifier.padding(horizontal=8.dp,vertical=1.dp).clip(MaterialTheme.shapes.small).background(rowTint(isSelected, tint))) {
         if(cover.uri!=null) coil3.compose.AsyncImage(
             model=cover.uri,contentDescription=null,contentScale=androidx.compose.ui.layout.ContentScale.Crop,
             modifier=Modifier.matchParentSize().alpha(.16f).cloudy(cover.blur,cover.blur>0))
     CuteListItem(
         onClick = onClick,
         onLongClick = onLongClick,
+        liftOnHold = !isSelected,
         modifier = Modifier,
         backgroundColor = Color.Transparent,
         shape = MaterialTheme.shapes.small,
         leadingContent = {
-            AnimatedSelectedIcon(
+            SelectionAvatar(
                 isSelected = isSelected
             ) {
                 if (conversation.isGroupChat) {
@@ -114,11 +116,9 @@ fun Conversation(
                     }
                 } else {
                     Text(
-                        text = listOfNotNull(
-                            conversation.participants.singleOrNull()?.takeIf { it.contactId != null }?.let {
-                                com.cinxi.app.core.utils.numberDisplay(it.rawNumber).flag.takeIf { flag -> flag.isNotEmpty() }
-                            }, if(conversation.lastActivity>0) com.cinxi.app.features.messaging.presentation.conversation.components.bubble.friendlyDate(conversation.lastActivity,true) else conversation.date
-                        ).joinToString(" "),
+                        text = if (conversation.lastActivity > 0)
+                            com.cinxi.app.features.messaging.presentation.conversation.components.bubble.friendlyDate(conversation.lastActivity,true)
+                        else conversation.date,
                         style = MaterialTheme.typography.labelMedium.copy(
                             color = if (conversation.read) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onBackground
                         )
@@ -149,7 +149,7 @@ fun Conversation(
                 stringResource(R.string.b6_pin),Modifier.padding(end = 4.dp).size(16.dp),tint = MaterialTheme.colorScheme.primary)
         Text(
             text = com.cinxi.app.core.utils.mixedText(com.cinxi.app.core.utils.senderTitle(conversation.participants.singleOrNull()?.rawNumber, conversation.name, conversation.snippet)),
-            style = if (conversation.read) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleMediumEmphasized,
+            style = com.cinxi.app.core.ui.listNameStyle(!conversation.read),
             maxLines = 1,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
         )

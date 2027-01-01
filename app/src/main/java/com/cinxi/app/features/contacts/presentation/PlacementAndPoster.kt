@@ -22,9 +22,9 @@ fun PlacementAndPoster(id: Long, poster: String) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var groups by rememberPreference(PreferencesKeys.PLACEMENTS, emptySet<String>())
-    val keys = listOf("auto", "people", "business", "service", "bottom")
+    val keys = listOf("auto", "people", "business", "service", "public", "bottom")
     val labels = listOf(R.string.category_auto, R.string.category_people, R.string.category_business,
-        R.string.category_service, R.string.category_bottom)
+        R.string.category_service, R.string.public70, R.string.category_bottom)
     val selected = groups.firstOrNull { it.startsWith("$id:") }?.substringAfter(':') ?: "auto"
     var open by remember(id) { mutableStateOf(false) }
     Column {

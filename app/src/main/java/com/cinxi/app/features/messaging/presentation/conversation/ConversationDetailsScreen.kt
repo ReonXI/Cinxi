@@ -24,17 +24,13 @@ import android.content.ClipData
 import com.cinxi.app.core.utils.sameAddress
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.ContentTransform
-import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -86,6 +82,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
@@ -122,7 +119,6 @@ import com.cinxi.app.features.messaging.presentation.conversation.components.top
 import com.cinxi.app.features.messaging.presentation.conversation.components.topbars.DeleteMessagesDialog
 import com.cinxi.app.features.messaging.presentation.conversation.components.topbars.SelectedTopBar
 import com.cinxi.app.features.phone.domain.CuteSimCard
-import com.sosauce.nekobites.animations.bouncySpec
 import com.cinxi.app.core.ui.components.LoadingBox
 import com.sosauce.nekobites.components.SelectOverlayAction
 import com.sosauce.nekobites.components.SelectOverlayItem
@@ -164,11 +160,12 @@ fun ConversationDetailsScreen(
     val smart = peerKey != null && peerKey in enabledPeers
     val pendingReply = remember(peerKey,smart,state.threadId) { mutableStateOf<ChatReference?>(null) }
     val quoteDraft = remember(state.threadId) { mutableStateOf("") }
+    val pins = rememberPreference(PreferencesKeys.MESSAGE_PINS,emptySet<String>())
     val stars = rememberPreference(PreferencesKeys.STARS,emptySet<String>())
     val always by rememberPreference(PreferencesKeys.TIMES,true)
     val listState = rememberLazyListState()
     val ink = remember(state.threadId) { InkState() }
-    val sweetSelectState = rememberSweetSelectState<CuteMessage>()
+    val sweetSelectState = com.cinxi.app.core.ui.components.memorySelection { rememberSweetSelectState<CuteMessage>() }
     val lifecycleOwner = LocalLifecycleOwner.current
     var chatFontScale by rememberChatZoomScale()
     val pinchToZoom by rememberEnablePinchToZoom()
@@ -229,11 +226,9 @@ fun ConversationDetailsScreen(
     LaunchedEffect(targetStar,state.linkedThreads,state.isLoading,messages.itemCount) {
         if (targetStar.isEmpty() || jumped || state.isLoading || messages.itemCount == 0) return@LaunchedEffect
         val ids = state.linkedThreads.ifEmpty { listOf(state.threadId) }
-        val index = try { kotlinx.coroutines.withContext(Dispatchers.IO) {
-            ids.flatMap { id -> archiveRepo.getSearchableMessages(id).map { id to it } }
-                .sortedByDescending { it.second.atMillis }
-                .indexOfFirst { (t,m) -> com.cinxi.app.features.messaging.domain.starKey(t,m.key,m.atMillis) == targetStar }
-        } } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) {
+        val index = try {
+            archiveRepo.savedPosition(ids, targetStar)
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) {
             jumped = true
             return@LaunchedEffect
         }
@@ -300,6 +295,7 @@ fun ConversationDetailsScreen(
             if (slow) androidx.compose.material3.CircularProgressIndicator(Modifier.align(Alignment.Center).size(28.dp))
         }
     } else {
+        com.cinxi.app.core.ui.DetailReveal(ready = true) {
         val screenOpenedAt = remember { System.currentTimeMillis() }
         val scheduledKeysOnOpen = remember { state.scheduledMessages.map { it.listKey }.toSet() }
         val animatedBubbleKeys = remember { mutableSetOf<String>() }
@@ -308,13 +304,7 @@ fun ConversationDetailsScreen(
                 Column {
                 AnimatedContent(
                     targetState = topBarMode,
-                    transitionSpec = {
-                        ContentTransform(
-                            targetContentEnter = slideInVertically(bouncySpec()) { -it } + fadeIn(),
-                            initialContentExit = slideOutVertically(bouncySpec()) { -it } + fadeOut(),
-                            sizeTransform = SizeTransform(clip = false)
-                        )
-                    }
+                    transitionSpec = { com.cinxi.app.core.ui.barsContentTransform }
                 ) { mode ->
                     when (mode) {
                         TopBarMode.SELECTION -> SelectedTopBar(
@@ -424,11 +414,23 @@ fun ConversationDetailsScreen(
                     LocalSmartThread provides (if (smart) state.threadId else -1L),
                     LocalPendingReply provides (if (smart) pendingReply else null),
                     LocalCanQuote provides (!state.isShortCode && state.participants.firstOrNull()?.isBlocked == false),
-                    LocalQuote provides quoteDraft, LocalStars provides stars, LocalTimeMode provides always, LocalDensity provides scaledDensity
+                    LocalQuote provides quoteDraft, LocalPins provides pins, LocalStars provides stars, LocalTimeMode provides always, LocalDensity provides scaledDensity
                 ) {
+                    // Animate a late first page once. Keep subsequent refreshes and scrolling stable.
+                    val page = remember(state.threadId) {
+                        androidx.compose.animation.core.Animatable(if (waitingForPage) 0f else 1f)
+                    }
+                    LaunchedEffect(page, waitingForPage) {
+                        if (!waitingForPage && page.value < 1f) {
+                            page.animateTo(1f, androidx.compose.animation.core.tween(185,
+                                easing = androidx.compose.animation.core.LinearOutSlowInEasing))
+                        }
+                    }
                     LazyColumn(
-                        modifier = Modifier
-                            .fillMaxSize(),
+                        modifier = Modifier.fillMaxSize().graphicsLayer {
+                            alpha = page.value
+                            translationY = 6.dp.toPx() * (1f - page.value)
+                        },
                         state = listState,
                         verticalArrangement = Arrangement.Top,
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp),
@@ -504,16 +506,10 @@ fun ConversationDetailsScreen(
                             }
                         }
 
-                        if (!search.isActive && messages.loadState.refresh is LoadState.NotLoading) {
-                            item("cinxi_intro") {
-                                val fits by remember(totalCount,listState) { androidx.compose.runtime.derivedStateOf {
-                                    val layout = listState.layoutInfo
-                                    val rows = layout.visibleItemsInfo.filter { it.index < totalCount }
-                                    totalCount == 0 || (rows.size == totalCount &&
-                                        rows.sumOf { it.size } < layout.viewportEndOffset - layout.viewportStartOffset - 12)
-                                } }
-                                if (fits) IntroNotice(state,totalCount)
-                            }
+                        // A notice whose own height changes the fit test can repeatedly
+                        // evict and reinsert itself. Anchor it at the oldest message.
+                        if (!search.isActive && !waitingForPage && !state.isLoading && totalCount <= 5) {
+                            item("cinxi_intro") { IntroNotice(state,totalCount) }
                         }
 
                         pagingLoadStates(messages)
@@ -533,10 +529,12 @@ fun ConversationDetailsScreen(
 
         }
     }
+    }
 }
 
 private val LocalCanQuote = staticCompositionLocalOf { false }
 private val LocalQuote = staticCompositionLocalOf<androidx.compose.runtime.MutableState<String>> { mutableStateOf("") }
+private val LocalPins = staticCompositionLocalOf<androidx.compose.runtime.MutableState<Set<String>>> { mutableStateOf(emptySet()) }
 private val LocalStars = staticCompositionLocalOf<androidx.compose.runtime.MutableState<Set<String>>> { mutableStateOf(emptySet()) }
 private val LocalTimeMode = staticCompositionLocalOf { false }
 private enum class TopBarMode { DEFAULT, SELECTION, SEARCH }
@@ -746,7 +744,7 @@ private fun LazyItemScope.ConversationMessageItem(
             }
         }
         if (message.type == MessageType.RECEIVED && !sweetSelectState.isInSelectionMode) {
-            MessageActions(message.body,isTimestampVisible,onNavigate)
+            MessageActions(message.body,onNavigate)
         }
         if (!sweetSelectState.isInSelectionMode && message.body.isNotBlank() && !message.isScheduled) {
             val plain = if (LocalSmartThread.current == message.threadId) referenceBody(message.body) else message.body
@@ -812,6 +810,8 @@ private fun messageSelectActions(
         reminding = false
         com.cinxi.app.features.messaging.presentation.remind(owner,time,message.starId,message.threadId)
     }
+    val pins = LocalPins.current
+    val pinned = message.starId in pins.value
     val stars = LocalStars.current
     val starred = message.starId in stars.value
     val manual = LocalManualSites.current
@@ -839,6 +839,11 @@ private fun messageSelectActions(
             label = stringResource(if (starred) R.string.x18_unstar else R.string.x18_star),
             icon = R.drawable.ci18_star,
             onClick = { stars.value = if (starred) stars.value - message.starId else stars.value + message.starId }
+        ))
+        if (!message.isScheduled) add(SelectOverlayAction(
+            label = stringResource(if (pinned) R.string.unpin else R.string.pin),
+            icon = if (pinned) R.drawable.unpin else R.drawable.pin,
+            onClick = { pins.value = if (pinned) pins.value - message.starId else pins.value + message.starId }
         ))
         if (message.type == MessageType.FAILED) {
             add(
@@ -950,7 +955,7 @@ private fun GroupChatPreview() {
     }.asReversed()
 
     CinxiTheme {
-        val sweetSelectState = rememberSweetSelectState<CuteMessage>()
+        val sweetSelectState = com.cinxi.app.core.ui.components.memorySelection { rememberSweetSelectState<CuteMessage>() }
         val senderOf: (CuteMessage) -> Participant? = { message ->
             participants.firstOrNull { it.rawNumber == message.senderAddress }
         }
@@ -983,7 +988,7 @@ private fun GroupChatPreview() {
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun MessageActions(body: String, expanded: Boolean, navigate: (Screen) -> Unit) {
+private fun MessageActions(body: String, navigate: (Screen) -> Unit) {
     val c = LocalContext.current
     val code = remember(body) { verificationCode(body) }
     fun copy(value: String) {
@@ -993,40 +998,50 @@ private fun MessageActions(body: String, expanded: Boolean, navigate: (Screen) -
         }
         c.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(clip)
     }
-    if (code != null) AssistChip(onClick = { copy(code) },modifier = Modifier.padding(horizontal = 16.dp),
-        leadingIcon = { Icon(painterResource(R.drawable.copy),stringResource(R.string.copy)) }, label = { Text(stringResource(R.string.copy_code_label)+" · "+code) })
-    val services=remember(body) { com.cinxi.app.features.messaging.domain.messageServices(body) }
-    if(services.isNotEmpty()) androidx.compose.foundation.layout.FlowRow(
-        modifier=Modifier.padding(horizontal=12.dp), horizontalArrangement=Arrangement.spacedBy(4.dp)
+    val services = remember(body) { com.cinxi.app.features.messaging.domain.messageServices(body) }
+    val phones = remember(body,code) { phoneActions(body,code) }
+    if (code == null && services.isEmpty() && phones.isEmpty()) return
+    androidx.compose.foundation.layout.FlowRow(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+        if (code != null) CopyAction(code, { copy(code) })
         services.forEach { service ->
-            androidx.compose.foundation.layout.Row(verticalAlignment=Alignment.CenterVertically) {
-                AssistChip(onClick = { navigate(Screen.Dialer(service)) },
-                    leadingIcon = { Icon(painterResource(R.drawable.dialpad),stringResource(R.string.b6_dial),Modifier.size(16.dp)) },
-                    label = { Text(service) })
-                androidx.compose.material3.IconButton(onClick={copy(service)}) {
-                    Icon(painterResource(R.drawable.copy),stringResource(R.string.copy),Modifier.size(18.dp))
-                }
-            }
+            CopyAction(service, { copy(service) }, dial = { navigate(Screen.Dialer(service)) })
+        }
+        phones.forEach { phone ->
+            CopyAction(phone, { copy(phone) }, dial = { navigate(Screen.Dialer(phone)) },
+                add = { navigate(Screen.ContactEditor(null,phone)) })
         }
     }
-    remember(body,code) { phoneActions(body,code) }.forEach { phone ->
-        var menu by remember(phone) { mutableStateOf(false) }
-        androidx.compose.foundation.layout.Row(Modifier.padding(horizontal = 16.dp),verticalAlignment=Alignment.CenterVertically) {
-            AssistChip(onClick = { navigate(Screen.Dialer(phone)) },
-                leadingIcon = { Icon(painterResource(R.drawable.phone),stringResource(R.string.b6_dial),Modifier.size(18.dp)) },
-                label = { Text(phone) })
-            androidx.compose.material3.IconButton(onClick={ copy(phone) }) {
-                Icon(painterResource(R.drawable.copy),stringResource(R.string.copy),Modifier.size(18.dp))
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun CopyAction(value: String, copy: () -> Unit, dial: (() -> Unit)? = null, add: (() -> Unit)? = null) {
+    var menu by remember(value) { mutableStateOf(false) }
+    Box {
+        androidx.compose.material3.Surface(
+            modifier = Modifier.padding(vertical = 4.dp),
+            shape = MaterialTheme.shapes.medium,
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        ) {
+            Row(Modifier.combinedClickable(
+                onClickLabel = stringResource(R.string.copy), onClick = copy,
+                onLongClickLabel = if (dial == null) null else stringResource(R.string.more_options),
+                onLongClick = if (dial == null) null else ({ menu = true })
+            ).heightIn(min = 40.dp).padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(painterResource(R.drawable.copy),null,Modifier.size(17.dp),tint = MaterialTheme.colorScheme.primary)
+                Text(com.cinxi.app.core.utils.isolatedNumber(value),style = MaterialTheme.typography.labelLarge)
             }
-            if (expanded) androidx.compose.material3.TextButton(onClick={menu=true}) { Text("…") }
-            DropdownMenu(expanded = menu,onDismissRequest = { menu = false }) {
-                DropdownMenuItem(text = { Text(stringResource(R.string.copy)) },onClick = { menu = false; copy(phone) })
-                DropdownMenuItem(text = { Text(stringResource(R.string.x18_dial)) },
-                    onClick = { menu = false; navigate(Screen.Dialer(phone)) })
-                DropdownMenuItem(text = { Text(stringResource(R.string.x18_addnumber)) },
-                    onClick = { menu = false; navigate(Screen.ContactEditor(null,phone)) })
-            }
+        }
+        if (menu) DropdownMenu(expanded = true,onDismissRequest = { menu = false }) {
+            if (dial != null) DropdownMenuItem(text = { Text(stringResource(R.string.x18_dial)) },
+                onClick = { menu = false; dial() })
+            if (add != null) DropdownMenuItem(text = { Text(stringResource(R.string.x18_addnumber)) },
+                onClick = { menu = false; add() })
         }
     }
 }

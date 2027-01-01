@@ -2,6 +2,9 @@
 
 package com.cinxi.app.core.ui.components.menus
 
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenuPopup
@@ -45,6 +48,7 @@ fun MoreOptionsMenu(
                     leadingIcon = {
                         Icon(
                             painter = painterResource(option.icon),
+                            modifier = Modifier.size(22.dp),
                             contentDescription = null,
                             tint = option.tint ?: LocalContentColor.current
                         )
@@ -52,6 +56,7 @@ fun MoreOptionsMenu(
                     text = {
                         Text(
                             text = stringResource(option.text),
+                            style = MaterialTheme.typography.bodyLarge,
                             color = option.tint ?: LocalContentColor.current
                         )
                     }

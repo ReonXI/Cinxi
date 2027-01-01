@@ -83,15 +83,34 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun ContactDetailsScreen(
+    contactId: Long,
     state: ContactDetailsState,
     onNavigateBack: () -> Unit,
     onNavigate: (Screen) -> Unit,
     onHandleContactDetailsAction: (ContactDetailsAction) -> Unit
 ) {
 
-    val channels = rememberChannels(state.contact.id)
+    var attempt by remember(contactId) { mutableStateOf(0) }
+    var lookupFailed by remember(contactId, attempt) { mutableStateOf(false) }
+    val channels = androidx.compose.runtime.key(attempt) {
+        rememberChannels(contactId) { lookupFailed = true }
+    }
+    val waiting = contactId > 0 && channels == null
+    var slowLookup by remember(contactId, attempt) { mutableStateOf(false) }
+    LaunchedEffect(contactId, attempt, waiting) {
+        if (waiting) {
+            kotlinx.coroutines.delay(350)
+            slowLookup = true
+            kotlinx.coroutines.delay(4650)
+            lookupFailed = true
+        }
+    }
+    val only = channels?.waOnly.orEmpty()
+    val normal = state.contact.phoneNumbers.filterNot { it.number in only }
+    val ordinary = normal.filterNot { com.cinxi.app.features.incall.serviceDial(it.number).service }
     val personal = channels?.owner == true
     val memory = channels?.memory == true
+    val callable = normal.any { it.number.count(Char::isDigit) >= 7 && '*' !in it.number && '#' !in it.number }
     var voiceDetails by remember(state.contact.id) { mutableStateOf(false) }
     var memoryRequest by remember(state.contact.id) { mutableStateOf(false) }
     var dates by remember(state.contact.id) { mutableStateOf(false) }
@@ -173,9 +192,7 @@ fun ContactDetailsScreen(
             }
         )
     }
-    LoadingBox(
-        isLoading = state.isLoading
-    ) {
+    com.cinxi.app.core.ui.DetailReveal(ready = !state.isLoading) {
         Scaffold(
             bottomBar = {
                 Row(
@@ -196,8 +213,109 @@ fun ContactDetailsScreen(
                                 state.contact, allowMerge = !memory,
                                 onDelete = if (personal) null else ({ showDeleteDialog = true }),
                                 finished = onNavigateBack
-                            )
+                            ) { close ->
+                                AddContactNote { onHandleContactDetailsAction(ContactDetailsAction.AppendNote(it)) }
+                                if (!personal && !memory) normal.filter {
+                                    it.number.count(Char::isDigit) >= 7 && '*' !in it.number && '#' !in it.number
+                                }.forEach { NumberSim(it.number) }
+                                if (personal) {
+                                    val permissions = arrayOf(android.Manifest.permission.READ_PHONE_NUMBERS,android.Manifest.permission.READ_PHONE_STATE)
+                                    val grant = androidx.activity.compose.rememberLauncherForActivityResult(
+                                        androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()
+                                    ) { scope.launch(kotlinx.coroutines.Dispatchers.IO) { syncMeLines(context,state.contact.id) } }
+                                    if (permissions.any { context.checkSelfPermission(it)!=0 })
+                                        androidx.compose.material3.TextButton(onClick = { grant.launch(permissions) }) {
+                                            Text(stringResource(R.string.import_lines70))
+                                        }
+                                }
+                                if (!memory && !personal)
+                                    ContactOption(R.drawable.favorite_filled,R.string.ci10_remember) { memoryRequest = true }
+                                if (!personal) ContactOption(R.drawable.label,R.string.ci10_manage) { organize = true }
+                                if (organize) androidx.compose.material3.AlertDialog(
+                                    onDismissRequest = { organize = false },
+                                    title = { Text(stringResource(R.string.ci10_manage)) },
+                                    text = {
+                                        Column(Modifier.verticalScroll(rememberScrollState())) {
+                                            if (state.labels.isNotEmpty()) Text(state.labels.joinToString(" · "),
+                                                style = MaterialTheme.typography.bodyMedium,modifier = Modifier.padding(12.dp))
+                                            ContactOption(R.drawable.event,R.string.add_event) {
+                                                close()
+                                                organize = false
+                                                dates = true
+                                            }
+                                            ContactExtras(state.contact)
+                                            PlacementAndPoster(state.contact.id,state.settings.poster)
+                                        }
+                                    },confirmButton = {
+                                        androidx.compose.material3.TextButton(onClick = { organize = false }) {
+                                            Text(stringResource(android.R.string.ok))
+                                        }
+                                    })
+
+                                ContactChannels(state.contact.id,channels,memoryRequest,{ memoryRequest = false })
+                                if (!memory && !personal && callable) {
+                                com.cinxi.app.features.contacts.presentation.components.ContactRingtone(state,onHandleContactDetailsAction)
+                                ContactSettingItem(
+                                    icon = R.drawable.add_to_home_screen,
+                                    text = R.string.add_to_home_screen,
+                                    shape = RoundedCornerShape(32.dp),
+                                    onClick = {
+                                        scope.launch {
+                                            val pinned = pinContactShortcut(
+                                                context = context,
+                                                contact = state.contact,
+                                                photo = state.details.photo,
+                                                background = shortcutBackground,
+                                                foreground = shortcutForeground
+                                            )
+                                            if (!pinned) {
+                                                Toast.makeText(context, R.string.pin_shortcut_unsupported, Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                    }
+                                )
+                                val haptics = LocalHapticFeedback.current
+                                CuteListItem(
+                                    onClick = {
+                                        onHandleContactDetailsAction(
+                                            ContactDetailsAction.SetSendToVoicemail(!state.details.sendToVoicemail)
+                                        )
+                                    },
+                                    shape = RoundedCornerShape(32.dp),
+                                    backgroundColor = MaterialTheme.colorScheme.surfaceContainer,
+                                    leadingContent = {
+                                        Icon(
+                                            painter = painterResource(R.drawable.voicemail),
+                                            contentDescription = null,
+                                            modifier = Modifier.padding(start = 10.dp)
+                                        )
+                                    },
+                                    trailingContent = {
+                                        Switch(
+                                            checked = state.details.sendToVoicemail,
+                                            onCheckedChange = {
+                                                haptics.performHapticFeedback(
+                                                    if (it) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff
+                                                )
+                                                onHandleContactDetailsAction(ContactDetailsAction.SetSendToVoicemail(it))
+                                            },
+                                            modifier = Modifier.padding(end = 10.dp)
+                                        )
+                                    }
+                                ) {
+                                    Text(stringResource(R.string.send_to_voicemail))
+                                }
+                                ContactSettingItem(
+                                    icon = R.drawable.block,
+                                    text = R.string.block,
+                                    shape = RoundedCornerShape(32.dp),
+                                    tint = MaterialTheme.colorScheme.error,
+                                    onClick = { close(); showBlockDialog = true }
+                                )
+                                }
+                            }
                             IconButton(
+                                enabled = !waiting,
                                 onClick = {
                                     onNavigate(Screen.ContactEditor(rawContactId = state.contact.id))
                                 },
@@ -265,133 +383,48 @@ fun ContactDetailsScreen(
                             Text(
                                 modifier=Modifier.weight(1f,fill=false),
                                 text = com.cinxi.app.core.utils.mixedText(com.cinxi.app.core.utils.displayNameOrPhone(title, state.contact.phoneNumbers.firstOrNull()?.number.orEmpty())),
-                                maxLines = 2,
+                                maxLines = 3,
                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                                style = MaterialTheme.typography.headlineLargeEmphasized
+                                style = if (title.length > 18) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineLargeEmphasized
                             )
                             if (memory) MemoryBadge { voiceDetails = !voiceDetails }
                             }
-                            ServiceLabel(state.contact.displayName, state.contact.id, state.contact.phoneNumbers.firstOrNull { com.cinxi.app.core.utils.directoryMatch(it.number) }?.number, profile = true)
+                            if (personal && title != stringResource(R.string.me)) Text(stringResource(R.string.me),color = MaterialTheme.colorScheme.primary)
+                            if (channels?.whatsapp == true && only.isEmpty()) Text(stringResource(R.string.wa_link75),style = MaterialTheme.typography.labelMedium)
+                            if (!waiting && !personal) ServiceLabel(state.contact.displayName, state.contact.id, state.contact.phoneNumbers.firstOrNull { com.cinxi.app.core.utils.directoryMatch(it.number) }?.number, profile = true)
                             if (phonetic.isNotBlank() && !phonetic.equals(title.trim(),true))
                                 Text(phonetic,style = MaterialTheme.typography.bodyMedium)
                             state.details.company?.takeUnless { it.isBlank() || it.equals(title,true) }?.let {
                                 DetailsChip(icon = R.drawable.company,text = it)
                             }
                             Spacer(Modifier.height(12.dp))
-                            if (channels != null && memory) MemoryPanel(title,channels.retained,state.contact.thumbnail,voiceDetails) { onNavigate(Screen.ConversationDetails(it)) }
-                            if (channels != null && !memory && !personal) ContactActionsRow(
-                                state = state,
-                                onNavigate = onNavigate,
-                                onHandleContactDetailsAction = onHandleContactDetailsAction,
-                                onPlayFavoriteAnimation = {}
-                            )
-                            Spacer(Modifier.height(16.dp))
-                            ContactInfos(
-                                keptNumbers = if (memory) channels?.saved.orEmpty() else null,
-                                state = state,
-                                onHandleContactDetailsAction = onHandleContactDetailsAction,
-                                onNavigate = onNavigate
-                            )
-                            Spacer(Modifier.height(16.dp))
-                            Column {
-                                HeaderText(stringResource(R.string.contact_settings))
-                                AddContactNote { onHandleContactDetailsAction(ContactDetailsAction.AppendNote(it)) }
-                                if (!personal && !memory) state.contact.phoneNumbers.forEach { NumberSim(it.number) }
-                                if (!personal) ContactOption(R.drawable.label,R.string.ci10_manage) { organize = true }
-                                if (organize) androidx.compose.material3.AlertDialog(
-                                    onDismissRequest = { organize = false },
-                                    title = { Text(stringResource(R.string.ci10_manage)) },
-                                    text = {
-                                        Column(Modifier.verticalScroll(rememberScrollState())) {
-                                            if (state.labels.isNotEmpty()) Text(state.labels.joinToString(" · "),
-                                                style = MaterialTheme.typography.bodyMedium,modifier = Modifier.padding(12.dp))
-                                            if (channels != null && !personal && !memory)
-                                                ContactOption(R.drawable.favorite_filled,R.string.ci10_remember) {
-                                                    organize = false
-                                                    memoryRequest = true
-                                                }
-                                            ContactOption(R.drawable.event,R.string.add_event) {
-                                                organize = false
-                                                dates = true
-                                            }
-                                            ContactExtras(state.contact)
-                                            PlacementAndPoster(state.contact.id,state.settings.poster)
-                                        }
-                                    },confirmButton = {
-                                        androidx.compose.material3.TextButton(onClick = { organize = false }) {
-                                            Text(stringResource(android.R.string.ok))
-                                        }
-                                    })
-
-                                if (channels != null) ContactChannels(state.contact.id,channels,memoryRequest,{ memoryRequest = false }) {
-                                    onNavigate(Screen.ContactEditor(rawContactId = state.contact.id))
-                                }
-                                if (channels != null && !memory && !personal) {
-                                ContactSettingItem(
-                                    icon = R.drawable.add_to_home_screen,
-                                    text = R.string.add_to_home_screen,
-                                    shape = CuteListItemDefaults.getItemShape(0, 4),
-                                    onClick = {
-                                        scope.launch {
-                                            val pinned = pinContactShortcut(
-                                                context = context,
-                                                contact = state.contact,
-                                                photo = state.details.photo,
-                                                background = shortcutBackground,
-                                                foreground = shortcutForeground
-                                            )
-                                            if (!pinned) {
-                                                Toast.makeText(context, R.string.pin_shortcut_unsupported, Toast.LENGTH_SHORT).show()
-                                            }
-                                        }
+                            // Keep protected numbers and actions hidden until restrictions are known.
+                            if (waiting) {
+                                if (lookupFailed) {
+                                    Text(stringResource(R.string.contact_retry77))
+                                    androidx.compose.material3.TextButton(onClick = { attempt++ }) {
+                                        Text(stringResource(R.string.retry))
                                     }
-                                )
-                                val haptics = LocalHapticFeedback.current
-                                CuteListItem(
-                                    onClick = {
-                                        onHandleContactDetailsAction(
-                                            ContactDetailsAction.SetSendToVoicemail(!state.details.sendToVoicemail)
-                                        )
-                                    },
-                                    shape = CuteListItemDefaults.getItemShape(1, 4),
-                                    backgroundColor = MaterialTheme.colorScheme.surfaceContainer,
-                                    leadingContent = {
-                                        Icon(
-                                            painter = painterResource(R.drawable.voicemail),
-                                            contentDescription = null,
-                                            modifier = Modifier.padding(start = 10.dp)
-                                        )
-                                    },
-                                    trailingContent = {
-                                        Switch(
-                                            checked = state.details.sendToVoicemail,
-                                            onCheckedChange = {
-                                                haptics.performHapticFeedback(
-                                                    if (it) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff
-                                                )
-                                                onHandleContactDetailsAction(ContactDetailsAction.SetSendToVoicemail(it))
-                                            },
-                                            modifier = Modifier.padding(end = 10.dp)
-                                        )
-                                    }
-                                ) {
-                                    Text(stringResource(R.string.send_to_voicemail))
+                                } else if (slowLookup) {
+                                    androidx.compose.material3.LinearProgressIndicator()
                                 }
-                                ContactSettingItem(
-                                    icon = R.drawable.block,
-                                    text = R.string.block,
-                                    shape = CuteListItemDefaults.getItemShape(2, 4),
-                                    tint = MaterialTheme.colorScheme.error,
-                                    onClick = { showBlockDialog = true }
+                            } else {
+                                if (channels != null && memory) MemoryPanel(title,channels.retained,state.contact.thumbnail,voiceDetails) { onNavigate(Screen.ConversationDetails(it)) }
+                                if (channels != null && !memory && !personal && callable) ContactActionsRow(
+                                    state = state.copy(contact = state.contact.copy(phoneNumbers = ordinary)),
+                                    onNavigate = onNavigate,
+                                    onHandleContactDetailsAction = onHandleContactDetailsAction,
+                                    onPlayFavoriteAnimation = {}
                                 )
-                                }
-                                if (channels != null && !personal) ContactSettingItem(
-                                    icon = R.drawable.delete,
-                                    text = R.string.delete,
-                                    shape = if (memory) RoundedCornerShape(24.dp) else CuteListItemDefaults.getItemShape(3, 4),
-                                    tint = MaterialTheme.colorScheme.error,
-                                    onClick = { showDeleteDialog = true }
+                                Spacer(Modifier.height(16.dp))
+                                ContactInfos(
+                                    waOnly = only,
+                                    personal = personal, former = if (memory) emptyList() else channels?.retained.orEmpty(),
+                                    keptNumbers = if (memory) channels?.saved.orEmpty() else null,
+                                    state = state,
+                                    onHandleContactDetailsAction = onHandleContactDetailsAction,
+                                    onNavigate = onNavigate
                                 )
                             }
                         }
@@ -402,6 +435,7 @@ fun ContactDetailsScreen(
                             .padding(top = seamY - iconSize / 2)
                     ) {
                         DefaultContactIcon(
+                            modifier = com.cinxi.app.core.ui.portraitModifier(contactId),
                             firstLetter = state.contact.displayName.firstOrNull(),
                             color = com.cinxi.app.core.ui.components.contactTint(state.contact.id),
                             size = iconSize,

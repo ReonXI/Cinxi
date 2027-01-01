@@ -26,13 +26,20 @@ private fun carrier(digits: String): String? = when {
     else -> null
 }
 
-data class NumberDisplay(val text: String, val region: String? = null, val estimatedCarrier: String? = null) {
+data class NumberDisplay(val text: String, val region: String? = null, val estimatedCarrier: String? = null, val area: String? = null) {
     val flag: String get() = flagFor(HomeCountry.iso)
     internal fun flagFor(home: String) = region?.let { iso ->
         if (iso == home) "" else iso.map { String(Character.toChars(0x1F1E6 + (it - 'A'))) }.joinToString("")
     }.orEmpty()
     fun country(locale: Locale): String? = region?.takeUnless { it == HomeCountry.iso }?.let {
-        Locale.Builder().setRegion(it).build().getDisplayCountry(locale)
+        val country = when (it) {
+            "GB" -> "UK"
+            "US" -> "USA"
+            "AE" -> "UAE"
+            "CD" -> "DRC"
+            else -> Locale.Builder().setRegion(it).build().getDisplayCountry(locale)
+        }
+        area?.let { name -> "$name, $country" } ?: country
     }
     fun label(locale: Locale, showFlag: Boolean = true): String? = country(locale)?.let { if (showFlag) "$flag $it" else it } ?: estimatedCarrier
 }
@@ -72,7 +79,8 @@ private fun formatNumber(raw: String, home: String): NumberDisplay {
     if (international == null || !international.all { it in '0'..'9' } ||
         international.startsWith("216") || international.startsWith("972")) return NumberDisplay(raw)
     val (iso, national) = CallingPlans.parse(international) ?: return NumberDisplay(raw)
-    return NumberDisplay(groupDigits(national), iso)
+    return NumberDisplay(groupDigits(national), iso,
+        area = if ((iso == "US" || iso == "CA") && national.length == 10) nanpRegion(national.take(3)) else null)
 }
 
 fun displayPhone(value: String) = isolatedNumber(numberDisplay(value).text)

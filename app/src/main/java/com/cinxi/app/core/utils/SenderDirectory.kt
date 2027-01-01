@@ -187,3 +187,11 @@ fun senderIcon(address: String?, body: String = ""): Uri? {
         }.value
     }
 }
+
+// Outgoing UI only. A matching caller ID never establishes identity.
+internal fun emergencyTitle(address: String): Int? {
+    val key = dialKey(address)
+    if (HomeCountry.iso == "TN" && key in setOf("190","193","194","197","198"))
+        return tunisian[key]?.label
+    return if (key in com.cinxi.app.core.repository.SimCountry.emergencyLines.value) R.string.ci11_emergency else null
+}

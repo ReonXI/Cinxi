@@ -107,3 +107,50 @@ assert db.execute('SELECT count(*) FROM entries WHERE raw_contact_id=151').fetch
 assert 'ids.forEach { source -> db.merge(target,source) }' in s
 assert 'target != owner' in s and 'ids.none { it == owner }' in s
 print('Live Me projection, list isolation and simulated multi-merge rollback checked.')
+
+# Exercise the actual restore guard with an automatic SIM, then an edited one.
+db.execute("INSERT INTO people(_id,lookup,display_name) VALUES (512,'owner72','Me')")
+db.execute("INSERT INTO items(raw_contact_id,mimetype,data1,data2) VALUES (512,'name','Me','Me')")
+line=db.execute("INSERT INTO items(raw_contact_id,mimetype,data1,data2,match_key,is_primary) VALUES (512,'phone','12345678','2','12345678',1)").lastrowid
+db.execute("INSERT OR REPLACE INTO meta VALUES('me','512')")
+db.execute("INSERT INTO meta VALUES(?,?)",('autoLine:'+str(line),'12345678'))
+source=(src/'core/book/PrivateBook.kt').read_text()
+guard=next(x for x in re.findall(r'scalar\("([^"]+)"',source) if x.startswith('SELECT count(*) FROM items WHERE raw_contact_id=? AND NOT'))
+def protected_rows(): return db.execute(guard,('512','phone')).fetchone()[0]
+assert protected_rows()==1
+db.execute(next(x for x in re.findall(r'execSQL\("([^"]+)"',source) if x.startswith('UPDATE items SET is_primary=0,is_super_primary=0 WHERE raw_contact_id=(SELECT')))
+assert db.execute('SELECT is_primary FROM items WHERE _id=?',(line,)).fetchone()==(0,)
+db.execute("UPDATE items SET data3='Home' WHERE _id=?",(line,))
+assert protected_rows()==2
+db.execute("INSERT INTO items(raw_contact_id,mimetype,data1) VALUES(512,'phone','  ')")
+blank=next(x for x in re.findall(r'delete\("items","([^"]+)"',source) if x.startswith('raw_contact_id IN (?,?) AND mimetype IN'))
+assert db.execute('DELETE FROM items WHERE '+blank,('512','513','phone','email')).rowcount==1
+print('Automatic SIM restore, edited profile protection, defaults and blank field checks passed.')
+
+# Names are not identity keys, even when an imported contact has the profile name.
+db.execute(next(sql for sql in re.findall(r'execSQL\("([^"]+)"',source) if 'INDEX IF NOT EXISTS people_names' in sql))
+db.execute("INSERT INTO people(_id,lookup,display_name) VALUES (515,'peer73','Me')")
+visible=re.search(r'const val LIST_ONLY = "([^"]+)"',source).group(1)
+assert db.execute("SELECT _id FROM cards WHERE display_name='Me' AND "+visible).fetchall()==[(515,)]
+assert db.execute("SELECT v FROM meta WHERE k='me'").fetchone()==('512',)
+print('Separate profile and contact named Me passed.')
+
+# A WhatsApp-only number is protected across duplicate entries until the last
+# active copy is removed. Clean-up must leave other metadata untouched.
+number = '+21620000001'
+for person in (515,512):
+    db.execute("INSERT INTO items(raw_contact_id,mimetype,match_key,data1,historic) VALUES (?,?,?,?,0)",(person,phone,number,number))
+db.execute("INSERT INTO meta(k,v) VALUES (?,?)",("waOnly:"+number,number))
+cleanup = re.search(r'execSQL\("(DELETE FROM meta WHERE k LIKE \'waOnly:%\'.*?)"\)',source).group(1).replace('$PHONE',phone)
+lookup = re.search(r'if \(kind == "waOnly"\) return db.query\("([^"]+)"',source).group(1)
+def protected():
+    return db.execute('SELECT match_key FROM '+lookup+' WHERE match_key IN (?,?)',(number,'unrelated')).fetchall()
+assert protected()==[(number,)]
+db.execute("DELETE FROM items WHERE raw_contact_id=515 AND match_key=?",(number,))
+db.execute(cleanup)
+assert protected()==[(number,)]
+db.execute("UPDATE items SET historic=1 WHERE match_key=?",(number,))
+db.execute(cleanup)
+assert not protected()
+assert db.execute("SELECT v FROM meta WHERE k='me'").fetchone()==('512',)
+print('WhatsApp-only alias, duplicate, stale flag and unrelated metadata checks passed.')

@@ -19,7 +19,7 @@ fun SimSelector(
 ) {
     SimTile(
         label = simCard.name,
-        color = simCard.color?.let { Color(it) },
+        slot = simCard.slot,
         selected = isDefaultSim,
         onClick = onClick
     )
@@ -37,7 +37,12 @@ fun PhoneAccountHandleSelector(
     }
     SimTile(
         label = label.value ?: account.label?.toString() ?: stringResource(R.string.unknown),
-        color = Color(account.highlightColor),
+        slot = androidx.compose.runtime.produceState<Int?>(null, account.accountHandle) {
+            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                try { repo.subIdFor(account.accountHandle)?.let { repo.simLookup()[it]?.slot } }
+                catch (_: SecurityException) { null }
+            }
+        }.value,
         selected = isDefaultHandle,
         onClick = onClick
     )
@@ -63,7 +68,7 @@ fun AskEveryTimeSelector(
 @Composable
 private fun SimTile(
     label: String,
-    color: Color?,
+    slot: Int?,
     selected: Boolean,
     onClick: () -> Unit
 ) {
@@ -73,9 +78,15 @@ private fun SimTile(
         label = label
     ) {
         Icon(
-            painter = painterResource(R.drawable.sim_card_filled),
+            painter = painterResource(simIcon(slot)),
             contentDescription = null,
-            tint = color ?: LocalContentColor.current
+            tint = LocalContentColor.current
         )
     }
+}
+
+internal fun simIcon(slot: Int?) = when (slot) {
+    1 -> R.drawable.ci_sim_one
+    2 -> R.drawable.ci_sim_two
+    else -> R.drawable.sim_card
 }

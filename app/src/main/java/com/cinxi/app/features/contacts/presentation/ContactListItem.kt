@@ -15,7 +15,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.cinxi.app.core.ui.components.DefaultContactIcon
 import com.cinxi.app.core.ui.components.items.CuteListItem
 import com.cinxi.app.features.contacts.domain.CuteContact
-import com.sosauce.nekobites.components.AnimatedSelectedIcon
+import com.cinxi.app.core.ui.SelectionAvatar
+import com.cinxi.app.core.ui.rowTint
 
 @Composable
 fun ContactListItem(
@@ -25,7 +26,8 @@ fun ContactListItem(
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
     showNumber: Boolean = false,
-    groupShape: androidx.compose.ui.graphics.Shape? = null
+    groupShape: androidx.compose.ui.graphics.Shape? = null,
+    avatarModifier: Modifier = Modifier
 ) {
 
 
@@ -36,27 +38,32 @@ fun ContactListItem(
     CuteListItem(
         modifier = modifier,
         shape = groupShape ?: androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
-        backgroundColor = if (groupShape == null) androidx.compose.ui.graphics.Color.Transparent
-            else MaterialTheme.colorScheme.surfaceContainerHigh,
+        backgroundColor = rowTint(isSelected, if (groupShape == null) androidx.compose.ui.graphics.Color.Transparent
+            else MaterialTheme.colorScheme.surfaceContainerHigh),
         onClick = onClick,
         onLongClick = onLongClick,
         leadingContent = {
-            AnimatedSelectedIcon(
+            androidx.compose.foundation.layout.Box(
+                if (groupShape != null) Modifier.padding(start = 11.dp) else Modifier,
+                contentAlignment = androidx.compose.ui.Alignment.Center
+            ) {
+            SelectionAvatar(
                 isSelected = isSelected
             ) {
                 DefaultContactIcon(
                     firstLetter = contact.displayName.firstOrNull(),
-                    modifier = if (groupShape != null) Modifier.padding(start = 11.dp) else Modifier,
+                    modifier = avatarModifier,
                     color = if (groupShape == null) MaterialTheme.colorScheme.primary
                         else com.cinxi.app.core.ui.components.contactTint(contact.id),
                     contactPfp = contact.thumbnail ?: com.cinxi.app.core.utils.senderIcon(contact.phoneNumbers.firstOrNull()?.number)
                 )
             }
+            }
         }
     ) {
         Text(
             text = name,
-            style = if (groupShape == null) MaterialTheme.typography.titleMediumEmphasized else MaterialTheme.typography.titleMedium,
+            style = com.cinxi.app.core.ui.listNameStyle(groupShape == null),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )

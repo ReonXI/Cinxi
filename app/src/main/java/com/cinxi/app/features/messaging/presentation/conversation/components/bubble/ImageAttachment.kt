@@ -106,7 +106,7 @@ fun ImageAttachment(
         modifier = modifier
             .clip(RoundedCornerShape(12.dp))
             .clickable { showFullscreen = true },
-        contentScale = ContentScale.Crop
+        contentScale = ContentScale.Fit
     )
 
 

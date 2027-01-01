@@ -102,7 +102,7 @@ fun SettingsMessages() {
             SettingsSwitch(title = stringResource(R.string.b3_bubbles),
                 description = stringResource(R.string.b3_explain),
                 checked = bubbles, onCheckedChange = { bubbles = it })
-            if (bubbles) {
+            com.cinxi.app.core.ui.DependentSettings(bubbles) {
                 val host = androidx.compose.ui.platform.LocalContext.current
                 androidx.compose.material3.TextButton(onClick = {
                     runCatching { host.startActivity(android.content.Intent(

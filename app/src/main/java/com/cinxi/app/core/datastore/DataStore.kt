@@ -30,6 +30,8 @@ private const val PREFERENCES_NAME = "settings"
 val Context.dataStore: DataStore<Preferences> by preferencesDataStore(PREFERENCES_NAME)
 
 data object PreferencesKeys {
+    val NOTE_TOOL = stringPreferencesKey("note_tool_v1")
+    val NOTE_COLORS = stringPreferencesKey("note_colors_v1")
     val CHAT_PAPER=stringSetPreferencesKey("cat_paper_v1")
     val DISMISSED_MISSES=stringSetPreferencesKey("dismissed_missed_context")
     val GUEST_CARDS = stringPreferencesKey("locked_contacts_v1")
@@ -55,8 +57,10 @@ data object PreferencesKeys {
     val EMOTES = stringSetPreferencesKey("emote_peers")
     val PREVIEWS = booleanPreferencesKey("auto_web_cards")
     val CHAT_STARS = stringSetPreferencesKey("starred_chats")
+    val MESSAGE_PINS = stringSetPreferencesKey("message_pins")
     val STARS = stringSetPreferencesKey("message_stars")
 
+    val ROW_PERCENT = intPreferencesKey("cinxi_row_percent")
     val FONT_PERCENT = intPreferencesKey("cinxi_font_percent")
     val CALL_BREAK = longPreferencesKey("call_break_until")
     val REJECT_UNKNOWN = booleanPreferencesKey("reject_unsaved")
@@ -274,3 +278,9 @@ fun rememberStartupTab(): Int? {
 
 @Composable
 fun rememberMusicBlock() = rememberPreference(PreferencesKeys.MUSIC_BLOCK,true)
+
+@Composable
+fun rememberNoteTool() = rememberPreference(PreferencesKeys.NOTE_TOOL,"")
+
+@Composable
+fun rememberNoteColors() = rememberPreference(PreferencesKeys.NOTE_COLORS,"[]")

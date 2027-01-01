@@ -10,6 +10,7 @@ import android.content.Context
 import android.os.Build
 import android.provider.BaseColumns
 import android.provider.Telephony.Mms
+import kotlinx.coroutines.ensureActive
 import android.provider.Telephony.MmsSms
 import android.provider.Telephony.Sms
 import android.telephony.SubscriptionManager
@@ -45,6 +46,22 @@ private const val MMS_ADDR_TYPE_FROM = 137
 class MessagesRepository(
     private val context: Context
 ) {
+    // Keep only the newest page of recent threads in RAM. Provider edits invalidate all entries.
+    private val recent = android.util.LruCache<Pair<Long,Int>,Pair<Long,MessagesPage<CuteMessage>>>(5)
+    private val revision = java.util.concurrent.atomic.AtomicLong()
+    private val watching by lazy {
+        val observer = object : android.database.ContentObserver(null) {
+            override fun onChange(selfChange: Boolean) {
+                revision.incrementAndGet()
+                recent.evictAll()
+            }
+        }
+        runCatching {
+            for (uri in listOf(MmsSms.CONTENT_URI, android.provider.Telephony.Sms.CONTENT_URI,
+                android.provider.Telephony.Mms.CONTENT_URI)) context.contentResolver.registerContentObserver(uri,true,observer)
+        }.onFailure { context.contentResolver.unregisterContentObserver(observer) }.isSuccess
+    }
+
     fun fetchLatestSmsForThread(threadId: Long): Flow<List<CuteMessage>> {
         return context.contentResolver.observe(Sms.CONTENT_URI).mapLatest {
             fetchSmsForThread(threadId).fastMap { it.toCuteMessage(context) }
@@ -99,11 +116,25 @@ class MessagesRepository(
         offset: Int,
         limit: Int
     ): MessagesPage<CuteMessage> = withContext(Dispatchers.IO) {
+        val cacheable = offset == 0 && watching &&
+            com.cinxi.app.core.utils.PermissionUtils.hasSmsPermission(context) &&
+            com.cinxi.app.core.utils.PermissionUtils.isDefaultSmsApp(context)
+        val key = threadId to limit
+        val version = revision.get()
+        if (cacheable) recent.get(key)?.let { (at, page) ->
+            if (android.os.SystemClock.elapsedRealtime() - at < 60000 && revision.get() == version)
+                return@withContext page
+        }
         val page = queryThreadMessages(threadId, offset, limit)
         MessagesPage(
             messages = page.messages.fastMap { it.toCuteMessage(context) },
             totalCount = page.totalCount
-        )
+        ).also { loaded ->
+            if (cacheable && revision.get() == version && loaded.messages.isNotEmpty()) {
+                recent.put(key,android.os.SystemClock.elapsedRealtime() to loaded)
+                if (revision.get() != version) recent.remove(key)
+            }
+        }
     }
 
     /**
@@ -150,6 +181,85 @@ class MessagesRepository(
                     text = if (row.isMms) mmsTexts[row.id].orEmpty() else row.body.orEmpty()
                 )
             }
+        }
+
+    // Match the stable merge order used by positions(), without reading bodies or MMS parts.
+    internal suspend fun savedPosition(ids: List<Long>, target: String): Int = withContext(Dispatchers.IO) {
+        val time = target.substringAfterLast(':').toLongOrNull() ?: return@withContext -1
+        var index = 0
+        var found = false
+        for (thread in ids) {
+            coroutineContext.ensureActive()
+            context.contentResolver.query(
+                ContentUris.withAppendedId(MmsSms.CONTENT_CONVERSATIONS_URI, thread),
+                arrayOf(BaseColumns._ID, Sms.DATE, MmsSms.TYPE_DISCRIMINATOR_COLUMN),
+                null, null, "$NORMALIZED_DATE DESC"
+            )?.use { cursor ->
+                while (cursor.moveToNext()) {
+                    coroutineContext.ensureActive()
+                    val mms = cursor.getString(2) == "mms"
+                    val at = cursor.getLong(1) * (if (mms) 1000L else 1L)
+                    if (at < time || (found && at == time)) break
+                    if (at == time) {
+                        val token = com.cinxi.app.features.messaging.domain.messageListKey(cursor.getLong(0), mms, false)
+                        if (com.cinxi.app.features.messaging.domain.starKey(thread, token, at) == target) {
+                            found = true
+                            break
+                        }
+                    }
+                    index++
+                }
+            } ?: return@withContext -1
+        }
+        if (found) index else -1
+    }
+
+    // Resolve only saved IDs. Both transports can have the same ID, and restored
+    // messages can reuse IDs, so verify the thread and original time before display.
+    internal suspend fun savedMessages(keys: Set<String>, visible: Set<Long>): Map<String, SearchableMessage> =
+        withContext(Dispatchers.IO) {
+            val found = mutableMapOf<String, SearchableMessage>()
+            val grouped = keys.mapNotNull { key ->
+                val thread = key.substringBefore(':').toLongOrNull() ?: return@mapNotNull null
+                if (thread !in visible) return@mapNotNull null
+                val token = key.substringAfter(':').substringBefore(':')
+                val id = token.substringAfter('_').toLongOrNull() ?: return@mapNotNull null
+                when (token.substringBefore('_')) {
+                    "sms" -> false to id
+                    "mms" -> true to id
+                    else -> null
+                }
+            }.groupBy({ it.first }, { it.second })
+            for ((mms, ids) in grouped) {
+                val uri = if (mms) Mms.CONTENT_URI else Sms.CONTENT_URI
+                val columns = arrayOf(BaseColumns._ID, Sms.THREAD_ID, Sms.DATE)
+                for (batch in ids.distinct().chunked(SQL_IN_CHUNK)) {
+                    coroutineContext.ensureActive()
+                    val matched = mutableMapOf<String, SearchableMessage>()
+                    context.contentResolver.query(
+                        uri, if (mms) columns else columns + Sms.BODY,
+                        "${BaseColumns._ID} IN (${batch.joinToString(",") { "?" }})",
+                        batch.map { it.toString() }.toTypedArray(), null
+                    )?.use { cursor ->
+                        while (cursor.moveToNext()) {
+                            val thread = cursor.getLong(1)
+                            if (thread !in visible) continue
+                            val row = SearchableMessage(
+                                id = cursor.getLong(0), isMms = mms,
+                                text = if (mms) "" else cursor.getString(3).orEmpty(),
+                                atMillis = cursor.getLong(2) * (if (mms) 1000L else 1L)
+                            )
+                            val key = com.cinxi.app.features.messaging.domain.starKey(thread, row.key, row.atMillis)
+                            if (key in keys) matched[key] = row
+                        }
+                    } ?: error("Message query unavailable")
+                    if (mms) {
+                        val texts = getMmsTexts(matched.values.map { it.id })
+                        matched.forEach { (key, row) -> found[key] = row.copy(text = texts[row.id].orEmpty()) }
+                    } else found.putAll(matched)
+                }
+            }
+            found
         }
 
     /**

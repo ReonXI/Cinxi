@@ -2,6 +2,7 @@
 
 package com.cinxi.app.features.phone.presentation.dialer
 
+import androidx.compose.foundation.layout.widthIn
 import com.cinxi.app.core.ui.components.rowDivider
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
@@ -158,8 +159,8 @@ fun DialerScreen(
         else com.cinxi.app.features.incall.serviceDial(entered,guardDial.value)
     com.cinxi.app.features.phone.presentation.dialer.AdaptiveDialer(
         mascot = if (special == true) entered else null,
-        invalidNumber = invalidHint == NumberHint.INVALID,
-        completeNumber = invalidHint == NumberHint.COMPLETE,
+        invalidNumber = restricted || invalidHint == NumberHint.INVALID,
+        completeNumber = !restricted && invalidHint == NumberHint.COMPLETE,
         gameActions = if (pad == null) null else {
             { com.cinxi.app.settings.GameActions(pad,{ game.value = null },{ game.value = -1 }) }
         },
@@ -217,7 +218,10 @@ fun DialerScreen(
                         trailingIcon = {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 if (!restricted && !reserved && textFieldState.text.isNotBlank()) {
-                                    com.cinxi.app.features.contacts.presentation.NumberSim(
+                                    val label = com.cinxi.app.core.utils.emergencyTitle(entered)
+                                    if (label != null) Text(stringResource(label),Modifier.widthIn(max = 126.dp),
+                                        style = MaterialTheme.typography.labelSmall,maxLines = 2)
+                                    else com.cinxi.app.features.contacts.presentation.NumberSim(
                                         textFieldState.text.toString(), compact = true
                                     )
                                 }

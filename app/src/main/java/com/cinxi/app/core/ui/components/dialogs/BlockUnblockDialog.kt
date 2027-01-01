@@ -1,5 +1,6 @@
 package com.cinxi.app.core.ui.components.dialogs
 
+import com.cinxi.app.core.ui.panelEntrance
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.material3.AlertDialog
@@ -34,9 +35,10 @@ fun BlockUnblockDialog(
         onDismissRequest = onDismissRequest,
         icon = {
             Icon(
-                painter = painterResource(R.drawable.block),
+                painter = painterResource(if (isBlocked) R.drawable.ci_tile_off else R.drawable.ci_tile_on),
+                modifier = androidx.compose.ui.Modifier.panelEntrance(),
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.error
+                tint = if (isBlocked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
             )
         },
         title = { Text(stringResource(title)) },

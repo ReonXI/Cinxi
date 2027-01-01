@@ -59,12 +59,17 @@ class CallLogsRepository(
 
     private fun explicitEnd(date: Long, type: Int, duration: Long): Int {
         if (duration != 0L) return type
+        // Some providers truncate the start time to seconds. Only accept a unique match.
+        val start = if (date % 1000L == 0L && !manual.contains(date.toString()) && !manual.contains("$date:setup"))
+            manual.all.keys.mapNotNull { it.substringBefore(':').toLongOrNull() }
+                .singleOrNull { it in date until date + 1000L } ?: date
+        else date
         return when (type) {
             CallLog.Calls.MISSED_TYPE, CallLog.Calls.REJECTED_TYPE ->
-                if (manual.getBoolean(date.toString(),false)) USER_ENDED else type
+                if (manual.getBoolean(start.toString(),false)) USER_ENDED else type
             CallLog.Calls.OUTGOING_TYPE -> when {
-                manual.contains("$date:setup") -> CANCEL_SETUP
-                !manual.getBoolean(date.toString(),true) -> CANCEL_DIAL
+                manual.contains("$start:setup") -> CANCEL_SETUP
+                !manual.getBoolean(start.toString(),true) -> CANCEL_DIAL
                 else -> type
             }
             else -> type

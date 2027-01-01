@@ -33,8 +33,8 @@ android {
         applicationId = "com.cinxi.app"
         minSdk = 26
         targetSdk = 37
-        versionCode = 55
-        versionName = "1.6.0-cinxi-beta.22"
+        versionCode = 57
+        versionName = "1.0.0-cinxi-beta.22.74"
 
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -74,7 +74,7 @@ android {
         debug {
             isDebuggable = true
             applicationIdSuffix = ".debug"
-            versionNameSuffix = "debug"
+            versionNameSuffix = "-debug"
         }
         // Personal performance test build. Shares the local debug install and key.
         create("smooth") {

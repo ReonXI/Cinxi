@@ -53,7 +53,7 @@ fun ScreenSelection(
 
     val currentScreen = LocalScreen.current
     val style = LocalTabStyle.current
-    val haptic = LocalHapticFeedback.current
+    val tabView = androidx.compose.ui.platform.LocalView.current
     val colors = MaterialTheme.colorScheme
     val badges by com.cinxi.app.core.datastore.rememberPreference(
         com.cinxi.app.core.datastore.PreferencesKeys.ICON_COUNTS,true)
@@ -145,7 +145,9 @@ fun ScreenSelection(
                             onLongClickLabel = if (canMark) stringResource(if (calls) R.string.b9_calls else R.string.b9_read) else null,
                             onLongClick = if (canMark) ({ menu = true }) else null,
                             onClick = {
-                                if (!active && style.haptics) haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                if (!active && style.haptics && tabView.isHapticFeedbackEnabled) {
+                                    tabFeedback(tabView)
+                                }
                                 dismiss()
                                 if (!active) screen.onClick()
                             })
@@ -217,4 +219,18 @@ internal fun tabFractions(target: Screen, animate: Boolean): Map<Screen, android
         )
     }
     return result
+}
+
+// Some devices decline view feedback even with touch vibration enabled.
+private fun tabFeedback(view: android.view.View) {
+    if (view.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)) return
+    val c = view.context
+    try {
+        if (android.provider.Settings.System.getInt(c.contentResolver,
+            android.provider.Settings.System.HAPTIC_FEEDBACK_ENABLED, 0) != 1) return
+        @Suppress("DEPRECATION")
+        val motor = c.getSystemService(android.os.Vibrator::class.java) ?: return
+        if (motor.hasVibrator()) motor.vibrate(android.os.VibrationEffect.createOneShot(14, 85),
+            android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ASSISTANCE_SONIFICATION).build())
+    } catch (_: SecurityException) { /* Device policy disables touch feedback. */ }
 }

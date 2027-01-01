@@ -132,6 +132,7 @@ class ContactsViewModel(
     /**
      * Non favorite contacts, paged, with a letter header before each group.
      */
+    suspend fun allMatching() = pager.allMatching()
     val contacts: Flow<PagingData<ContactsListItem>> = pager.contacts
 
     val state = combine(

@@ -134,9 +134,22 @@ fun SettingsLookAndFeel(onNavigateToGlobalChatTheme: () -> Unit) {
         }
     }
 
+    var rows by com.cinxi.app.core.datastore.rememberPreference(
+        com.cinxi.app.core.datastore.PreferencesKeys.ROW_PERCENT, 100)
     var scale by com.cinxi.app.core.datastore.rememberPreference(
         com.cinxi.app.core.datastore.PreferencesKeys.FONT_PERCENT, 100)
     SettingsGroup(title = stringResource(R.string.ci12_controls)) {
+        SettingsPicker(title = stringResource(R.string.rows73),
+            description = stringResource(R.string.lists73)) {
+            items(listOf(100,110,120,135,150), key = { it }) { step ->
+                SelectableTile(selected = rows == step, onClick = { rows = step },
+                    label = stringResource(R.string.ci12_scale, step),
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                    androidx.compose.material3.Text(stringResource(R.string.ci12_sample),
+                        fontSize = (16f * step / 100).sp)
+                }
+            }
+        }
         SettingsPicker(title = stringResource(R.string.ci12_size),
             description = stringResource(R.string.ci12_scale, scale)) {
             items(listOf(85, 90, 100, 110, 120, 130), key = { it }) { step ->

@@ -80,8 +80,8 @@ internal fun AdaptiveDialer(
                             input()
                             androidx.compose.animation.AnimatedVisibility(
                                 visible = expanded || gameActions != null,
-                                enter = expandVertically(tween(185), expandFrom = Alignment.Bottom) + fadeIn(tween(135)),
-                                exit = shrinkVertically(tween(155), shrinkTowards = Alignment.Bottom) + fadeOut(tween(90))
+                                enter = expandVertically(tween(220), expandFrom = Alignment.Bottom) + fadeIn(tween(150, delayMillis = 25)),
+                                exit = shrinkVertically(tween(185), shrinkTowards = Alignment.Bottom) + fadeOut(tween(125))
                             ) { keys(keyHeight) }
                         }
                         Box(
@@ -113,10 +113,12 @@ internal fun AdaptiveDialer(
                                     modifier = Modifier.align(Alignment.CenterEnd).size(48.dp),
                                     onClick = { expanded = !expanded }
                                 ) {
-                                    Icon(
-                                        painterResource(if (expanded) R.drawable.keyboard_down else R.drawable.dialpad),
-                                        stringResource(if (expanded) R.string.cinxi_hide_pad else R.string.cinxi_show_pad)
-                                    )
+                                    androidx.compose.animation.Crossfade(expanded, animationSpec = tween(145), label = "Keypad") { open ->
+                                        Icon(
+                                            painterResource(if (open) R.drawable.keyboard_down else R.drawable.dialpad),
+                                            stringResource(if (open) R.string.cinxi_hide_pad else R.string.cinxi_show_pad)
+                                        )
+                                    }
                                 }
                             }
                         }

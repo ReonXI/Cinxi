@@ -2,6 +2,7 @@
 
 package com.cinxi.app.features.phone.presentation.logs
 
+import com.cinxi.app.core.ui.movingRow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -71,7 +72,7 @@ fun CallLogsScreen(
     onNavigate: (Screen) -> Unit,
     onHandleCallLogsActions: (CallLogsAction) -> Unit
 ) {
-    val sweetSelectState = rememberSweetSelectState<CuteCallLog>()
+    val sweetSelectState = com.cinxi.app.core.ui.components.memorySelection { rememberSweetSelectState<CuteCallLog>() }
     var sortLogsAscending by rememberSortLogsAscending()
     val swipeRight by rememberCallLogSwipeRight()
     val swipeLeft by rememberCallLogSwipeLeft()
@@ -206,84 +207,90 @@ fun CallLogsScreen(
                     callLogs.refresh()
                 }
             ) {
-                LazyColumn(
-                    state = tabScroll,
-                    modifier = Modifier.fillMaxSize().padding(paddingValues)
-                ) {
-                    if (callLogs.itemCount == 0 && callLogs.loadState.refresh is LoadState.NotLoading && !state.isLoading) {
-                        item(LazyListKeys.EMPTY_STATE) {
-                            if (state.isSearching) {
-                                NoResult()
+                androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().padding(paddingValues)) {
+                    com.cinxi.app.core.ui.SizedList {
+                        LazyColumn(
+                            state = tabScroll,
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            if (callLogs.itemCount == 0 && callLogs.loadState.refresh is LoadState.NotLoading && !state.isLoading) {
+                                item(LazyListKeys.EMPTY_STATE) {
+                                    androidx.compose.foundation.layout.Box(movingRow()) {
+                                    if (state.isSearching) {
+                                        NoResult()
+                                    } else {
+                                        NoXFound(
+                                            headlineText = R.string.no_calls_found,
+                                            bodyText = R.string.no_calls_found_desc,
+                                            icon = R.drawable.call_log
+                                        )
+                                    }
+                                    }
+                                }
                             } else {
-                                NoXFound(
-                                    headlineText = R.string.no_calls_found,
-                                    bodyText = R.string.no_calls_found_desc,
-                                    icon = R.drawable.call_log
-                                )
-                            }
-                        }
-                    } else {
-                        items(
-                            count = callLogs.itemCount,
-                            key = callLogs.itemKey { it.key },
-                            contentType = callLogs.itemContentType { it::class }
-                        ) { index ->
-                            when (val item = callLogs[index]) {
-                                is CallLogsListItem.Header -> {
-                                    Text(
-                                        text = item.date,
-                                        style = MaterialTheme.typography.bodyLargeEmphasized.copy(
-                                            color = MaterialTheme.colorScheme.primary
-                                        ),
-                                        modifier = Modifier
-                                            .padding(start = 30.dp, top = 14.dp, bottom = 8.dp)
-                                    )
-                                }
-
-                                is CallLogsListItem.Log -> {
-                                    val callLog = item.log
-                                    val isSelected by sweetSelectState.isSelectedAsState(callLog)
-
-                                    CallLogItem(
-                                        modifier = Modifier.padding(horizontal = 6.dp),
-                                        firstInGroup = index == 0 || callLogs.peek(index - 1) is CallLogsListItem.Header,
-                                        lastInGroup = index + 1 >= callLogs.itemCount || callLogs.peek(index + 1) is CallLogsListItem.Header,
-                                        callLog = callLog,
-                                        isSelected = isSelected,
-                                        isInSelectionMode = sweetSelectState.isInSelectionMode,
-                                        numberOfAppearance = item.count,
-                                        onCallLogsAction = onHandleCallLogsActions,
-                                        onNavigate = onNavigate,
-                                        onDeleteCallLog = {
-                                            onHandleCallLogsActions(
-                                                CallLogsAction.DeleteLogs(
-                                                    listOf(callLog.id)
-                                                )
+                                items(
+                                    count = callLogs.itemCount,
+                                    key = callLogs.itemKey { it.key },
+                                    contentType = callLogs.itemContentType { it::class }
+                                ) { index ->
+                                    when (val item = callLogs[index]) {
+                                        is CallLogsListItem.Header -> {
+                                            Text(
+                                                text = item.date,
+                                                style = MaterialTheme.typography.titleMedium.copy(
+                                                    color = MaterialTheme.colorScheme.primary
+                                                ),
+                                                modifier = movingRow()
+                                                    .padding(start = 30.dp, top = 14.dp, bottom = 8.dp)
                                             )
-                                        },
-                                        onClick = {
-                                            if (sweetSelectState.isInSelectionMode) {
-                                                sweetSelectState.toggle(callLog)
-                                            } else {
-                                                if (callLog.presentation == CallPresentation.ALLOWED) {
-                                                    onHandleCallLogsActions(
-                                                        CallLogsAction.CallNumber(callLog.number, CallTrigger.IMPLICIT)
-                                                    )
-                                                }
-                                            }
-                                        },
-                                        onLongClick = { sweetSelectState.toggle(callLog) },
-                                        swipeRight = swipeRight,
-                                        swipeLeft = swipeLeft
-                                    )
-                                }
+                                        }
 
-                                null -> Unit // placeholders are disabled
+                                        is CallLogsListItem.Log -> {
+                                            val callLog = item.log
+                                            val isSelected by sweetSelectState.isSelectedAsState(callLog)
+
+                                            CallLogItem(
+                                                modifier = movingRow().padding(horizontal = 6.dp),
+                                                firstInGroup = index == 0 || callLogs.peek(index - 1) is CallLogsListItem.Header,
+                                                lastInGroup = index + 1 >= callLogs.itemCount || callLogs.peek(index + 1) is CallLogsListItem.Header,
+                                                callLog = callLog,
+                                                isSelected = isSelected,
+                                                isInSelectionMode = sweetSelectState.isInSelectionMode,
+                                                numberOfAppearance = item.count,
+                                                onCallLogsAction = onHandleCallLogsActions,
+                                                onNavigate = onNavigate,
+                                                onDeleteCallLog = {
+                                                    onHandleCallLogsActions(
+                                                        CallLogsAction.DeleteLogs(
+                                                            listOf(callLog.id)
+                                                        )
+                                                    )
+                                                },
+                                                onClick = {
+                                                    if (sweetSelectState.isInSelectionMode) {
+                                                        sweetSelectState.toggle(callLog)
+                                                    } else {
+                                                        if (callLog.presentation == CallPresentation.ALLOWED) {
+                                                            onHandleCallLogsActions(
+                                                                CallLogsAction.CallNumber(callLog.number, CallTrigger.IMPLICIT)
+                                                            )
+                                                        }
+                                                    }
+                                                },
+                                                onLongClick = { sweetSelectState.toggle(callLog) },
+                                                swipeRight = swipeRight,
+                                                swipeLeft = swipeLeft
+                                            )
+                                        }
+
+                                        null -> Unit // placeholders are disabled
+                                    }
+                                }
                             }
+
+                            pagingLoadStates(callLogs)
                         }
                     }
-
-                    pagingLoadStates(callLogs)
                 }
             }
         }

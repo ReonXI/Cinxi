@@ -73,7 +73,7 @@ private fun ContentResolver.candidates(except: Long): List<Card> =
 
 @Composable
 internal fun MergeContacts(contact: CuteContact, allowMerge: Boolean, onDelete: (() -> Unit)?,
-    finished: () -> Unit) {
+    finished: () -> Unit, actions: @Composable (() -> Unit) -> Unit) {
     val context = LocalContext.current
     val resolver = context.contentResolver
     val scope = rememberCoroutineScope()
@@ -93,12 +93,25 @@ internal fun MergeContacts(contact: CuteContact, allowMerge: Boolean, onDelete: 
         IconButton(onClick = { menu = true }) {
             Icon(androidx.compose.ui.res.painterResource(R.drawable.more_vert), stringResource(R.string.actions67))
         }
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            if (allowMerge) DropdownMenuItem(text = { Text(stringResource(R.string.ci5_merge)) },
-                onClick = { menu = false; picking = true })
-            if (onDelete != null) DropdownMenuItem(
-                text = { Text(stringResource(R.string.delete_contact),color = MaterialTheme.colorScheme.error) },
-                onClick = { menu = false; onDelete() })
+        if (menu) androidx.compose.ui.window.Dialog(onDismissRequest = { menu = false }) {
+            Column(Modifier.fillMaxWidth().padding(vertical = 16.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                actions { menu = false }
+                if (allowMerge) ContactOption(R.drawable.merge,R.string.ci5_merge) {
+                    menu = false
+                    picking = true
+                }
+                if (onDelete != null) Button(
+                    onClick = { menu = false; onDelete() },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                ) {
+                    Icon(androidx.compose.ui.res.painterResource(R.drawable.delete), null)
+                    Spacer(Modifier.width(10.dp))
+                    Text(stringResource(R.string.delete_contact))
+                }
+            }
         }
     }
     if (!picking && selected == null) return
@@ -141,17 +154,15 @@ internal fun MergeContacts(contact: CuteContact, allowMerge: Boolean, onDelete: 
             }, confirmButton = { TextButton(onClick = { picking = false }) { Text(stringResource(R.string.cancel)) } })
     }
     val other = selected ?: return
-    val choice = action
+    val choice = action ?: if (onDelete == null) Choice.CURRENT else null
     fun cancel() { if (!busy) { selected = null; action = null } }
     AlertDialog(onDismissRequest = { cancel() }, title = { Text(stringResource(R.string.ci5_merge)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(base.summary())
-                Text(other.summary())
-                Text(stringResource(R.string.ci5_link))
+                Text(stringResource(if (onDelete == null) R.string.merge_me72 else R.string.ci5_link))
+                MergeCard(base.name,base.numbers,choice == Choice.CURRENT,!busy) { action = Choice.CURRENT }
+                MergeCard(other.name,other.numbers,choice == Choice.OTHER,!busy && onDelete != null) { action = Choice.OTHER }
                 if (choice == null) {
-                    TextButton(onClick = { action = Choice.CURRENT }) { Text(stringResource(R.string.ci5_keep, base.name)) }
-                    TextButton(onClick = { action = Choice.OTHER }) { Text(stringResource(R.string.ci5_keep, other.name)) }
                     TextButton(onClick = { action = Choice.DELETE }) {
                         Text(stringResource(R.string.ci5_delete, other.name), color = MaterialTheme.colorScheme.error)
                     }
@@ -202,19 +213,9 @@ internal fun MergeSelection(cards: List<CuteContact>, close: () -> Unit, complet
                 if (failed) Text(stringResource(R.string.merge67_failed),color = MaterialTheme.colorScheme.error)
                 androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 300.dp)) {
                     items(cards,key = { it.id }) { card ->
-                        Row(Modifier.fillMaxWidth().selectable(
-                            selected = card.id == target, enabled = !busy,
-                            role = androidx.compose.ui.semantics.Role.RadioButton,
-                            onClick = { target = card.id; failed = false }
-                        ).padding(vertical = 10.dp),
-                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                            RadioButton(selected = card.id == target, onClick = null)
-                            Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                                Text(card.displayName,style = MaterialTheme.typography.titleMedium)
-                                if (card.phoneNumbers.isNotEmpty()) Text(
-                                    card.phoneNumbers.joinToString(" · ") { displayPhone(it.number) },
-                                    style = MaterialTheme.typography.bodySmall)
-                            }
+                        MergeCard(card.displayName,card.phoneNumbers.map { it.number },card.id == target,!busy) {
+                            target = card.id
+                            failed = false
                         }
                     }
                 }
@@ -246,4 +247,24 @@ internal fun MergeSelection(cards: List<CuteContact>, close: () -> Unit, complet
             }
         }
     )
+}
+
+@Composable
+private fun MergeCard(name: String,numbers: List<String>,selected: Boolean,enabled: Boolean,choose: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(onClick = choose,enabled = enabled,shape = MaterialTheme.shapes.large,
+        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+        color = if (selected) colors.primaryContainer else colors.surfaceContainerHigh) {
+        Row(Modifier.padding(12.dp),verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Surface(shape = androidx.compose.foundation.shape.CircleShape,color = colors.primary) {
+                Text(name.take(1).uppercase(),Modifier.padding(horizontal = 12.dp,vertical = 7.dp))
+            }
+            Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                Text(name,style = MaterialTheme.typography.titleMedium)
+                val lines = numbers.filter { it.isNotBlank() }.distinct()
+                if (lines.isNotEmpty()) Text(lines.joinToString(" · ") { displayPhone(it) },style = MaterialTheme.typography.bodySmall)
+            }
+            if (enabled || selected) RadioButton(selected = selected,onClick = null)
+        }
+    }
 }

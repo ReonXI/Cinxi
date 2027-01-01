@@ -130,7 +130,7 @@ class ContactsBackupRepository(
             mapPhoneType(phone.type)?.let { telephone.types.add(it) }
             if (phone.isDefault && TelephoneType.PREF !in telephone.types) telephone.types.add(TelephoneType.PREF)
             if (phone.type == Phone.TYPE_CUSTOM && !phone.customLabel.isNullOrBlank()) {
-                val group = "item${index + 1}"
+                val group = "item${vcard.telephoneNumbers.size + 1}"
                 telephone.group = group
                 vcard.addExtendedProperty("X-ABLabel",phone.customLabel.orEmpty()).group = group
             }
@@ -140,6 +140,12 @@ class ContactsBackupRepository(
         details?.emails?.forEach { email ->
             val property = ezvcard.property.Email(email.email)
             mapEmailType(email.type)?.let { property.types.add(it) }
+            if (email.isDefault) property.types.add(EmailType.PREF)
+            if (email.type == Email.TYPE_CUSTOM && !email.customLabel.isNullOrBlank()) {
+                val group = "item" + (vcard.telephoneNumbers.size + vcard.emails.size + 1)
+                property.group = group
+                vcard.addExtendedProperty("X-ABLabel",email.customLabel.orEmpty()).group = group
+            }
             vcard.addEmail(property)
         }
 

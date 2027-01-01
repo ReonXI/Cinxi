@@ -48,9 +48,6 @@ fun SettingsPrivacy() {
         SettingsSwitch(title = stringResource(R.string.ci8_icons), description = stringResource(R.string.ci5_icons),
             checked = icons, onCheckedChange = { icons = it })
     }
-    SettingsGroup(title = stringResource(R.string.ci8_diagnostics)) {
-        DeviceChecks()
-    }
     SettingsPrivacyContent(
         state = state,
         onAction = viewModel::onAction

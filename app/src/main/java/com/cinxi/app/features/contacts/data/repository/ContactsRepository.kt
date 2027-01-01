@@ -421,7 +421,8 @@ class ContactsRepository(
             placement[id] = when (value.substringAfter(':')) {
                 "business" -> 1
                 "service" -> 2
-                "bottom" -> 3
+                "public" -> 3
+                "bottom" -> 4
                 else -> 0
             }
         }
@@ -466,7 +467,7 @@ class ContactsRepository(
             val hqPhotoCol = cursor.getColumnIndexOrThrow(ContactsContract.Contacts.PHOTO_URI)
 
             // Partition before applying the page window. Retain Android sorting within each section.
-            val buckets = List(4) { mutableListOf<Int>() }
+            val buckets = List(5) { mutableListOf<Int>() }
             val arabicRegions = setOf("TN","DZ","MA","LY","EG","SD","MR","SO","DJ","KM","SA","BH","KW","AE","QA","OM","YE","IQ","SY","JO","LB","PS")
             val arabizi = com.cinxi.app.core.utils.HomeCountry.iso in arabicRegions
             val keys = HashMap<Int,String>()
@@ -500,7 +501,7 @@ class ContactsRepository(
                 if (ascending) positions.sortBy { keys[it] } else positions.sortByDescending { keys[it] }
             }
             val titles = listOf(null, context.getString(R.string.category_business),
-                context.getString(R.string.category_service), context.getString(R.string.category_bottom))
+                context.getString(R.string.category_service), context.getString(R.string.public70), context.getString(R.string.category_bottom))
             for ((rank, positions) in buckets.withIndex()) {
                 for (position in positions) {
                     if (!cursor.moveToPosition(position)) continue
@@ -861,7 +862,7 @@ class ContactsRepository(
 
             while (cursor.moveToNext()) {
                 val id = cursor.getLong(idColumn)
-                val number = cursor.getString(numColumn) ?: continue
+                val number = cursor.getString(numColumn)?.takeIf { it.isNotBlank() } ?: continue
                 val isDefault = cursor.getInt(primColumn) != 0
 
                 // E.164 when the provider could compute it, so differently formatted copies still match
@@ -973,6 +974,7 @@ class ContactsRepository(
                         if (existing == null) {
                             emails[key] = ContactEmail(
                                 email = data1,
+                                customLabel = cursor.getString(data3Column),
                                 type = data2,
                                 isDefault = isDefault,
                                 isBlocked = isBlockedSafely(data1)
@@ -1137,7 +1139,7 @@ class ContactsRepository(
 
                     when (mime) {
                         ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE -> {
-                            val number = cursor.getString(data1Col) ?: continue
+                            val number = cursor.getString(data1Col)?.takeIf { it.isNotBlank() } ?: continue
                             phoneNumbers.add(
                                 ContactPhone(
                                     number = com.cinxi.app.core.utils.editorNumber(number),
@@ -1154,6 +1156,7 @@ class ContactsRepository(
                             emails.add(
                                 ContactEmail(
                                     email = email,
+                                    customLabel = cursor.getString(data3Col),
                                     type = cursor.getInt(data2Col),
                                     isDefault = isDefault
                                 )
@@ -1360,7 +1363,7 @@ class ContactsRepository(
                     )
                 }
 
-                rawContact.phoneNumbers.forEach { phone ->
+                rawContact.phoneNumbers.filter { it.number.isNotBlank() }.forEach { phone ->
                     operations.add(
                         ContentProviderOperation.newInsert(PrivateBook.data)
                             .withValueBackReference(
@@ -1382,7 +1385,7 @@ class ContactsRepository(
                     )
                 }
 
-                rawContact.emails.forEach { email ->
+                rawContact.emails.filter { it.email.isNotBlank() }.forEach { email ->
                     operations.add(
                         ContentProviderOperation.newInsert(PrivateBook.data)
                             .withValueBackReference(
@@ -1395,6 +1398,7 @@ class ContactsRepository(
                             )
                             .withValue(ContactsContract.CommonDataKinds.Email.ADDRESS, email.email)
                             .withValue(ContactsContract.CommonDataKinds.Email.TYPE, email.type)
+                            .withValue(ContactsContract.CommonDataKinds.Email.LABEL, if (email.type == 0) email.customLabel else null)
                             .withValue(
                                 ContactsContract.CommonDataKinds.Email.IS_PRIMARY,
                                 if (email.isDefault) 1 else 0
@@ -1595,7 +1599,7 @@ class ContactsRepository(
                         )
                         .build()
                 )
-                rawContact.phoneNumbers.forEach { phone ->
+                rawContact.phoneNumbers.filter { it.number.isNotBlank() }.forEach { phone ->
                     operations.add(
                         ContentProviderOperation.newInsert(PrivateBook.data)
                             .withValue(ContactsContract.Data.RAW_CONTACT_ID, rawId)
@@ -1625,7 +1629,7 @@ class ContactsRepository(
                         )
                         .build()
                 )
-                rawContact.emails.forEach { email ->
+                rawContact.emails.filter { it.email.isNotBlank() }.forEach { email ->
                     operations.add(
                         ContentProviderOperation.newInsert(PrivateBook.data)
                             .withValue(ContactsContract.Data.RAW_CONTACT_ID, rawId)
@@ -1635,6 +1639,7 @@ class ContactsRepository(
                             )
                             .withValue(ContactsContract.CommonDataKinds.Email.ADDRESS, email.email)
                             .withValue(ContactsContract.CommonDataKinds.Email.TYPE, email.type)
+                            .withValue(ContactsContract.CommonDataKinds.Email.LABEL, if (email.type == 0) email.customLabel else null)
                             .withValue(
                                 ContactsContract.CommonDataKinds.Email.IS_PRIMARY,
                                 if (email.isDefault) 1 else 0

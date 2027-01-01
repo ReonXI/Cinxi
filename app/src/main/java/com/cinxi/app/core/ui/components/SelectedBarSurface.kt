@@ -3,6 +3,9 @@
 package com.cinxi.app.core.ui.components
 
 import androidx.annotation.DrawableRes
+import androidx.compose.ui.res.stringResource
+import androidx.compose.foundation.layout.padding
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -46,71 +49,47 @@ fun <T> SelectedBarSurface(
     modifier: Modifier = Modifier,
     items: List<T>,
     multiSelectState: SweetSelectState<T>,
+    allMatching: (suspend () -> List<T>)? = null,
     actions: @Composable (RowScope.() -> Unit)
 ) {
-    Column(
-        modifier = modifier
-            .navigationBarsPadding()
-            .fillMaxWidth(0.85f)
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Button(
-                onClick = multiSelectState::clearSelected,
-                shapes = ButtonDefaults.shapes(),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                    contentColor = contentColorFor(MaterialTheme.colorScheme.surfaceContainer)
-                )
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.close),
-                    contentDescription = null
-                )
-                Spacer(Modifier.width(5.dp))
-                Text("${multiSelectState.selectedItems.size}")
-            }
-//            Button(
-//                onClick = {
-//                    if (multiSelectState.selectedItems.size == items.size) {
-//                        multiSelectState.clearSelected()
-//                    } else {
-//                        multiSelectState.toggleAll(items)
-//                    }
-//                },
-//                shapes = ButtonDefaults.shapes(),
-//                colors = ButtonDefaults.buttonColors(
-//                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
-//                    contentColor = contentColorFor(MaterialTheme.colorScheme.surfaceContainer)
-//                )
-//
-//            ) {
-//
-//                val icon =
-//                    if (items.size == multiSelectState.selectedItems.size) R.drawable.unselect_all else R.drawable.select_all
-//
-//                Icon(
-//                    painter = painterResource(icon),
-//                    contentDescription = null
-//                )
-//                Spacer(Modifier.width(5.dp))
-//
-//                val text =
-//                    if (items.size == multiSelectState.selectedItems.size) R.string.unselect_all else R.string.select_all
-//
-//                Text(stringResource(text))
-//            }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var busy by remember { mutableStateOf(false) }
+    val controls: @Composable () -> Unit = {
+        androidx.compose.material3.TextButton(onClick = multiSelectState::clearSelected,
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp)) {
+            Icon(painterResource(R.drawable.close), stringResource(R.string.unselect_all))
+            Spacer(Modifier.width(4.dp))
+            Text(multiSelectState.selectedItems.size.toString())
         }
-        Spacer(Modifier.height(5.dp))
-
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) { actions() }
+        if (allMatching != null) androidx.compose.material3.IconButton(enabled = !busy, onClick = {
+            val previous = multiSelectState.selectedItems.toList()
+            busy = true
+            scope.launch {
+                try {
+                    val matches = allMatching()
+                    if (multiSelectState.selectedItems.toList() == previous && matches.isNotEmpty()) {
+                        multiSelectState.clearSelected()
+                        multiSelectState.toggleAll(matches)
+                    }
+                } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (_: Exception) {
+                    android.widget.Toast.makeText(context,R.string.select73,android.widget.Toast.LENGTH_SHORT).show()
+                } finally { busy = false }
+            }
+        }) { Icon(painterResource(R.drawable.select_all), stringResource(R.string.select_all)) }
+    }
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier.navigationBarsPadding().fillMaxWidth()
+        .padding(horizontal = 12.dp, vertical = 4.dp)) {
+        if (maxWidth < 320.dp || androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.35f) {
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically) { controls() }
+                Row(Modifier.fillMaxWidth()) { actions() }
+            }
+        } else Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically) {
+            controls()
+            Row(Modifier.weight(1f)) { actions() }
+        }
     }
 }
 
@@ -178,7 +157,7 @@ fun SelectedBarActions(
 fun ConversationsSelectedBar(
     modifier: Modifier = Modifier,
     items: List<CuteConversation>,
-    multiSelectState: SweetSelectState<CuteConversation>,
+    multiSelectState: SweetSelectState<Long>,
     onDeleteConversations: () -> Unit,
     onPinThreads: () -> Unit,
     onArchiveThreads: () -> Unit
@@ -200,7 +179,7 @@ fun ConversationsSelectedBar(
 
     SelectedBarSurface(
         modifier = modifier,
-        items = items,
+        items = items.map { it.threadId },
         multiSelectState = multiSelectState
     ) {
         SelectedBarActions(
@@ -227,6 +206,7 @@ fun ConversationsSelectedBar(
 fun ContactsSelectedBar(
     modifier: Modifier = Modifier,
     items: List<CuteContact>,
+    allMatching: suspend () -> List<CuteContact>,
     multiSelectState: SweetSelectState<CuteContact>,
     onToggleFavorite: () -> Unit,
     onMergeContacts: () -> Unit,
@@ -235,6 +215,7 @@ fun ContactsSelectedBar(
     SelectedBarSurface(
         modifier = modifier,
         items = items,
+        allMatching = allMatching,
         multiSelectState = multiSelectState
     ) {
         SelectedBarActions(
@@ -253,4 +234,15 @@ fun ContactsSelectedBar(
             )
         )
     }
+}
+
+// The library saver accepts collections even when their elements cannot be parcelled.
+// Disable that saver only for object selections, preserving the rest of the screen state.
+@Composable
+internal fun <T : Any> memorySelection(create: @Composable () -> SweetSelectState<T>): SweetSelectState<T> {
+    val holder = remember { java.util.concurrent.atomic.AtomicReference<SweetSelectState<T>>() }
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.runtime.saveable.LocalSaveableStateRegistry provides null
+    ) { holder.set(create()) }
+    return checkNotNull(holder.get())
 }

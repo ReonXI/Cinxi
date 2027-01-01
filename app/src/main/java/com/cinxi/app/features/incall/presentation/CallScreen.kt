@@ -347,7 +347,9 @@ private fun CallerInfo(
         Spacer(Modifier.height(20.dp))
         val guard=org.koin.compose.koinInject<com.cinxi.app.core.applock.AppLockManager>()
         val hidden by guard.isLocked.collectAsState()
-        val listed = if (!hidden && callUiState.displayName.isNullOrBlank() && callUiState.contactId == -1L &&
+        val emergency = if (!hidden && callUiState.outgoing && callUiState.conferenceParticipants.isEmpty())
+            com.cinxi.app.core.utils.emergencyTitle(callUiState.number) else null
+        val listed = emergency ?: if (!hidden && callUiState.displayName.isNullOrBlank() && callUiState.contactId == -1L &&
             callUiState.conferenceParticipants.isEmpty()) {
             com.cinxi.app.core.utils.publicCallLabel(callUiState.number)
         } else null
@@ -551,7 +553,7 @@ private fun CallStatusPill(callUiState: CallingState) {
     )
     val content = contentColorFor(container)
     val icon = when (callUiState.callState) {
-        CallUiState.RINGING -> R.drawable.sim_card_filled
+        CallUiState.RINGING -> com.cinxi.app.settings.components.simIcon(callUiState.activeSim.slot)
         CallUiState.DIALING -> R.drawable.phone
         CallUiState.ENDED -> R.drawable.hang_up_filled
         CallUiState.ONGOING -> R.drawable.timer
@@ -568,7 +570,7 @@ private fun CallStatusPill(callUiState: CallingState) {
             }
         }
 
-        CallUiState.DIALING -> AnnotatedString(stringResource(R.string.ringing))
+        CallUiState.DIALING -> AnnotatedString(stringResource(R.string.dialing71))
         CallUiState.ENDED -> AnnotatedString(stringResource(R.string.call_ended))
         CallUiState.ONGOING -> AnnotatedString(DateUtils.formatElapsedTime(callUiState.timeSpentInCall))
     }

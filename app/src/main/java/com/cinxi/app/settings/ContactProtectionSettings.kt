@@ -1,7 +1,11 @@
 package com.cinxi.app.settings
 
+import androidx.compose.foundation.layout.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import android.app.role.RoleManager
 import android.os.Build
+import kotlinx.coroutines.launch
 import androidx.compose.material3.*
 import com.cinxi.app.core.utils.ContactPrivacyLookup
 import com.cinxi.app.core.utils.PermissionUtils
@@ -20,7 +24,7 @@ import com.sosauce.nekobites.components.settings.SettingsGroup
 import com.sosauce.nekobites.components.settings.SettingsSwitch
 
 @Composable
-fun ContactProtectionSettings(onReport: () -> Unit) {
+fun ContactProtectionSettings(onReport: () -> Unit, onBlocked: () -> Unit) {
     val context = LocalContext.current
     var calls by rememberPreference(PreferencesKeys.CONTACTS_ONLY_CALLS, true)
     var sms by rememberPreference(PreferencesKeys.ARCHIVE_UNKNOWN_MESSAGES, false)
@@ -53,9 +57,7 @@ fun ContactProtectionSettings(onReport: () -> Unit) {
     }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { active = held(); contactAccess = PermissionUtils.hasContactsReadPermission(context); now = System.currentTimeMillis() }
 
-    SettingsGroup(title = stringResource(R.string.privacy_contact_protection)) {
-        SettingsClickable(title = stringResource(R.string.ci10_history),icon = R.drawable.ic_screened,
-            description = stringResource(R.string.x17_report),onClick = onReport)
+    SettingsGroup(title = stringResource(R.string.filter73)) {
         SettingsSwitch(title = stringResource(R.string.privacy_master),
             description = stringResource(R.string.privacy_master_desc), checked = enabled,
             onCheckedChange = { enabled = it })
@@ -74,6 +76,58 @@ fun ContactProtectionSettings(onReport: () -> Unit) {
             )
         }
     }
+    if (choose) BreakPicker({ choose = false }) { breakUntil = it; choose = false }
+    com.cinxi.app.core.ui.DependentSettings(enabled && !paused && Build.VERSION.SDK_INT >= 29) {
+        SettingsGroup(title = stringResource(R.string.calls)) {
+            SettingsSwitch(title = stringResource(R.string.x16_unsaved),
+                description = stringResource(if (!active) R.string.privacy_inactive else if (reject)
+                    R.string.x16_reject_hint else R.string.x16_silence),
+                checked = calls, onCheckedChange = { calls = it; breakUntil = 0L })
+            if (calls) {
+                val waiting = breakUntil > now || breakUntil == -1L
+                SettingsClickable(title = stringResource(if (waiting) R.string.x16_resume else R.string.x16_pause),
+                    description = when {
+                        breakUntil == -1L -> stringResource(R.string.x16_next)
+                        breakUntil == Long.MAX_VALUE -> stringResource(R.string.x16_forever)
+                        waiting -> java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT,java.text.DateFormat.SHORT)
+                            .format(java.util.Date(breakUntil))
+                        else -> stringResource(R.string.x16_pause_hint)
+                    }, onClick = { if (waiting) breakUntil = 0L else choose = true })
+                SettingsSwitch(title = stringResource(R.string.x16_reject),description = stringResource(R.string.x16_reject_hint),
+                    checked = reject,onCheckedChange = { reject = it })
+            }
+            AddTile()
+        }
+    }
+    com.cinxi.app.core.ui.DependentSettings(enabled && !paused) {
+        SettingsGroup(title = stringResource(R.string.messages)) {
+            SettingsSwitch(
+                title = stringResource(R.string.privacy_unknown_sms),
+                description = stringResource(if (smsRole) R.string.privacy_unknown_sms_desc else R.string.privacy_sms_role),
+                checked = sms,
+                onCheckedChange = { sms = it }
+            )
+            MessageRules()
+        }
+    }
+    com.cinxi.app.core.ui.DependentSettings(enabled && !paused) {
+        SettingsGroup(title = stringResource(R.string.x17_rules)) {
+            SettingsClickable(title = stringResource(R.string.privacy_exceptions) + " (" + allow.size + ")",
+                onClick = { editing = false })
+            SettingsClickable(title = stringResource(R.string.privacy_patterns) + " (" + prefixes.size + ")",
+                onClick = { editing = true })
+        }
+    }
+    SettingsGroup(title = stringResource(R.string.block73)) {
+        SettingsClickable(title = stringResource(R.string.history73),icon = R.drawable.ci_tile_on, onClick = onReport)
+        val phone by PermissionUtils.observeHasDefaultApp(PermissionUtils.DIALER)
+        val canBlock = remember(context,phone,smsRole) {
+            (phone || smsRole) && android.provider.BlockedNumberContract.canCurrentUserBlockNumbers(context)
+        }
+        if (canBlock)
+            SettingsClickable(title = stringResource(R.string.blocked_contacts_numbers),
+                icon = R.drawable.ci_launcher_on,onClick = onBlocked)
+    }
     HiddenCallerSetting()
     var guardDial by rememberPreference(PreferencesKeys.GUARD_DIAL,true)
     SettingsGroup(title = stringResource(R.string.b7_codes)) {
@@ -85,54 +139,43 @@ fun ContactProtectionSettings(onReport: () -> Unit) {
                 android.widget.Toast.makeText(context,R.string.ten_cleared,android.widget.Toast.LENGTH_SHORT).show()
             })
     }
-    if (choose) BreakPicker({ choose = false }) { breakUntil = it; choose = false }
-    if (enabled && !paused && Build.VERSION.SDK_INT >= 29) SettingsGroup(title = stringResource(R.string.calls)) {
-        SettingsSwitch(title = stringResource(R.string.x16_unsaved),
-            description = stringResource(if (!active) R.string.privacy_inactive else if (reject)
-                R.string.x16_reject_hint else R.string.x16_silence),
-            checked = calls, onCheckedChange = { calls = it; breakUntil = 0L })
-        if (calls) {
-            val waiting = breakUntil > now || breakUntil == -1L
-            SettingsClickable(title = stringResource(if (waiting) R.string.x16_resume else R.string.x16_pause),
-                description = when {
-                    breakUntil == -1L -> stringResource(R.string.x16_next)
-                    breakUntil == Long.MAX_VALUE -> stringResource(R.string.x16_forever)
-                    waiting -> java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT,java.text.DateFormat.SHORT)
-                        .format(java.util.Date(breakUntil))
-                    else -> stringResource(R.string.x16_pause_hint)
-                }, onClick = { if (waiting) breakUntil = 0L else choose = true })
-            SettingsSwitch(title = stringResource(R.string.x16_reject),description = stringResource(R.string.x16_reject_hint),
-                checked = reject,onCheckedChange = { reject = it })
-        }
-        AddTile()
-    }
-    if (enabled && !paused) SettingsGroup(title = stringResource(R.string.messages)) {
-        SettingsSwitch(
-            title = stringResource(R.string.privacy_unknown_sms),
-            description = stringResource(if (smsRole) R.string.privacy_unknown_sms_desc else R.string.privacy_sms_role),
-            checked = sms,
-            onCheckedChange = { sms = it }
-        )
-        MessageRules()
-    }
-    if (enabled && !paused) SettingsGroup(title = stringResource(R.string.x17_rules)) {
-        SettingsClickable(title = stringResource(R.string.privacy_exceptions) + " (" + allow.size + ")",
-            description = stringResource(R.string.privacy_rules_help), onClick = { editing = false })
-        SettingsClickable(title = stringResource(R.string.privacy_patterns) + " (" + prefixes.size + ")",
-            description = stringResource(R.string.privacy_prefix_help), onClick = { editing = true })
-    }
     editing?.let { prefix ->
-        var input by remember(prefix) { mutableStateOf((if (prefix) prefixes else allow).sorted().joinToString("\n")) }
-        val lines = input.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        val fields = remember(prefix) {
+            mutableStateListOf<String>().apply {
+                addAll((if (prefix) prefixes else allow).sorted())
+                if (isEmpty()) add("")
+            }
+        }
+        val lines = fields.map { it.trim() }.filter { it.isNotEmpty() }
         val valid = lines.size <= 500 && lines.all { line ->
             if (prefix) line.matches(Regex("[+]?[0-9]{3,15}"))
             else line.length <= 128 && ContactPrivacyLookup.key(line).isNotBlank()
         }
         AlertDialog(onDismissRequest = { editing = null },
             title = { Text(stringResource(if (prefix) R.string.privacy_patterns else R.string.privacy_exceptions)) },
-            text = { OutlinedTextField(value = input, onValueChange = { input = it }, minLines = 4, maxLines = 8,
-                isError = !valid, supportingText = { Text(stringResource(if (!valid) R.string.privacy_bad_rule
-                    else if (prefix) R.string.privacy_prefix_help else R.string.privacy_rules_help)) }) },
+            text = {
+                val scroll = androidx.compose.foundation.lazy.rememberLazyListState()
+                val scope = rememberCoroutineScope()
+                Column {
+                    Text(stringResource(if (prefix) R.string.privacy_prefix_help else R.string.privacy_rules_help),
+                        style = MaterialTheme.typography.bodySmall)
+                    androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f,fill = false),state = scroll) {
+                        items(fields.size) { i ->
+                            OutlinedTextField(value = fields[i],onValueChange = { fields[i] = it },
+                                singleLine = true,modifier = Modifier.fillMaxWidth(),
+                                label = { Text(stringResource(if (prefix) R.string.prefix72 else R.string.sender72)) },
+                                trailingIcon = { TextButton(onClick = { fields.removeAt(i) }) {
+                                    Text(stringResource(R.string.ci_remove))
+                                } })
+                        }
+                    }
+                    if (!valid) Text(stringResource(R.string.privacy_bad_rule),color = MaterialTheme.colorScheme.error)
+                    TextButton(enabled = fields.size < 500,onClick = {
+                        fields.add("")
+                        scope.launch { scroll.scrollToItem(fields.lastIndex.coerceAtLeast(0)) }
+                    }) { Text(stringResource(R.string.add72)) }
+                }
+            },
             confirmButton = { TextButton(enabled = valid, onClick = {
                 val values = lines.map(ContactPrivacyLookup::key).toSet()
                 if (prefix) prefixes = values else allow = values
@@ -164,10 +207,9 @@ private fun BreakPicker(close: () -> Unit, apply: (Long) -> Unit) {
 }
 
 @Composable
-internal fun AddTile() {
+internal fun AddTile(guide: Boolean = false) {
     val c = LocalContext.current
-    SettingsClickable(title = stringResource(R.string.x16_tile), description = stringResource(R.string.x16_tile_hint),
-        onClick = {
+    val add: () -> Unit = {
             fun hint() = android.widget.Toast.makeText(c,R.string.x16_tile_hint,android.widget.Toast.LENGTH_LONG).show()
             if (Build.VERSION.SDK_INT >= 33) try {
                 c.getSystemService(android.app.StatusBarManager::class.java).requestAddTileService(
@@ -175,7 +217,9 @@ internal fun AddTile() {
                     c.getString(R.string.privacy_tile),android.graphics.drawable.Icon.createWithResource(c,R.drawable.ci_tile_off),
                     c.mainExecutor) { if (it > 2) hint() }
             } catch (_: RuntimeException) { hint() } else hint()
-        })
+    }
+    if (guide) GuideAction(stringResource(R.string.x16_tile),stringResource(R.string.x16_tile_hint),add)
+    else SettingsClickable(title = stringResource(R.string.x16_tile), description = stringResource(R.string.x16_tile_hint), onClick = add)
 }
 
 @Composable
@@ -187,7 +231,7 @@ private fun HiddenCallerSetting() {
     val current = mode.takeIf { it in names.indices } ?: 1
     SettingsGroup(title = stringResource(R.string.b4_hidden)) {
         SettingsClickable(title = stringResource(names[current]),
-            description = stringResource(hints[current]) + " " + stringResource(R.string.b4_hint),
+            description = stringResource(hints[current]),
             onClick = { choosing = true })
     }
     if (choosing) AlertDialog(onDismissRequest = { choosing = false },

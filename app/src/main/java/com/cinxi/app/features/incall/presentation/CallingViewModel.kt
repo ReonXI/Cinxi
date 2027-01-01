@@ -189,6 +189,7 @@ class CallingViewModel(
  */
 @Stable
 data class CallingState(
+    val outgoing: Boolean = false,
     val callState: CallUiState = CallUiState.DIALING,
     val number: String = "",
     val callStartMillis: Long = 0,

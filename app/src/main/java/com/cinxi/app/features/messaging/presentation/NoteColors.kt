@@ -1,5 +1,6 @@
 package com.cinxi.app.features.messaging.presentation
 
+import com.cinxi.app.core.ui.panelEntrance
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -44,7 +45,7 @@ private fun Dot(tone:Tone,current:Boolean,click:()->Unit) {
 }
 
 @Composable
-internal fun QuickColors(current:Tone?,pick:(Tone)->Unit) {
+internal fun QuickColors(current:Tone?,ring:Boolean=false,pick:(Tone)->Unit) {
     val theme=MaterialTheme.colorScheme
     val context=LocalContext.current
     val prefs=remember { context.getSharedPreferences("notes_colors",0) }
@@ -54,6 +55,23 @@ internal fun QuickColors(current:Tone?,pick:(Tone)->Unit) {
         Tone((if((maxOf(bg,fg)+.05f)/(minOf(bg,fg)+.05f)>=3f) it else lerp(it,theme.onSurface,.65f)).toArgb())
     }
     var pickerVisible by remember { mutableStateOf(false) }
+    var roster by com.cinxi.app.core.datastore.rememberNoteColors()
+    val favorites=remember(quick,roster) { runCatching {
+        val a=JSONArray(roster)
+        List(a.length()){ a.optJSONArray(it).tone() }.filterNotNull().distinct().ifEmpty { quick }
+    }.getOrDefault(quick) }
+    if(ring) {
+        val hint=stringResource(R.string.ring79)
+        Box(Modifier.size(48.dp).semantics { contentDescription=hint }.combinedClickable(
+            onLongClick={pickerVisible=true},onClick={pick(favorites[(favorites.indexOf(current)+1)%favorites.size])}),
+            contentAlignment=Alignment.Center) {
+            Canvas(Modifier.size(36.dp)) {
+                drawCircle(Brush.sweepGradient(listOf(Color.Red,Color.Yellow,Color.Green,Color.Cyan,Color.Blue,Color.Magenta,Color.Red)),
+                    style=androidx.compose.ui.graphics.drawscope.Stroke(3.dp.toPx()))
+                drawCircle((current ?: quick.first()).brush(),14.dp.toPx())
+            }
+        }
+    } else {
     quick.forEach { tone -> Dot(tone,tone==current) { pick(tone) } }
     IconButton(onClick={ pickerVisible=true }) {
         if(current!=null && current !in quick) Box(Modifier.size(26.dp).background(current.brush(),CircleShape),
@@ -61,6 +79,7 @@ internal fun QuickColors(current:Tone?,pick:(Tone)->Unit) {
             Icon(painterResource(R.drawable.palette),stringResource(R.string.notes22_more),Modifier.size(18.dp),
                 tint=if(Color(current.first).luminance()>.4f) Color.Black else Color.White)
         } else Icon(painterResource(R.drawable.palette),stringResource(R.string.notes22_more))
+    }
     }
     if(!pickerVisible) return
     val recent=remember { runCatching {
@@ -76,9 +95,18 @@ internal fun QuickColors(current:Tone?,pick:(Tone)->Unit) {
     val color=if(end) last else first
     fun set(c:Int) { if(end) last=c else first=c }
     val result=if(gradient) Tone(first,last,vertical) else Tone(first)
-    AlertDialog(onDismissRequest={ pickerVisible=false },text={
+    AlertDialog(modifier = Modifier.panelEntrance(.85f), onDismissRequest={ pickerVisible=false },text={
         Column(Modifier.fillMaxWidth().heightIn(max=320.dp).verticalScroll(rememberScrollState()),
             horizontalAlignment=Alignment.CenterHorizontally) {
+            if(ring) {
+                Row(Modifier.horizontalScroll(rememberScrollState())) {
+                    favorites.forEach { t -> Dot(t,t==result) { first=t.first; last=t.last; gradient=t.first!=t.last; vertical=t.vertical } }
+                }
+                TextButton(enabled=result !in favorites || favorites.size>1,onClick={
+                    val updated=if(result in favorites) favorites-result else favorites+result
+                    roster=JSONArray(updated.map { it.json() }).toString()
+                }) { Text(stringResource(if(result in favorites) R.string.remove79 else R.string.add79)) }
+            }
             Box(Modifier.fillMaxWidth().height(28.dp).background(result.brush(),MaterialTheme.shapes.large))
             Row {
                 FilterChip(!gradient,{ gradient=false; end=false },{ Text(stringResource(R.string.notes22_solid)) })

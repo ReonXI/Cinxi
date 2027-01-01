@@ -2,6 +2,7 @@
 
 package com.cinxi.app.features.phone.presentation.logs
 
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.layout.widthIn
 import android.content.ClipData
 import com.cinxi.app.features.phone.domain.ScreeningMark
@@ -61,7 +62,8 @@ import com.cinxi.app.features.phone.domain.CallPresentation
 import com.cinxi.app.features.phone.domain.CallType
 import com.cinxi.app.features.phone.domain.CuteCallLog
 import com.sosauce.nekobites.animations.AnimatedDrawable
-import com.sosauce.nekobites.components.AnimatedSelectedIcon
+import com.cinxi.app.core.ui.SelectionAvatar
+import com.cinxi.app.core.ui.rowTint
 import com.sosauce.nekobites.components.SelectOverlayItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -88,19 +90,22 @@ fun CallLogItem(
 
 
     val context = LocalContext.current
-    val moreOptionsDescription = stringResource(R.string.more_options)
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
-    var showMoreOptions by remember { mutableStateOf(false) }
     var showNote by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showBlockDialog by remember { mutableStateOf(false) }
     val canUseNumber = callLog.presentation == CallPresentation.ALLOWED
+    val emergency = if (canUseNumber && callLog.callType in listOf(CallType.OUTGOING,CallType.CANCEL_DIAL,CallType.CANCEL_SETUP))
+        com.cinxi.app.core.utils.emergencyTitle(callLog.number) else null
     val endLabel = when (callLog.callType) {
         CallType.USER_ENDED, CallType.REJECTED -> stringResource(R.string.ci_declined)
         CallType.CANCEL_SETUP -> stringResource(R.string.ci_cancel_setup)
         CallType.CANCEL_DIAL -> stringResource(R.string.ci_cancel_dial)
-        else -> null
+        CallType.INCOMING -> stringResource(R.string.incoming)
+        CallType.OUTGOING -> stringResource(R.string.outgoing)
+        CallType.BLOCKED -> stringResource(R.string.system72)
+        CallType.MISSED -> stringResource(R.string.missed)
     }
     val mark = callLog.screening
     val icon = when (callLog.callType) {
@@ -109,9 +114,9 @@ fun CallLogItem(
         CallType.MISSED -> R.drawable.call_missed
         CallType.CANCEL_SETUP -> R.drawable.ci_cancel_setup
         CallType.CANCEL_DIAL -> R.drawable.ci_cancel_dial
-        CallType.USER_ENDED -> R.drawable.block
-        CallType.REJECTED -> R.drawable.block
-        CallType.BLOCKED -> R.drawable.ic_screened
+        CallType.USER_ENDED -> R.drawable.call_missed
+        CallType.REJECTED -> R.drawable.call_missed
+        CallType.BLOCKED -> R.drawable.block
     }
 
     val isDarkTheme = MaterialTheme.colorScheme.surface.luminance() < 0.5f
@@ -120,7 +125,7 @@ fun CallLogItem(
         CallType.CANCEL_SETUP -> MaterialTheme.colorScheme.onSurfaceVariant
         CallType.CANCEL_DIAL -> if (isDarkTheme) Color(0xFFFFC16B) else Color(0xFF8C5000)
         CallType.MISSED -> MaterialTheme.colorScheme.error
-        CallType.USER_ENDED, CallType.REJECTED -> if (isDarkTheme) Color(0xFFFF7777) else Color(0xFFC62828)
+        CallType.USER_ENDED, CallType.REJECTED -> if (isDarkTheme) Color(0xFF85CBFF) else Color(0xFF005FA5)
         CallType.BLOCKED -> MaterialTheme.colorScheme.onSurfaceVariant
     }
 
@@ -140,7 +145,7 @@ fun CallLogItem(
         scope.launch {
             clipboard.setClipEntry(
                 ClipEntry(
-                    ClipData.newPlainText(callLog.number, com.cinxi.app.core.utils.internationalContact(callLog.number))
+                    ClipData.newPlainText(callLog.number, com.cinxi.app.core.utils.contactClipboard(callLog.number))
                 )
             )
             Toast.makeText(context, R.string.number_copied, Toast.LENGTH_SHORT).show()
@@ -345,47 +350,48 @@ fun CallLogItem(
         ) {
             CuteListItem(
                 shape = com.sosauce.nekobites.utils.groupedShape(isFirst = firstInGroup, isLast = lastInGroup),
-                backgroundColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                backgroundColor = rowTint(isSelected, MaterialTheme.colorScheme.surfaceContainerHigh),
                 onClick = onClick,
                 onLongClick = { if (isInSelectionMode) onLongClick() else showOverlay() },
                 leadingContent = {
-                    AnimatedSelectedIcon(
-                        isSelected = isSelected
-                    ) {
+                    androidx.compose.foundation.layout.Box(Modifier.padding(start = 11.dp),
+                        contentAlignment = Alignment.Center) {
+                    SelectionAvatar(isSelected = isSelected) {
                         DefaultContactIcon(
                             firstLetter = callLog.displayName.firstOrNull(),
-                            modifier = Modifier.padding(start = 11.dp),
+                            modifier = Modifier,
                             color = callLog.contactId?.let { com.cinxi.app.core.ui.components.contactTint(it) }
                                 ?: MaterialTheme.colorScheme.primary,
                             contactPfp = callLog.photo ?: com.cinxi.app.core.utils.senderIcon(if (canUseNumber) callLog.number else null)
                         )
                     }
+                    }
                 },
                 trailingContent = {
-                    Row {
-                        IconButton(
-                            onClick = { showMoreOptions = true },
-                            shapes = IconButtonDefaults.shapes(),
-                            modifier = Modifier.semantics {
-                                contentDescription = moreOptionsDescription
+                    val slot = callLog.sim?.slot
+                    androidx.compose.foundation.layout.Column(
+                        Modifier.padding(horizontal = 10.dp),
+                        horizontalAlignment = Alignment.End
+                    ) {
+                        Icon(painterResource(com.cinxi.app.settings.components.simIcon(slot)),
+                            if (slot == null) stringResource(R.string.b5_sim) else stringResource(R.string.b6_sim,slot),
+                            Modifier.size(19.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (canUseNumber) com.cinxi.app.core.utils.numberDisplay(callLog.number)
+                            .country(java.util.Locale.getDefault())?.let { country ->
+                                Text(country,Modifier.widthIn(max = 88.dp),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,maxLines = 2,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                             }
-                        ) {
-                            Icon(painterResource(R.drawable.more_vert), null)
-                        }
-
-                        if (showMoreOptions) MoreOptionsMenu(
-                            expanded = showMoreOptions,
-                            onDismissRequest = { showMoreOptions = false },
-                            options = actions
-                        )
                     }
                 }
             ) {
                 Text(
                     text = (if (callLog.presentation == CallPresentation.RESTRICTED) stringResource(R.string.private_number)
+                        else if (emergency != null) stringResource(emergency)
                         else com.cinxi.app.core.utils.mixedText(com.cinxi.app.core.utils.senderTitle(if (canUseNumber) callLog.number else null, callLog.displayName))) + if (numberOfAppearance > 1) " \u2066($numberOfAppearance)\u2069" else "",
-                    style = if (callLog.callType == CallType.MISSED) MaterialTheme.typography.titleMediumEmphasized
-                        else MaterialTheme.typography.titleMedium,
+                    style = com.cinxi.app.core.ui.listNameStyle(callLog.callType == CallType.MISSED),
                     maxLines = 1,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                 )
@@ -415,31 +421,15 @@ fun CallLogItem(
                         Text(
                             text = buildString {
                                 append(callLog.time)
-                                if (mark == null && endLabel != null) append(" · " + endLabel)
                                 if (callLog.duration != null && (callLog.callType == CallType.INCOMING || callLog.callType == CallType.OUTGOING)) {
                                     append(" · ")
                                     append(callLog.duration)
                                 }
                             },
                             modifier = Modifier.weight(1f),
-                            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum")
                         )
-                    }
-                    Spacer(Modifier.width(6.dp))
-                    Row(
-                        modifier = Modifier.widthIn(max = 112.dp)
-                            .background(MaterialTheme.colorScheme.secondaryContainer, CircleShape)
-                            .padding(horizontal = 8.dp, vertical = 3.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(painterResource(R.drawable.sim_card), null,
-                            tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(14.dp))
-                        Text(callLog.sim?.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.b5_sim),
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            style = MaterialTheme.typography.labelMedium, maxLines = 1,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     }
                 }
                 callLog.note?.let { note ->

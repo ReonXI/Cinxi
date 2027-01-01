@@ -108,47 +108,50 @@ internal fun VoiceButton(target: File,enabled: Boolean,finishRequested: Boolean,
 }
 
 internal data class Placement(val x:Float=0f,val y:Float=0f,val zoom:Float=1f,
-    val opacity:Float=1f,val chowder:Boolean=false) {
-    fun json() = org.json.JSONArray(listOf(x,y,zoom,opacity,chowder))
+    val opacity:Float=1f,val chowder:Boolean=false,val natural:Boolean=false) {
+    fun json() = org.json.JSONArray(listOf(x,y,zoom,opacity,chowder,natural))
 }
 internal fun org.json.JSONObject.place(name:String,initial:Float=1f):Placement {
     val a=optJSONArray(name) ?: return Placement(zoom=initial)
     fun num(i:Int,fallback:Float,lo:Float,hi:Float)=a.optDouble(i,fallback.toDouble()).toFloat()
         .takeIf { it.isFinite() }?.coerceIn(lo,hi) ?: fallback
-    return Placement(num(0,0f,if(name=="photoPos" || name=="scrap") -4096f else 0f,4096f),num(1,0f,0f,10000f),num(2,initial,.15f,1f),num(3,1f,.05f,1f),a.optBoolean(4,false))
+    val photo=name in listOf("photoPos","scrap")
+    return Placement(num(0,0f,if(photo) -16000f else 0f,4096f),num(1,0f,if(photo) -16000f else 0f,10000f),num(2,initial,.15f,if(photo) 5f else 1f),num(3,1f,.05f,1f),a.optBoolean(4,false),a.optBoolean(5,false))
 }
 
 @Composable
 internal fun FloatingPart(pos:Placement,width:Float,maxY:Float,active:Boolean,lock:Boolean,
     update:(Placement)->Unit,choose:()->Unit,mask:Modifier=Modifier,cutBounds:Pair<Float,Float>?=null,
-    locate:(LayoutCoordinates)->Unit={},hover:(Offset)->Unit={},drop:(Boolean)->Unit={},content:@Composable ()->Unit) {
+    locate:(LayoutCoordinates)->Unit={},hover:(Offset)->Unit={},drop:(Boolean)->Unit={},ratio:Float?=null,content:@Composable ()->Unit) {
     val current by rememberUpdatedState(pos)
     val change by rememberUpdatedState(update)
     val pick by rememberUpdatedState(choose)
     val point by rememberUpdatedState(hover)
     val finish by rememberUpdatedState(drop)
     var coords by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    fun left(z:Float)=-(cutBounds?.first ?: 0f)*width*z
-    fun right(z:Float)=width-(cutBounds?.second ?: 1f)*width*z
-    val maxX=right(pos.zoom)
-    Box(Modifier.offset(pos.x.coerceIn(left(pos.zoom),maxX).dp,pos.y.coerceIn(0f,maxY).dp)
-        .fillMaxWidth(pos.zoom).onGloballyPositioned { coords=it; locate(it) }.then(if(active) Modifier else mask).then(if(lock) Modifier else Modifier.pointerInput(width,maxY,cutBounds) {
+    val base=if(ratio==null) width else minOf(width,maxY*ratio)
+    fun left(z:Float)=minOf(-(cutBounds?.first ?: 0f)*base*z,width-base*z)
+    fun right(z:Float)=maxOf(0f,width-(cutBounds?.second ?: 1f)*base*z)
+    fun remain(z:Float)=if(ratio==null) maxY else maxY-base*z/ratio
+    fun Float.vertical(z:Float)=coerceIn(minOf(0f,remain(z)),maxOf(0f,remain(z)))
+    Box(Modifier.offset(pos.x.coerceIn(left(pos.zoom),right(pos.zoom)).dp,pos.y.vertical(pos.zoom).dp)
+        .then(if(ratio==null) Modifier.fillMaxWidth(pos.zoom) else Modifier.wrapContentSize(Alignment.TopStart,unbounded=true).requiredWidth((base*pos.zoom).dp)).onGloballyPositioned { coords=it; locate(it) }.then(if(active) Modifier else mask).then(if(lock) Modifier else Modifier.pointerInput(width,maxY,cutBounds,ratio) {
             detectDragGestures(onDragStart={ pick() },onDragEnd={ finish(true) },onDragCancel={ finish(false) }) { finger,delta ->
                 coords?.takeIf { it.isAttached }?.let { point(it.localToRoot(finger.position)) }
                 finger.consume()
                 val p=current
                 change(p.copy(x=(p.x+delta.x/density).coerceIn(left(p.zoom),right(p.zoom)),
-                    y=(p.y+delta.y/density).coerceIn(0f,maxY)))
+                    y=(p.y+delta.y/density).vertical(p.zoom)))
             }
         })) {
         content()
         if (active && !lock) Box(Modifier.matchParentSize().border(1.dp,MaterialTheme.colorScheme.primary)) {
             Box(Modifier.align(Alignment.BottomEnd).size(36.dp).background(MaterialTheme.colorScheme.primary,
-                androidx.compose.foundation.shape.CircleShape).pointerInput(width,cutBounds) {
+                androidx.compose.foundation.shape.CircleShape).pointerInput(width,cutBounds,ratio,maxY) {
                     detectDragGestures { finger,d ->
                         finger.consume()
                         val p=current
-                        val z=(p.zoom+(d.x+d.y*.6f)/density/width.coerceAtLeast(1f)).coerceIn(.15f,1f)
+                        val z=(p.zoom+(d.x+d.y*.6f)/density/base.coerceAtLeast(1f)).coerceIn(.15f,if(ratio==null) 1f else 5f)
                         change(p.copy(zoom=z,x=p.x.coerceIn(left(z),right(z))))
                     }
                 },contentAlignment=Alignment.Center) { Text("↘",color=MaterialTheme.colorScheme.onPrimary) }
@@ -158,13 +161,15 @@ internal fun FloatingPart(pos:Placement,width:Float,maxY:Float,active:Boolean,lo
 
 @Composable
 internal fun CutPhoto(file:File,revision:Int,points:List<Float>,invert:Boolean,cutting:Boolean,
-    corners:Boolean,update:(List<Float>)->Unit,style:Placement=Placement(),hold:()->Unit={},finish:(List<Float>)->Unit={},tap:()->Unit) {
+    corners:Boolean,update:(List<Float>)->Unit,style:Placement=Placement(),hold:()->Unit={},finish:(List<Float>)->Unit={},strokeStarted:()->Unit={},strokeCancelled:()->Unit={},ratio:Float=1.55f,tap:()->Unit) {
     val color=MaterialTheme.colorScheme.primary
     val c=LocalContext.current
     val model=remember(file,revision) {
-        coil3.request.ImageRequest.Builder(c).data(file).memoryCacheKey(file.path+":"+file.lastModified()+":"+revision).build()
+        coil3.request.ImageRequest.Builder(c).data(file).size(2048).memoryCacheKey(file.path+":"+file.lastModified()+":"+revision).build()
     }
     val latest by rememberUpdatedState(points)
+    val begin by rememberUpdatedState(strokeStarted)
+    val cancelStroke by rememberUpdatedState(strokeCancelled)
     val split by rememberUpdatedState(finish)
     val longTap by rememberUpdatedState(hold)
     val select by rememberUpdatedState(tap)
@@ -176,15 +181,15 @@ internal fun CutPhoto(file:File,revision:Int,points:List<Float>,invert:Boolean,c
         if(points.size>=6) close()
     }
     val mask=if(cutting) Modifier else pieceMask(points,invert)
-    Box(Modifier.fillMaxWidth().aspectRatio(1.55f).then(mask).pointerInput(cutting,corners) {
+    Box(Modifier.fillMaxWidth().aspectRatio(ratio).then(mask).pointerInput(cutting,corners) {
         fun norm(p:Offset)=listOf((p.x/size.width).coerceIn(0f,1f),(p.y/size.height).coerceIn(0f,1f))
         if(!cutting) detectTapGestures(onLongPress={ longTap() }) { select() }
         else if(corners) detectTapGestures { if(latest.size<4096) set(latest+norm(it)) }
         else {
             var path=emptyList<Float>()
             var before=emptyList<Float>()
-            detectDragGestures(onDragStart={ before=latest; path=norm(it); set(path) },
-                onDragCancel={ set(before) },onDragEnd={ if(path.size<6) set(before) else split(path) }) { finger,_ ->
+            detectDragGestures(onDragStart={ begin(); before=latest; path=if(before.size<4096) before+norm(it) else before; set(path) },
+                onDragCancel={ cancelStroke(); set(before) },onDragEnd={ if(path.size<=before.size) { cancelStroke(); set(before) } else split(path) }) { finger,_ ->
                 finger.consume()
                 if(path.size<4096) { path=path+norm(finger.position); set(path) }
             }
