@@ -102,13 +102,13 @@ internal fun DependentSettings(visible: Boolean, content: @Composable () -> Unit
 @Composable
 internal fun Modifier.panelEntrance(anchor: Float = .5f): Modifier {
     val fraction = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { fraction.animateTo(1f, tween(195, easing = LinearOutSlowInEasing)) }
+    LaunchedEffect(Unit) { fraction.animateTo(1f, tween(145, easing = LinearOutSlowInEasing)) }
     return graphicsLayer {
         transformOrigin = TransformOrigin(anchor, 1f)
         val left = 1f - fraction.value
         alpha = 1f - .8f * left
-        scaleX = 1f - .075f * left
-        scaleY = 1f - .14f * left
-        translationY = 9.dp.toPx() * left
+        scaleX = 1f - .03f * left
+        scaleY = scaleX
+        translationY = 4.dp.toPx() * left
     }
 }

@@ -2,9 +2,42 @@
 
 This personal fork continues Cinnamon Privacy Alpha 2. The original GPL license and upstream credits are included. Changes were made with AI assistance.
 
-## Patch 61 installation
+**Current source** `1.0.0-cinxi-beta.22.102` · versionCode 102
 
-This build installs separately from earlier versions. Release uses `com.cinxi.app`. Smooth and Debug use `com.cinxi.app.debug`.
+[Release checklist](#release-checklist) · [Setup](#installation-and-upgrades) · [Migration](#moving-from-cinnamon-or-an-older-cinxi) · [Patch history](#beta-22-patch-history) · [Historical releases](#historical-release-notes)
+
+## Release checklist
+
+### Before editing
+
+- Read the latest feedback and the current setup and patch history below. Identify the starting version in `app/build.gradle.kts` and the supported upgrade paths. Preserve local edits.
+- Review Back, rotation, permissions, missing SIMs, interrupted writes, duplicate sends and restoration where relevant. Keep dialer games separate from real phone actions.
+- Preserve the upstream credit, licence and notices. Follow [NOTICE](NOTICE) for distribution. Publishing on behalf of Cinxi requires explicit approval from reonxi for the release and destination.
+
+### Before packaging
+
+1. Choose the intended patch number independently. For Beta 22, set versionCode to N and versionName to `1.0.0-cinxi-beta.22.N`. Keep variant suffixes. Confirm About reads BuildConfig.VERSION_NAME.
+2. Update the **Current source** line above and add a dated **Patch N** entry at the top of the history below. Preserve older entries. Update setup and migration guidance if behaviour changed. State any limits and outstanding device tests.
+3. Run the checks below. The public checkout must pass without local maintainer files.
+
+```sh
+python scripts/check-source.py
+python scripts/check-private-book.py
+git diff --check
+```
+
+4. Compare the proposed changes with the previous version. Test upgrades on disposable copies of each supported baseline. Review the staged files before committing. Exclude local notes, credentials, generated output, private archives and device data.
+5. Report the supported starting versions, checks run and remaining device tests. For authorized distribution, build from a reviewed source tree, preserve licence notices and provide the corresponding source. Never publish a private maintainer archive.
+
+## Installation and upgrades
+
+For a normal update, keep the same application ID and signing key. Back up private data before changing installations. Smooth and Debug share an application ID, so installing one may replace the other. About shows the build version with the corresponding suffix.
+
+For a source overlay, start from a supported project copy, save your local edits and compare replacement files before merging at the project root. An overlay is not an APK or a complete checkout. Keep a copy of the previous project until the new build and its data have been verified.
+
+### Switching from a different package
+
+Release uses `com.cinxi.app`. Smooth and Debug use `com.cinxi.app.debug`.
 
 1. Keep your old installation. Export Notes and private contacts before switching. App-private files, PIN settings, scheduled tasks and preferences do not transfer automatically.
 2. Open this project in Android Studio and sync. Use the default launch activity or `com.cinxi.app.app.MainActivity` if a previously saved run configuration points to an old activity.
@@ -18,7 +51,76 @@ This build installs separately from earlier versions. Release uses `com.cinxi.ap
 - Check a few old conversations, attachments, calls, recordings and notes. MMS metadata does not restore the media itself. Check Me, former numbers and memorial details separately. Local self-chats, settings, PIN, scheduled sends and reminder jobs are outside these imports. Keep the old installation if anything is missing. Cancel old scheduled sends before recreating them.
 - The new Smooth build uses `com.cinxi.app.debug`. The two launcher labels may look identical.
 
-Earlier installation instructions below apply only to those historical releases.
+## Beta 22 patch history
+
+The patch numbers below identify changes within Beta 22. Earlier releases used different version names and build numbers. When upgrading, compare the installed application ID, signing key and version code. The dates below describe source changes, not store releases.
+
+### Patch 102 · 2 January 2027
+
+The release checklist, setup instructions and patch history now share one public guide. The README points here. Source checks run without a local maintainer checkout. This update changes documentation, verification and version metadata only.
+
+### Patch 101 · 2 January 2027
+
+The setup guide now covers the changes since the initial Beta 22 release. The maintainer checklist and packaging checks compare this guide against the Android version and About screen. No new app features, permissions or data migrations in this patch.
+
+### Patch 100
+
+- **Tap Type** adds a fourth dialer game. With special dial codes enabled, enter `*#24694#` and choose 4. Tap a key repeatedly to select a letter. Pause or use # to accept, use 0 for a space and * to clear a pending letter. Only the first launch offers an untimed warm-up. Finish it for a watermelon animation. The timed game draws everyday words in shuffled order and grades speed and accuracy after 30 seconds.
+- **Trace it** opens when you hold Draw on the Notes quick bar. Follow the outline and tap Check to see how much you covered and how closely you followed it. Undo, retry or try another of six shapes. Leaving discards the practice drawing. Tap Draw normally to start a real note.
+
+### Patch 99
+
+- Hold the microphone to import an audio file. Tap it to record. Hold the frame or playback button to edit frames. Look for Background, Zoom and Chowder in the note menu.
+- The pen picker shows names and strokes. Ballpoint uses fine parallel tracks. The Draw icon keeps its size, tools move within a steady bar and switching to typing keeps the text field in place.
+- Outgoing calls with a recorded duration stay separate from nearby untimed attempts. Grey indicates a local cancellation while pending. Amber indicates no recorded duration. Green indicates a timed connection. A timed connection can include voicemail or a carrier service. The icons cannot confirm who answered or whether another phone rang.
+
+### Patches 96–98
+
+- Opening a message notification from a cold start puts the inbox behind the conversation. Only the visible, loaded conversation clears its alerts. Search and linked conversations use stable ordering for messages with equal times. Image and video viewers retain their place across rotation.
+- Text drafts save during pauses in typing and when leaving the app. Conflicting changes preserve recovery text. A sudden process stop can still lose the last edits. Draft recovery does not include attachments, reply context or scheduling.
+- Wallpaper changes validate the replacement before switching. Theme edits update the selected field. Each multipart SMS attempt tracks distinct results for all parts. A missing callback may leave it pending. Successful sending does not guarantee delivery.
+- From patch 98, cumulative archives include the Android build version. Check Settings → About Cinxi after installing. Older overlays could leave an earlier version label in place.
+
+### Patches 92–95
+
+- Linked conversation drafts move only when the source still matches and the destination is free. Conversations preserve reading position during refresh. Returning to an active call is separate from starting a new call. Posters follow the current caller.
+- Notes prepares preview metadata during loading. Thumbnails scale pen widths and movement with the drawing. Switching tools keeps the keyboard and overflow actions in position.
+- Contacts distinguishes the All accounts filter from real accounts named All. Message recipient search has a single set of navigation actions. Settings search preserves its position on Back.
+- Attachment previews and received files resolve details off the UI thread. Contact cards handle missing access. Audio rows start a player on demand and release it when the row leaves the screen.
+
+### Patches 87–91
+
+- Contacts shows the assigned SIM slot. Service codes use their own saved phone account. Tap a code to run it. If its assignment is missing, choose a SIM. The editor previews grouped digits such as `123 45` as `*123*45#`. Review the preview before saving. Changing contact type alone leaves existing numbers intact.
+- The live call screen no longer includes Notes. The temporary call probe was retired and its private cache cleaned up. Previously exported files remain yours. Record microphone uses Android microphone permission and a visible stop action. Audio availability varies by device.
+- Quick voice notes keep a recovery copy until the recording and metadata pass verification. Reopen Notes to retry an unfinished save. Note replacement and restore check staged data and expected media. Existing IDs and the current wall take precedence. Review skipped entries after an import.
+
+### Patches 79–86
+
+- Notes gained ballpoint, animated Wobbly previews, a size control, an eraser toggle, drawing defaults and favourite colours. Tap a colour to cycle and hold for options. Text colours and drawing ink have separate controls.
+- Linked names and dates remain in the text. Tap the clock for writing times, tap headings to fold sections or hold the clock to find a nearby time. Reminder suggestions use the time the words were written. Confirm alarm actions explicitly.
+- Photo cutting keeps the surrounding page visible. Zoom offers a closer view. Updates addressed link editing and release shrinking, brush previews, frame transitions, call symbols and returning to a live call. Temporary diagnostics from this period were removed in patch 87.
+
+### Patches 73–78
+
+- Calls, Contacts and Messages share list sizing. Dialer sizing stays independent. Contact selection follows filters. Number display and copy controls were refined.
+- Locked shortcuts use the restricted dialer. Authentication, message pins, saved-message navigation and contact loading received separate checks. Scheduling rechecks time while the dialog is open.
+- Notes added writing-time data, alarm actions, drawing edits and approximate location insertion. Location lookup runs on request without background or precise location access. Navigation, shared portraits and menus gained shorter transitions.
+
+### Patches 62–72
+
+- Migration and backup changes covered contacts, call history, messages and Notes. The private address book gained revisions to merging, moving contacts into Me, former numbers, duplicate handling and portable exports.
+- Contact identity, sender matching, SIM choices and call notifications were refined together. Check that the intended card, photo and saved number remain after a merge. Keep a backup until you have verified the destination.
+
+### Earlier Beta 22 work through patch 61
+
+- **Calls and navigation.** Quick replies, short service codes, dialer search, recent calls, caller cards, call symbols, voicemail, tab switching and returning to a previous list were updated. Ringtone tools gained more precise trimming.
+- **Messages and Notes.** Changes covered self-messages, preview access, chat bubbles, backgrounds, text selection, drawing, animated strokes, the note grid, media controls and writing times.
+- **Access and appearance.** Changes covered profiles, favourites, avatars, the dialer mascot, guest shortcuts, locked navigation, unlock handling, pattern screens, icon colours and smaller build assets.
+- **Installation.** The move to the Cinxi application IDs and namespace introduced a separate installation for users of older packages. Follow the migration steps above before removing an older app.
+
+## Historical release notes
+
+The sections below preserve the earlier release labels, installation paths and feature limits as originally recorded. Use the current setup instructions above for a new installation.
 
 ## Beta 22 • 1.6.0-cinxi-beta.22 (55)
 

@@ -558,19 +558,28 @@ fun Uri.isImage(context: Context): Boolean =
 fun Uri.isVideo(context: Context): Boolean =
     context.contentResolver.getType(this)?.startsWith("video/") == true
 
-fun Uri.isVcard(context: Context): Boolean = context.contentResolver.getType(this)
-    ?.let { it.endsWith("vCard") || it.endsWith("x-vCard") } == true
-
-
-fun Uri.getVcfName(context: Context): String? {
-    context.contentResolver.openInputStream(this)?.bufferedReader()?.useLines { lines ->
-        lines.forEach { line ->
-            if (line.startsWith("FN:")) {
-                return line.removePrefix("FN:").trim()
-            }
-        }
+fun Uri.isVcard(context: Context): Boolean =
+    when (context.contentResolver.getType(this)?.substringBefore(';')?.trim()?.lowercase()) {
+        "text/vcard", "text/x-vcard", "application/vcard", "application/x-vcard" -> true
+        else -> false
     }
-    return null
+
+// Limit preview work even when the provider reports an unknown length or a single enormous line.
+fun Uri.getVcfName(context: Context): String? {
+    return context.contentResolver.openInputStream(this)?.bufferedReader()?.use { reader ->
+        val chars = CharArray(65537)
+        var used = 0
+        while (used < chars.size) {
+            val n = reader.read(chars, used, chars.size - used)
+            if (n <= 0) break
+            used += n
+        }
+        val text = String(chars, 0, used)
+        val complete = if (used < chars.size) text else text.substringBeforeLast('\n', "")
+        complete.lineSequence().firstOrNull { line ->
+            line.substringBefore(':').substringBefore(';').equals("FN", ignoreCase = true) && ':' in line
+        }?.substringAfter(':')?.trim()?.take(256)?.takeIf { it.isNotEmpty() }
+    }
 }
 
 // Source - https://stackoverflow.com/a/25005243

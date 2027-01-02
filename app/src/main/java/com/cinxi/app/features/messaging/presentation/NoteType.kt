@@ -102,7 +102,7 @@ internal fun richText(body:String,runs:List<TypeRun>,audio:List<TextRange>,links
 
 @Composable
 internal fun TypeTools(value:TextFieldValue,runs:List<TypeRun>,font:Int,typing:TypeRun?,
-    pair:(()->Unit)?,update:(List<TypeRun>,TypeRun?)->Unit) {
+    pair:(()->Unit)?,colorOnly:Boolean=false,update:(List<TypeRun>,TypeRun?)->Unit) {
     val cursor=value.selection.min
     val a=cursor
     val b=value.selection.max
@@ -111,6 +111,12 @@ internal fun TypeTools(value:TextFieldValue,runs:List<TypeRun>,font:Int,typing:T
     fun edit(change:(TypeRun)->TypeRun) {
         if (a==b) update(runs,change(style))
         else update(runs.applyStyle(a,b,base,change),null)
+    }
+    val textTone=style.tone ?: Tone((if(style.color==0) MaterialTheme.colorScheme.onSurface else swatches[style.color]).toArgb())
+    val applyTone:(Tone)->Unit={ tone -> edit { it.copy(color=0,tone=tone) } }
+    if(colorOnly) {
+        QuickColors(textTone,textTool=true,pick=applyTone)
+        return
     }
     var panel by remember { mutableIntStateOf(0) }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -158,9 +164,7 @@ internal fun TypeTools(value:TextFieldValue,runs:List<TypeRun>,font:Int,typing:T
                     }
                 }
             }
-            QuickColors(style.tone ?: Tone((if(style.color==0) MaterialTheme.colorScheme.onSurface else swatches[style.color]).toArgb())) { tone ->
-                edit { it.copy(color=0,tone=tone) }
-            }
+            QuickColors(textTone,pick=applyTone)
             if(!narrow && pair!=null) IconButton(onClick=pair) { Icon(painterResource(R.drawable.speaker),stringResource(R.string.ten_word17)) }
         }
     }
@@ -175,8 +179,10 @@ internal fun PenButton(pen:Pen,active:Boolean,enabled:Boolean,tap:()->Unit,hold:
         androidx.compose.foundation.shape.CircleShape).combinedClickable(enabled=enabled,
         onLongClickLabel=stringResource(R.string.ten_brushes),onLongClick=hold,onClick=tap),
         contentAlignment=Alignment.Center) {
-        ToolSilhouette(pen.kind,stringResource(R.string.ten_markup14),resting=true,
-            tint=if(active) colors.onPrimaryContainer else colors.onSurface)
+        androidx.compose.animation.Crossfade(targetState=active,label="Draw") { drawing ->
+            if(drawing) ToolSilhouette(pen.kind,stringResource(R.string.ten_markup14),colors.onPrimaryContainer,resting=true)
+            else Icon(painterResource(R.drawable.draw),stringResource(R.string.ten_markup14))
+        }
     }
 }
 

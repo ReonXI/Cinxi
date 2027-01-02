@@ -181,8 +181,13 @@ private fun SettingsHome(
     val local = androidx.compose.ui.platform.LocalContext.current
     var query by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf("") }
     val listScroll = rememberScrollState()
+    // A restored query should retain the position saved by the navigation entry.
+    var previousQuery by remember { androidx.compose.runtime.mutableStateOf(query) }
     androidx.compose.runtime.LaunchedEffect(query) {
-        if (query.isNotEmpty()) listScroll.scrollTo(0)
+        if (query != previousQuery) {
+            previousQuery = query
+            listScroll.scrollTo(0)
+        }
     }
     val terms = query.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
     fun matches(vararg ids: Int): Boolean {

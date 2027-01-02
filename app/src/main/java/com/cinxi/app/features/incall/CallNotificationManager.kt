@@ -25,11 +25,7 @@ class CallNotificationManager(
     private val numberLookup: NumberLookup
 ) {
 
-    val intent = Intent(context, CallActivity::class.java).apply {
-        action = Intent.ACTION_MAIN
-        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-        addFlags(Intent.FLAG_ACTIVITY_NO_USER_ACTION)
-    }
+    val intent = CallActivity.returnIntent(context)
 
     val pendingIntent = PendingIntent.getActivity(
         context,
@@ -80,6 +76,7 @@ class CallNotificationManager(
         val person = if (quick) Person.Builder().setName(
             when {
                 callDetails.handlePresentation == android.telecom.TelecomManager.PRESENTATION_RESTRICTED -> context.getString(R.string.private_number)
+                lock.isEnabled.value -> context.getString(R.string.call)
                 callDetails.handlePresentation == android.telecom.TelecomManager.PRESENTATION_ALLOWED -> callDetails.callerNumber().ifBlank { context.getString(R.string.unknown) }
                 else -> context.getString(R.string.unknown)
             }
@@ -196,7 +193,7 @@ class CallNotificationManager(
         if (callerNumber.isBlank() || handlePresentation != android.telecom.TelecomManager.PRESENTATION_ALLOWED)
             return Person.Builder().setName(context.getString(R.string.unknown)).build()
 
-        if(lock.isEnabled.value) return Person.Builder().setName(callerNumber).build()
+        if(lock.isEnabled.value) return Person.Builder().setName(context.getString(R.string.call)).build()
         // Contacts query, off the main thread (CallService runs there)
         val name = withContext(Dispatchers.IO) { numberLookup.fetchCallerName(this@createPerson, callerNumber) }
             ?: carrierName

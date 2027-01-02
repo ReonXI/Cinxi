@@ -11,6 +11,7 @@ internal fun sequenceTarget(input: String, implied: Boolean = false): Int? {
         "*#24694*1" -> 0
         "*#24694*2" -> 1
         "*#24694*3" -> 2
+        "*#24694*4" -> 3
         else -> null
     }
 }
@@ -18,5 +19,5 @@ internal fun sequenceTarget(input: String, implied: Boolean = false): Int? {
 // Prefix feedback is cosmetic. It never changes service-code routing.
 internal fun isGamePrefix(value: String): Boolean {
     val raw = value.map { it.digitToIntOrNull()?.digitToChar() ?: it }.joinToString("")
-    return "*#24694#".startsWith(raw) || (1..3).any { "*#24694*$it#".startsWith(raw) }
+    return "*#24694#".startsWith(raw) || (1..4).any { "*#24694*$it#".startsWith(raw) }
 }

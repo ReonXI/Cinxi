@@ -67,7 +67,7 @@ fun ContactListItem(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
-        ServiceLabel(contact.displayName, contact.id)
+        ServiceLabel(contact.displayName, contact.id, hideCarrier = true)
         if (showNumber && contact.phoneNumbers.isNotEmpty()) {
             val number = remember(contact.phoneNumbers, com.cinxi.app.core.utils.HomeCountry.iso) {
                 com.cinxi.app.core.utils.displayPhone(contact.phoneNumbers.first().number)

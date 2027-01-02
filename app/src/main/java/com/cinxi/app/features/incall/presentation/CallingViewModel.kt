@@ -5,20 +5,17 @@ package com.cinxi.app.features.incall.presentation
 import android.app.Application
 import android.net.Uri
 import android.telecom.PhoneAccountHandle
-import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Stable
 import androidx.core.net.toUri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.cinxi.app.core.utils.getContactId
 import com.cinxi.app.features.contacts.data.local.contactSettings.ContactSettingsDao
-import com.cinxi.app.features.contacts.data.repository.ContactsRepository
 import com.cinxi.app.features.incall.AudioRoute
 import com.cinxi.app.features.incall.CallLauncher
 import com.cinxi.app.features.incall.InCallRepository
 import com.cinxi.app.features.incall.InCallState
 import com.cinxi.app.features.incall.LaunchCallResult
-import com.cinxi.app.features.phone.data.local.callLogs.CallLogDetailsDao
 import com.cinxi.app.features.phone.domain.CuteSimCard
 import com.cinxi.app.features.phone.domain.SimChoice
 import com.cinxi.app.features.phone.domain.SimPickerState
@@ -47,11 +44,7 @@ class CallingViewModel(
     private val callLauncher: CallLauncher,
     private val callingStateMapper: CallingStateMapper,
     private val contactSettingsDao: ContactSettingsDao,
-    private val callLogDetailsDao: CallLogDetailsDao,
-    private val contactsRepository: ContactsRepository
 ) : AndroidViewModel(application) {
-
-    val scratchpad = TextFieldState()
 
     // Contact that may be associated with the primary call's number, and its poster
     private val contact = callingStateMapper.callingState
@@ -61,21 +54,22 @@ class CallingViewModel(
             withContext(Dispatchers.IO) {
                 try {
                     val contactId = number.getContactId(application.applicationContext)
-                    contactId to contactSettingsDao.getContactPoster(contactId)?.toUri()
+                    Triple(number, contactId, contactSettingsDao.getContactPoster(contactId)?.toUri())
                 } catch (_: SecurityException) {
-                    -1L to null
+                    Triple(number, -1L, null)
                 }
             }
         }
-        .onStart { emit(-1L to null) }
+        .onStart { emit(Triple("", -1L, null)) }
 
-    val state = combine(callingStateMapper.callingState, contact) { state, (contactId, poster) ->
-        state.copy(contactId = contactId, poster = poster)
+    val state = combine(callingStateMapper.callingState, contact) { state, (number, contactId, poster) ->
+        if (number == state.number) state.copy(contactId = contactId, poster = poster)
+        else state.copy(contactId = -1L, poster = null)
     }.scan(callingStateMapper.currentCallingState()) { previous, new ->
         if (new.callState == CallUiState.ENDED) previous.copy(callState = CallUiState.ENDED) else new
     }.stateIn(
         viewModelScope,
-        SharingStarted.WhileSubscribed(5000),
+        SharingStarted.Eagerly,
         callingStateMapper.currentCallingState()
     )
 
@@ -136,30 +130,6 @@ class CallingViewModel(
                 if (action.number.isNotBlank()) viewModelScope.launch { launchCall(action.number.trim(), isAddCall = true) }
             }
             is CallAction.EndCall -> inCallRepository.disconnect(action.callId)
-            is CallAction.SaveScratchpadToContact -> viewModelScope.launch {
-                val contactId = state.value.contactId
-                val saved = contactId != -1L &&
-                        contactsRepository.appendContactNote(contactId, scratchpad.text.toString().trim())
-                _events.send(CallEvents.ScratchpadSavedToContact(saved))
-            }
-
-            is CallAction.FinishPostCall -> viewModelScope.launch {
-                if (action.keepNote) saveScratchpadToCallLog()
-                _events.send(CallEvents.NoCallToShow)
-            }
-
-            is CallAction.TextScratchpad -> viewModelScope.launch {
-                saveScratchpadToCallLog()
-                _events.send(CallEvents.OpenTextComposer(state.value.number, scratchpad.text.toString().trim()))
-            }
-        }
-    }
-
-    private suspend fun saveScratchpadToCallLog() {
-        val note = scratchpad.text.toString().trim()
-        if (note.isEmpty()) return
-        withContext(Dispatchers.IO) {
-            callLogDetailsDao.setNote(state.value.callStartMillis, note)
         }
     }
 
@@ -253,9 +223,6 @@ sealed interface CallAction {
     data class SplitFromConference(val callId: String) : CallAction
     data class AddCall(val number: String) : CallAction
     data class EndCall(val callId: String) : CallAction
-    data object SaveScratchpadToContact : CallAction
-    data class FinishPostCall(val keepNote: Boolean) : CallAction
-    data object TextScratchpad : CallAction
 }
 
 sealed interface CallEvents {
@@ -268,8 +235,4 @@ sealed interface CallEvents {
      * The launched number didn't become a call (service code, failure), CallActivity has nothing to show
      */
     data object NoCallToShow : CallEvents
-
-    data class ScratchpadSavedToContact(val saved: Boolean) : CallEvents
-
-    data class OpenTextComposer(val number: String, val note: String) : CallEvents
 }

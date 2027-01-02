@@ -582,11 +582,16 @@ private fun extractOtp(message: String): String? =
  * Used to prevent notifications for current threadId
  */
 object ActiveThreadId {
-    @Volatile var threadId: Long? = null
-    @Volatile var linked: List<Long> = emptyList()
+    // A departing screen must never release a newer screen, even for the same thread.
+    class Session(val threadId: Long, val linked: List<Long>)
+    private val active = java.util.concurrent.atomic.AtomicReference<Session?>(null)
+
+    fun enter(session: Session) { active.set(session) }
+    fun leave(session: Session) { active.compareAndSet(session, null) }
+    fun owns(session: Session): Boolean = active.get() === session
+
     fun includes(id: Long): Boolean {
-        val active = threadId ?: return false
-        val rows = linked
-        return active == id || (active in rows && id in rows)
+        val current = active.get() ?: return false
+        return current.threadId == id || (current.threadId in current.linked && id in current.linked)
     }
 }

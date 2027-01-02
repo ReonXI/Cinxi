@@ -64,7 +64,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.retain.RetainedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,6 +75,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
@@ -100,7 +101,6 @@ import com.cinxi.app.core.ui.components.CuteHero
 import com.cinxi.app.core.ui.components.pagingLoadStates
 import com.cinxi.app.core.utils.beautifyNumber
 import com.cinxi.app.core.utils.isEmoji
-import com.cinxi.app.features.messaging.data.local.conversationSettings.ConversationSettingActions
 import com.cinxi.app.features.messaging.domain.CuteMessage
 import com.cinxi.app.features.messaging.domain.MessageType
 import com.cinxi.app.features.messaging.domain.Participant
@@ -139,7 +139,6 @@ fun ConversationDetailsScreen(
     searchTextFieldState: TextFieldState,
     prefilledMessage: String,
     onDeleteConversation: () -> Unit,
-    onHandleConversationSettingsActions: (ConversationSettingActions) -> Unit,
     onHandleConversationActions: (ConversationActions) -> Unit,
     onNavigateUp: () -> Unit,
     onNavigate: (Screen) -> Unit
@@ -163,7 +162,7 @@ fun ConversationDetailsScreen(
     val pins = rememberPreference(PreferencesKeys.MESSAGE_PINS,emptySet<String>())
     val stars = rememberPreference(PreferencesKeys.STARS,emptySet<String>())
     val always by rememberPreference(PreferencesKeys.TIMES,true)
-    val listState = rememberLazyListState()
+    val listState = androidx.compose.runtime.key(state.threadId) { rememberLazyListState() }
     val ink = remember(state.threadId) { InkState() }
     val sweetSelectState = com.cinxi.app.core.ui.components.memorySelection { rememberSweetSelectState<CuteMessage>() }
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -183,24 +182,32 @@ fun ConversationDetailsScreen(
     }
 
 
-    LaunchedEffect(state.linkedThreads) { ActiveThreadId.linked = state.linkedThreads }
-    RetainedEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_CREATE, Lifecycle.Event.ON_RESUME, Lifecycle.Event.ON_START -> ActiveThreadId.threadId =
-                    state.threadId
-
-                else -> ActiveThreadId.threadId = null
+    val showingMemory = MemoryHistory(state, messages, onNavigateUp) {
+        // Wait for actual rows. Placeholder counts and a failed refresh are not evidence of a read.
+        val snapshot = messages.itemSnapshotList
+        val newest = if (snapshot.placeholdersBefore == 0) snapshot.items.firstOrNull()?.listKey else null
+        if (!state.isLoading && snapshot.items.isNotEmpty() && messages.loadState.refresh !is LoadState.Error) {
+            DisposableEffect(lifecycleOwner, state.threadId, state.linkedThreads, newest, messages.itemCount) {
+                val session = ActiveThreadId.Session(state.threadId, state.linkedThreads)
+                val observer = LifecycleEventObserver { _, event ->
+                    when (event) {
+                        Lifecycle.Event.ON_RESUME -> {
+                            ActiveThreadId.enter(session)
+                            onHandleConversationActions(ConversationActions.MarkAsRead(session))
+                        }
+                        Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_DESTROY -> ActiveThreadId.leave(session)
+                        else -> Unit
+                    }
+                }
+                lifecycleOwner.lifecycle.addObserver(observer)
+                onDispose {
+                    lifecycleOwner.lifecycle.removeObserver(observer)
+                    ActiveThreadId.leave(session)
+                }
             }
         }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onRetire {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-            if (ActiveThreadId.threadId == state.threadId) ActiveThreadId.threadId = null
-        }
     }
-
-    if (MemoryHistory(state,messages,onNavigateUp)) return
+    if (showingMemory) return
     val selfNumber = state.participants.singleOrNull()?.takeIf { it.self && !it.former && !it.isBlocked }
         ?.let { com.cinxi.app.core.book.PrivateBook.numberKey(it.rawNumber) }
         ?.takeIf { it.matches(Regex("""\+?[0-9]+""")) }
@@ -222,9 +229,16 @@ fun ConversationDetailsScreen(
     }
 
     val archiveRepo = org.koin.compose.koinInject<com.cinxi.app.features.messaging.data.repository.MessagesRepository>()
-    var jumped by androidx.compose.runtime.saveable.rememberSaveable(targetStar) { mutableStateOf(false) }
-    LaunchedEffect(targetStar,state.linkedThreads,state.isLoading,messages.itemCount) {
-        if (targetStar.isEmpty() || jumped || state.isLoading || messages.itemCount == 0) return@LaunchedEffect
+    var jumped by androidx.compose.runtime.saveable.rememberSaveable(state.threadId, targetStar) { mutableStateOf(false) }
+    val search = state.search
+    val readyForJump = !state.isLoading && messages.loadState.refresh is LoadState.NotLoading
+    LaunchedEffect(state.threadId, targetStar, state.linkedThreads, readyForJump, messages.itemCount,
+        scheduledCount, search.isActive, sweetSelectState.isInSelectionMode) {
+        if (search.isActive || sweetSelectState.isInSelectionMode) {
+            jumped = true
+            return@LaunchedEffect
+        }
+        if (targetStar.isEmpty() || jumped || !readyForJump || messages.itemCount == 0) return@LaunchedEffect
         val ids = state.linkedThreads.ifEmpty { listOf(state.threadId) }
         val index = try {
             archiveRepo.savedPosition(ids, targetStar)
@@ -237,20 +251,26 @@ fun ConversationDetailsScreen(
             jumped = true
         }
     }
-    val search = state.search
-    val highlightQuery = search.query.takeIf { search.isActive && it.isNotBlank() }
-    val focusedMatchKey = search.currentMatch?.key
+    val currentQuery by remember(searchTextFieldState, search.query) {
+        androidx.compose.runtime.derivedStateOf { searchTextFieldState.text.toString().trim() == search.query }
+    }
+    val highlightQuery = search.query.takeIf { search.isActive && currentQuery && it.isNotBlank() }
+    val focusedMatchKey = search.currentMatch?.key?.takeIf { highlightQuery != null }
 
     // Scroll to the bottom when a new message shows up (sent, received or scheduled).
     // Ignores the key going null -> non-null, which happens when pages get dropped by a search jump.
     val newestMessageKey = localRows.firstOrNull()?.first ?: messageAt(0)?.listKey
-    var lastNewestMessageKey by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(newestMessageKey) {
+    var lastNewestMessageKey by remember(state.threadId) { mutableStateOf<String?>(null) }
+    LaunchedEffect(state.threadId,newestMessageKey) {
         if (newestMessageKey == null) return@LaunchedEffect
         if (
             lastNewestMessageKey != null &&
             lastNewestMessageKey != newestMessageKey &&
-            !search.isActive && listState.firstVisibleItemIndex < 2
+            !search.isActive && !listState.isScrollInProgress &&
+            listState.firstVisibleItemScrollOffset == 0 &&
+            (listState.firstVisibleItemIndex == 0 ||
+                (listState.firstVisibleItemIndex == 1 &&
+                    listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == 1 }?.key == lastNewestMessageKey))
         ) {
             listState.animateScrollToItem(0)
         }
@@ -258,14 +278,28 @@ fun ConversationDetailsScreen(
     }
 
     // Bring the focused search match into view, unloaded pages get loaded once we land on them
-    LaunchedEffect(search.currentMatch,localRows.size) {
-        val match = search.currentMatch ?: return@LaunchedEffect
-        val distance = abs(listState.firstVisibleItemIndex - (match.listIndex + localRows.size))
-        if (distance > SEARCH_ANIMATED_SCROLL_MAX_DISTANCE) {
-            listState.scrollToItem(match.listIndex + localRows.size)
-        } else {
-            listState.animateScrollToItem(match.listIndex + localRows.size)
+    val match = search.currentMatch?.takeIf { highlightQuery != null }
+    val matchIndex = match?.let { it.listIndex + localRows.size }
+    val canJump = matchIndex != null && matchIndex in 0 until totalCount &&
+        !state.isLoading && (matchIndex < scheduledCount || readyForJump)
+    var lastJump by androidx.compose.runtime.saveable.rememberSaveable(state.threadId) {
+        mutableStateOf<String?>(null)
+    }
+    LaunchedEffect(search.isActive, match, matchIndex, canJump, sweetSelectState.isInSelectionMode) {
+        if (!search.isActive || match == null) {
+            lastJump = null
+            return@LaunchedEffect
         }
+        if (!canJump || matchIndex == null || sweetSelectState.isInSelectionMode) return@LaunchedEffect
+        val destination = "${match.key}:$matchIndex"
+        if (lastJump == destination) return@LaunchedEffect
+        val distance = abs(listState.firstVisibleItemIndex - matchIndex)
+        if (distance > SEARCH_ANIMATED_SCROLL_MAX_DISTANCE) {
+            listState.scrollToItem(matchIndex)
+        } else {
+            listState.animateScrollToItem(matchIndex)
+        }
+        lastJump = destination
     }
 
     BackHandler(enabled = search.isActive && !sweetSelectState.isInSelectionMode) {
@@ -296,9 +330,9 @@ fun ConversationDetailsScreen(
         }
     } else {
         com.cinxi.app.core.ui.DetailReveal(ready = true) {
-        val screenOpenedAt = remember { System.currentTimeMillis() }
-        val scheduledKeysOnOpen = remember { state.scheduledMessages.map { it.listKey }.toSet() }
-        val animatedBubbleKeys = remember { mutableSetOf<String>() }
+        val screenOpenedAt = remember(state.threadId) { System.currentTimeMillis() }
+        val scheduledKeysOnOpen = remember(state.threadId) { state.scheduledMessages.map { it.listKey }.toSet() }
+        val animatedBubbleKeys = remember(state.threadId) { mutableSetOf<String>() }
         Scaffold(
             topBar = {
                 Column {
@@ -355,11 +389,6 @@ fun ConversationDetailsScreen(
                             quoteDraft = quoteDraft,
                             state = state,
                             prefilledMessage = prefilledMessage,
-                            onSaveDraft = { draft ->
-                                onHandleConversationSettingsActions(
-                                    ConversationSettingActions.UpsertDraft(draft)
-                                )
-                            },
                             onHandleConversationActions = onHandleConversationActions
                         )
                     }
@@ -426,6 +455,11 @@ fun ConversationDetailsScreen(
                                 easing = androidx.compose.animation.core.LinearOutSlowInEasing))
                         }
                     }
+                    // Keep only sizes for dropped paging rows, never message data.
+                    val widths = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+                    val heights = remember(state.threadId, messages.itemCount, widths, scaledDensity) {
+                        linkedMapOf<Int, Int>()
+                    }
                     LazyColumn(
                         modifier = Modifier.fillMaxSize().graphicsLayer {
                             alpha = page.value
@@ -474,6 +508,11 @@ fun ConversationDetailsScreen(
                                     highlightQuery = highlightQuery,
                                     isFocusedMatch = focusedMatchKey == message.listKey,
                                     animateIn = animateIn,
+                                    rowModifier = if (listIndex < scheduledCount) Modifier else Modifier.onSizeChanged { size ->
+                                        val index = listIndex - scheduledCount
+                                        if (size.height > 0) heights[index] = size.height
+                                        if (heights.size > 160) heights.remove(heights.keys.first())
+                                    },
                                     onHandleConversationActions = onHandleConversationActions,
                                     onNavigate = onNavigate
                                 )
@@ -499,17 +538,22 @@ fun ConversationDetailsScreen(
                             if (message != null) {
                                 messageItem(scheduledCount + index, message)
                             } else {
-                                // placeholder while the page loads
-                                Spacer(Modifier
-                                    .fillMaxWidth()
-                                    .height(56.dp))
+                                val reserved = heights[index]?.let { with(scaledDensity) { it.toDp() } }
+                                    ?: (56f * liveFontScale.coerceIn(1f, 2f)).dp
+                                Spacer(Modifier.fillMaxWidth().height(reserved))
                             }
                         }
 
                         // A notice whose own height changes the fit test can repeatedly
                         // evict and reinsert itself. Anchor it at the oldest message.
-                        if (!search.isActive && !waitingForPage && !state.isLoading && totalCount <= 5) {
-                            item("cinxi_intro") { IntroNotice(state,totalCount) }
+                        if (!search.isActive && !waitingForPage && !state.isLoading && totalCount <= 6) {
+                            item("cinxi_intro") {
+                                androidx.compose.animation.AnimatedVisibility(
+                                    visible = totalCount <= 5,
+                                    enter = androidx.compose.animation.expandVertically(expandFrom = Alignment.Bottom),
+                                    exit = androidx.compose.animation.shrinkVertically(shrinkTowards = Alignment.Bottom)
+                                ) { IntroNotice(state,totalCount) }
+                            }
                         }
 
                         pagingLoadStates(messages)
@@ -556,6 +600,7 @@ private fun LazyItemScope.ConversationMessageItem(
     highlightQuery: String?,
     isFocusedMatch: Boolean,
     animateIn: Boolean = false,
+    rowModifier: Modifier = Modifier,
     onHandleConversationActions: (ConversationActions) -> Unit,
     onNavigate: (Screen) -> Unit
 ) {
@@ -589,6 +634,7 @@ private fun LazyItemScope.ConversationMessageItem(
         com.cinxi.app.features.messaging.presentation.conversation.components.bottombar.MessageSimCheck(
             requested,{ retrySim=null }
         ) { sim ->
+            if (retrySim == null) return@MessageSimCheck
             retrySim=null
             onHandleConversationActions(ConversationActions.RetryMessage(message,number,sim))
         }
@@ -606,7 +652,7 @@ private fun LazyItemScope.ConversationMessageItem(
         }
     }
 
-    Column {
+    Column(rowModifier) {
         if (showDateHeader) {
             Row(
                 modifier = Modifier

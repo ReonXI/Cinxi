@@ -98,32 +98,30 @@ fun CallLogItem(
     val canUseNumber = callLog.presentation == CallPresentation.ALLOWED
     val emergency = if (canUseNumber && callLog.callType in listOf(CallType.OUTGOING,CallType.CANCEL_DIAL,CallType.CANCEL_SETUP))
         com.cinxi.app.core.utils.emergencyTitle(callLog.number) else null
+    val noDuration=callLog.callType==CallType.OUTGOING && callLog.duration==null
     val endLabel = when (callLog.callType) {
         CallType.USER_ENDED, CallType.REJECTED -> stringResource(R.string.ci_declined)
-        CallType.CANCEL_SETUP -> stringResource(R.string.ci_cancel_setup)
-        CallType.CANCEL_DIAL -> stringResource(R.string.ci_cancel_dial)
+        CallType.CANCEL_SETUP, CallType.CANCEL_DIAL -> stringResource(R.string.ci_cancel_setup)
         CallType.INCOMING -> stringResource(R.string.incoming)
-        CallType.OUTGOING -> stringResource(R.string.outgoing)
+        CallType.OUTGOING -> stringResource(if(noDuration) R.string.no_time83 else R.string.outgoing)
         CallType.BLOCKED -> stringResource(R.string.system72)
         CallType.MISSED -> stringResource(R.string.missed)
     }
     val mark = callLog.screening
     val icon = when (callLog.callType) {
         CallType.INCOMING -> R.drawable.arrow_315
-        CallType.OUTGOING -> R.drawable.arrow_45
+        CallType.OUTGOING -> if(noDuration) R.drawable.ci_no_time83 else R.drawable.arrow_45
         CallType.MISSED -> R.drawable.call_missed
-        CallType.CANCEL_SETUP -> R.drawable.ci_cancel_setup
-        CallType.CANCEL_DIAL -> R.drawable.ci_cancel_dial
+        CallType.CANCEL_SETUP, CallType.CANCEL_DIAL -> R.drawable.ci_cancel_setup
         CallType.USER_ENDED -> R.drawable.call_missed
         CallType.REJECTED -> R.drawable.call_missed
         CallType.BLOCKED -> R.drawable.block
     }
 
     val isDarkTheme = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-    val iconColor = when (callLog.callType) {
+    val iconColor = if(noDuration) { if(isDarkTheme) Color(0xFFFFC16B) else Color(0xFF8C5000) } else when (callLog.callType) {
         CallType.INCOMING, CallType.OUTGOING -> if (isDarkTheme) Color(0xFF81C784) else Color(0xFF2E7D32)
-        CallType.CANCEL_SETUP -> MaterialTheme.colorScheme.onSurfaceVariant
-        CallType.CANCEL_DIAL -> if (isDarkTheme) Color(0xFFFFC16B) else Color(0xFF8C5000)
+        CallType.CANCEL_SETUP, CallType.CANCEL_DIAL -> MaterialTheme.colorScheme.onSurfaceVariant
         CallType.MISSED -> MaterialTheme.colorScheme.error
         CallType.USER_ENDED, CallType.REJECTED -> if (isDarkTheme) Color(0xFF85CBFF) else Color(0xFF005FA5)
         CallType.BLOCKED -> MaterialTheme.colorScheme.onSurfaceVariant

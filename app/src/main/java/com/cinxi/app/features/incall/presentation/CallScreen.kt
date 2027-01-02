@@ -41,7 +41,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -99,7 +98,6 @@ import kotlinx.coroutines.launch
 fun CallScreen(
     onCallAction: (CallAction) -> Unit,
     callUiState: CallingState,
-    scratchpad: TextFieldState
 ) {
     val isRinging = callUiState.callState == CallUiState.RINGING
     val isDialing = callUiState.callState == CallUiState.DIALING
@@ -153,7 +151,6 @@ fun CallScreen(
                 CallBottomBar(
                     onCallAction = onCallAction,
                     callUiState = callUiState,
-                    scratchpad = scratchpad,
                     addCallOpen = showAddCall,
                     onAddCallOpenChange = { showAddCall = it }
                 )
@@ -659,7 +656,6 @@ private fun CallScreenPreviewRinging() {
     CinxiTheme {
         CallScreen(
             onCallAction = {},
-            scratchpad = TextFieldState(),
             callUiState = CallingState(
                 number = "+1 555 0100",
                 displayName = "Ava Thompson",
@@ -679,7 +675,6 @@ private fun CallScreenPreviewOngoing() {
     CinxiTheme {
         CallScreen(
             onCallAction = {},
-            scratchpad = TextFieldState(),
             callUiState = CallingState(
                 number = "+1 555 0100",
                 displayName = "Ava Thompson",
@@ -702,7 +697,6 @@ private fun CallScreenPreviewCallWaiting() {
     CinxiTheme {
         CallScreen(
             onCallAction = {},
-            scratchpad = TextFieldState(),
             callUiState = CallingState(
                 number = "+1 555 0199",
                 displayName = "Bob Smith",

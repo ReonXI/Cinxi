@@ -116,18 +116,20 @@ fun ContactInfos(
                 HeaderText(stringResource(R.string.contact_info))
                 phones.forEachIndexed { index, number ->
                     val only = number.number in waOnly
-                    val service = com.cinxi.app.features.incall.serviceDial(number.number).service
+                    val code = com.cinxi.app.features.incall.serviceDial(number.number)
+                    val service = code.service
                     val available = !only && keptNumbers == null && !personal && index < active.size
                     val region = if (number.isBlocked) null else com.cinxi.app.core.utils.numberDisplay(number.number)
                         .country(androidx.compose.ui.platform.LocalConfiguration.current.locales[0])
                     CuteListItem(
-                        splitTrailing = region != null,
-                        onClick = if (service) ({
-                            copyValue(number.number,R.string.number_copied)
-                        }) else if (!available) null else ({
+                        splitTrailing = region != null || (service && available),
+                        onClick = if (!available || (service && number.isBlocked)) null else if (service &&
+                            (code.incomplete || !number.number.trim().endsWith('#'))) ({
+                            onNavigate(Screen.Dialer(number.number))
+                        }) else ({
                             onHandleContactDetailsAction(
                                 ContactDetailsAction.CallNumber(
-                                    number.number, CallTrigger.IMPLICIT
+                                    number.number, if(service) CallTrigger.EXPLICIT else CallTrigger.IMPLICIT
                                 )
                             )
                         }),
@@ -138,10 +140,11 @@ fun ContactInfos(
                         shape = CuteListItemDefaults.getItemShape(index, infoItemCount),
                         backgroundColor = MaterialTheme.colorScheme.surfaceContainer,
                         leadingContent = {
-                            InfoLeadingIcon(icon = if(service) R.drawable.copy else R.drawable.phone, visible = service || index == 0)
+                            InfoLeadingIcon(icon = if (service) R.drawable.dialpad else R.drawable.phone, visible = service || index == 0)
                         },
                         trailingContent = {
-                            if (service && available) com.cinxi.app.features.contacts.presentation.NumberSim(number.number,compact=true,showLabel=true)
+                            if (available && !number.isBlocked) com.cinxi.app.features.contacts.presentation.NumberSim(
+                                number.number, compact=true, showLabel=true, assignedOnly=!service)
                             if (region != null) Text(region,Modifier.widthIn(max = 112.dp).padding(horizontal = 10.dp),
                                 style = MaterialTheme.typography.labelSmall,maxLines = 2,
                                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
@@ -167,13 +170,23 @@ fun ContactInfos(
                             maxLines = 1,
                             modifier = Modifier.basicMarquee()
                         )
+                        // A custom carrier name is display metadata, never a SIM assignment.
+                        val custom = number.customLabel.orEmpty().trim()
+                        val carrier = com.cinxi.app.core.utils.serviceTag(custom) in setOf("orange","ooredoo") ||
+                            custom.lowercase() in setOf("tt","tunisie telecom","tunisie télécom","اتصالات تونس")
+                        val privateLine = custom == com.cinxi.app.core.book.PrivateBook.LOCAL
+                        if (carrier && number.isDefault && !service && available && !privateLine) {
+                            Text(stringResource(R.string.string_default), style = MaterialTheme.typography.bodyMediumEmphasized,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        } else if (only || !available || privateLine || (!carrier && (!service ||
+                            (number.type == ContactsContract.CommonDataKinds.Phone.TYPE_CUSTOM && custom.isNotBlank()))))
                         InfoTypeLabel(
                             typeLabel = if (only) stringResource(R.string.wa_only75) else ContactsContract.CommonDataKinds.Phone.getTypeLabel(
                                 resources,
                                 number.type,
                                 if (number.customLabel == com.cinxi.app.core.book.PrivateBook.LOCAL) stringResource(R.string.ci10_local) else number.customLabel ?: stringResource(R.string.custom_label)
                             ),
-                            isDefault = !only && !personal && number.isDefault
+                            isDefault = !service && !only && !personal && number.isDefault
                         )
                     }
                 }

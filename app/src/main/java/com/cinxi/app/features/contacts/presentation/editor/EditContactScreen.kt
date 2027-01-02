@@ -134,7 +134,36 @@ fun EditContactScreen(
     var showSaveToDialog by remember { mutableStateOf(false) }
     val assignedGroups = state.groups.filter { it.id in state.groupIds }
 
-    val checks = rememberLineChecks(rawContact,state.rawContact)
+    val placements by com.cinxi.app.core.datastore.rememberPreference(
+        com.cinxi.app.core.datastore.PreferencesKeys.PLACEMENTS, emptySet<String>())
+    val category = rawContact.placementChange ?: placements.firstOrNull {
+        it.startsWith("${rawContact.contactId}:")
+    }?.substringAfter(':') ?: "auto"
+    val serviceMode = category == "service"
+    val originals = remember(state.rawContact, state.isCreateInsteadOfEdit) {
+        if (state.isCreateInsteadOfEdit) emptySet() else state.rawContact.phoneNumbers.map { it.number }.toSet()
+    }
+    val codes = remember(serviceMode, rawContact.phoneNumbers, originals) {
+        rawContact.phoneNumbers.map { phone ->
+            if (!serviceMode || phone.number in originals) phone.number else serviceDraft(phone.number)
+        }
+    }
+    val prepared = if (!serviceMode) rawContact else rawContact.copy(
+        phoneNumbers = rawContact.phoneNumbers.mapIndexed { index, phone ->
+            phone.copy(number = codes[index] ?: phone.number)
+        }
+    )
+    val checks = rememberLineChecks(prepared,state.rawContact)?.mapIndexed { i, line ->
+        if (codes[i] == null) LineCheck(R.string.ten_badservice, error = true) else line
+    }
+    // Read the destination's existing assignment without migrating the old number's route.
+    val savedRoutes by com.cinxi.app.core.datastore.rememberPreference(
+        com.cinxi.app.core.datastore.PreferencesKeys.NUMBER_ACCOUNTS, emptySet<String>())
+    val routes = remember(savedRoutes) {
+        savedRoutes.filter { '|' in it }.groupBy { it.substringBefore('|') }
+            .mapValues { (_, choices) -> choices.singleOrNull()?.substringAfter('|') }
+    }
+    val slots = if (routes.isNotEmpty()) com.cinxi.app.features.contacts.presentation.rememberContactSlots().value else null
     val invalid = checks == null || checks.any { it.error }
     val hasUnsavedChanges = state.rawContact != rawContact
 
@@ -148,7 +177,7 @@ fun EditContactScreen(
             onDismissRequest = { showSaveToDialog = false },
             onPickAccount = { account ->
                 showSaveToDialog = false
-                if (!invalid) onHandeEditContactAction(EditContactAction.SaveEditedContact(rawContact, account))
+                if (!invalid) onHandeEditContactAction(EditContactAction.SaveEditedContact(prepared, account))
             }
         )
     }
@@ -218,7 +247,7 @@ fun EditContactScreen(
                                 showSaveToDialog = true
                             } else {
                                 onHandeEditContactAction(
-                                    EditContactAction.SaveEditedContact(rawContact)
+                                    EditContactAction.SaveEditedContact(prepared)
                                 )
                             }
     }
@@ -450,11 +479,6 @@ fun EditContactScreen(
 
                 Spacer(Modifier.height(14.dp))
 
-                val placements by com.cinxi.app.core.datastore.rememberPreference(
-                    com.cinxi.app.core.datastore.PreferencesKeys.PLACEMENTS, emptySet<String>())
-                val category = rawContact.placementChange ?: placements.firstOrNull {
-                    it.startsWith("${rawContact.contactId}:")
-                }?.substringAfter(':') ?: "auto"
                 val kinds = listOf("auto" to R.string.category_auto, "people" to R.string.category_people,
                     "business" to R.string.category_business, "service" to R.string.category_service,
                     "public" to R.string.public70, "bottom" to R.string.category_bottom)
@@ -466,37 +490,71 @@ fun EditContactScreen(
                     }
                 }
                 var more by remember(state.rawContact) { mutableStateOf(false) }
-                val business = category == "public" || category == "business" || (category == "auto" && !rawContact.company.isNullOrBlank())
-                val service = category == "service"
+                val business = category == "public" || category == "business" || (category == "auto" && !state.rawContact.company.isNullOrBlank())
+                val service = category == "service" || (category == "auto" && !business &&
+                    rawContact.phoneNumbers.any { it.number.isNotBlank() } &&
+                    rawContact.phoneNumbers.all { it.number.isBlank() || com.cinxi.app.features.incall.serviceDial(it.number).service })
+                val singleName = business || service || category == "bottom"
                 FieldGroup {
+                    if (singleName) {
+                        // Keep legacy name components intact until the visible name is edited.
+                        val personalName = listOfNotNull(rawContact.firstName,rawContact.middleName,rawContact.lastName)
+                            .filter { it.isNotEmpty() }.joinToString(" ")
+                        val phonetic = listOfNotNull(rawContact.phoneticFirstName,rawContact.phoneticMiddleName,rawContact.phoneticLastName)
+                            .filter { it.isNotBlank() }.joinToString(" ")
+                        val company = rawContact.company.orEmpty()
+                        val source = remember(state.rawContact,category) {
+                            when {
+                                business && company.isNotBlank() -> "company"
+                                personalName.isNotBlank() -> "name"
+                                company.isNotBlank() -> "company"
+                                phonetic.isNotBlank() -> "phonetic"
+                                business -> "company"
+                                else -> "name"
+                            }
+                        }
+                        val visible = when(source) {
+                            "company" -> company
+                            "phonetic" -> phonetic
+                            else -> personalName
+                        }
+                        ContactEditTextField(value = visible,
+                            label = when { service -> R.string.service_name75; business -> R.string.company; else -> R.string.contact_name75 },
+                            leadingIcon = when { service -> R.drawable.dialpad; business -> R.drawable.company; else -> R.drawable.contact },
+                            onValueChange = { name ->
+                                rawContact = when(source) {
+                                    "company" -> rawContact.copy(company = name)
+                                    "phonetic" -> rawContact.copy(
+                                        phoneticFirstName = name, phoneticMiddleName = null, phoneticLastName = null)
+                                    else -> rawContact.copy(firstName = name, middleName = null, lastName = null)
+                                }
+                            }, onClickRemove = null)
+                    } else {
                     ContactEditTextField(
                         value = listOfNotNull(rawContact.phoneticFirstName, rawContact.phoneticMiddleName,
                             rawContact.phoneticLastName).filter { it.isNotEmpty() }.joinToString(" "),
                         label = R.string.ci_phonetic, leadingIcon = R.drawable.contact,
                         onValueChange = { rawContact = rawContact.copy(phoneticFirstName = it,
                             phoneticMiddleName = null, phoneticLastName = null) }, onClickRemove = null)
-                    if (business || more || !rawContact.company.isNullOrBlank()) {
+                    if (more || !rawContact.company.isNullOrBlank()) {
                         ContactEditTextField(value = rawContact.company.orEmpty(), label = R.string.company,
                             leadingIcon = R.drawable.company, onValueChange = { rawContact = rawContact.copy(company = it) },
                             onClickRemove = null)
                     }
-                    if (!business || !rawContact.firstName.isNullOrBlank()) {
-                        ContactEditTextField(value = rawContact.firstName.orEmpty(), label = when { service -> R.string.service_name75; business -> R.string.contact_name75; else -> R.string.first_name },
+                        ContactEditTextField(value = rawContact.firstName.orEmpty(), label = R.string.first_name,
                             leadingIcon = R.drawable.contact, onValueChange = { rawContact = rawContact.copy(firstName = it) },
                             onClickRemove = null)
-                    }
-                    if ((!business && !service && more) || !rawContact.middleName.isNullOrBlank()) {
+                    if (more || !rawContact.middleName.isNullOrBlank()) {
                         ContactEditTextField(value = rawContact.middleName.orEmpty(), label = R.string.middle_name,
                             leadingIcon = R.drawable.contact, onValueChange = { rawContact = rawContact.copy(middleName = it) },
                             onClickRemove = null)
                     }
-                    if ((!business && !service) || !rawContact.lastName.isNullOrBlank()) {
                         ContactEditTextField(value = rawContact.lastName.orEmpty(), label = R.string.last_name,
                             leadingIcon = R.drawable.contact, onValueChange = { rawContact = rawContact.copy(lastName = it) },
                             onClickRemove = null)
                     }
                 }
-                androidx.compose.material3.TextButton(onClick = { more = !more }) {
+                if(!singleName) androidx.compose.material3.TextButton(onClick = { more = !more }) {
                     Text(stringResource(if (more) R.string.ci_less else R.string.ci_more))
                 }
 
@@ -518,14 +576,40 @@ fun EditContactScreen(
 
                 ContactDataSection(
                     items = rawContact.phoneNumbers,
-                    keyboardType = if (service) KeyboardType.Ascii else KeyboardType.Phone,
+                    keyboardType = KeyboardType.Phone,
                     labelRes = R.string.phone,
                     iconRes = R.drawable.phone,
                     addLabelRes = R.string.add_phone,
                     valueProvider = { it.number },
                     rowExtras = { index, phone ->
+                        if (serviceMode && phone.number in originals && phone.number.trimStart().firstOrNull()?.isDigit() == true) {
+                            serviceDraft(phone.number)?.let { code ->
+                                TextButton(onClick = {
+                                    rawContact = rawContact.copy(phoneNumbers = rawContact.phoneNumbers.copyMutate {
+                                        this[index] = this[index].copy(number = code)
+                                    })
+                                }) { Text(stringResource(R.string.convert_code89, com.cinxi.app.core.utils.isolatedNumber(code))) }
+                            }
+                        }
+                        val candidate = codes.getOrNull(index)
+                        if (candidate != null && candidate !in originals && (candidate.startsWith('*') || candidate.startsWith('#')) && candidate.endsWith('#')) {
+                            val route = routes[com.cinxi.app.core.utils.dialKey(candidate)]
+                            if (route != null) {
+                                val slot = slots?.get(route)
+                                val label = when {
+                                    slots == null -> stringResource(R.string.sim_card)
+                                    route !in slots -> stringResource(R.string.cinxi_missing)
+                                    slot != null -> stringResource(R.string.b6_sim, slot)
+                                    else -> stringResource(R.string.slot_unknown88)
+                                }
+                                Text(stringResource(R.string.assigned90, label),
+                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                    style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
                         checks?.getOrNull(index)?.let { check ->
-                            if (check.label != 0) Text(stringResource(check.label,check.value),
+                            if (check.label != 0) Text(stringResource(check.label,
+                                if (check.label == R.string.ten_service) com.cinxi.app.core.utils.isolatedNumber(check.value) else check.value),
                                 modifier = Modifier.padding(horizontal = 16.dp,vertical = 4.dp),
                                 color = if (check.error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                                 style = MaterialTheme.typography.labelLarge)
@@ -551,7 +635,7 @@ fun EditContactScreen(
                                 if (it == LocalType) resources.getString(R.string.ci10_local) else if (it == FormerType) resources.getString(R.string.ci8_former) else ContactsContract.CommonDataKinds.Phone
                                     .getTypeLabel(resources, it, resources.getString(R.string.custom_label)).toString()
                             },
-                            isDefault = phone.isDefault, showDefault = !personal && !former && phone.number.isNotBlank(),
+                            isDefault = phone.isDefault, showDefault = !personal && !former && !service && !com.cinxi.app.features.incall.serviceDial(phone.number).service && phone.number.isNotBlank(),
                             onTypeChange = { type ->
                                 rawContact = rawContact.copy(
                                     phoneNumbers = rawContact.phoneNumbers.copyMutate {
@@ -985,8 +1069,17 @@ private fun ContactEditTextField(
         modifier = modifier.fillMaxWidth()
     ) {
         Column {
+            var entry by remember { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(value)) }
+            val field = if(entry.text == value) entry else entry.copy(text=value, composition=null)
+            fun accept(next: androidx.compose.ui.text.input.TextFieldValue) {
+                entry=next
+                if(next.text != value) onValueChange(next.text)
+            }
             TextField(
-                value = value, onValueChange = onValueChange,
+                value = field, onValueChange = { accept(it) },
+                textStyle = if (keyboardType == KeyboardType.Phone)
+                    androidx.compose.material3.LocalTextStyle.current.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr)
+                    else androidx.compose.material3.LocalTextStyle.current,
                 label = {
                     Text(
                         text = stringResource(label),
@@ -1031,6 +1124,18 @@ private fun ContactEditTextField(
                     .fillMaxWidth()
                     .padding(vertical = 4.dp)
             )
+            if(label == R.string.phone && isFocused) {
+                Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),horizontalArrangement=Arrangement.End) {
+                    for(symbol in listOf("*","#")) {
+                        androidx.compose.material3.TextButton(onClick={
+                            val start=field.selection.min
+                            accept(androidx.compose.ui.text.input.TextFieldValue(
+                                field.text.replaceRange(start,field.selection.max,symbol),
+                                androidx.compose.ui.text.TextRange(start+1)))
+                        }) { Text(symbol,style=MaterialTheme.typography.titleLarge) }
+                    }
+                }
+            }
             bottomContent?.invoke()
         }
     }

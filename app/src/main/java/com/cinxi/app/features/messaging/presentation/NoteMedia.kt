@@ -30,11 +30,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.*
 import androidx.compose.ui.unit.dp
 import com.cinxi.app.R
+import com.cinxi.app.core.ui.panelEntrance
 import java.io.File
 
 @Suppress("DEPRECATION")
 @Composable
-internal fun VoiceButton(target: File,enabled: Boolean,finishRequested: Boolean,state: (Boolean)->Unit,done: ()->Unit) {
+internal fun VoiceButton(target: File,enabled: Boolean,finishRequested: Boolean,state: (Boolean)->Unit,onImport:(()->Unit)?=null,done: ()->Unit) {
     val context = LocalContext.current
     val tmp = remember(target) { File(target.parentFile,"."+target.name+".recording.m4a") }
     var recorder by remember { mutableStateOf<MediaRecorder?>(null) }
@@ -75,7 +76,21 @@ internal fun VoiceButton(target: File,enabled: Boolean,finishRequested: Boolean,
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_PAUSE) { finish() }
     DisposableEffect(tmp) { onDispose { recorder?.release(); tmp.delete() } }
     val live=recorder
-    if(live==null) IconButton(enabled=enabled,onClick={ start() }) {
+    if(live==null && onImport!=null) {
+        var options by remember { mutableStateOf(false) }
+        Box {
+            Box(Modifier.size(48.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                .combinedClickable(enabled=enabled,onClick={ start() },
+                    onLongClickLabel=stringResource(R.string.ten_voiceadd),onLongClick={ options=true }),
+                contentAlignment=Alignment.Center) {
+                Icon(painterResource(R.drawable.ci18_mic),stringResource(R.string.x18_record))
+            }
+            DropdownMenu(expanded=options && enabled, modifier=if(options && enabled) Modifier.panelEntrance() else Modifier,onDismissRequest={ options=false }) {
+                DropdownMenuItem(text={ Text(stringResource(R.string.x18_record)) },onClick={ options=false; start() })
+                DropdownMenuItem(text={ Text(stringResource(R.string.music_pick)) },onClick={ options=false; onImport() })
+            }
+        }
+    } else if(live==null) IconButton(enabled=enabled,onClick={ start() }) {
         Icon(painterResource(R.drawable.ci18_mic),stringResource(R.string.x18_record))
     } else {
         val peaks=remember(live) { mutableStateListOf<Float>() }

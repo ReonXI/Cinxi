@@ -10,10 +10,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.animation.animateContentSize
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -31,6 +34,9 @@ import androidx.compose.ui.graphics.toArgb
 internal val swatches = listOf(Color.Unspecified,Color(0xFF9082FF),Color(0xFF3BBFA4),Color(0xFFF49773),
     Color(0xFFFFCD54),Color(0xFFEE79AA),Color(0xFF4397F7),Color.White,Color.Black)
 internal data class Pen(val kind: Int = 0,val color: Int = 0,val tone:Tone?=null,val weight:Int=1,val previousInk:Int=0)
+private val Pen.widthDp: Float get() =
+    (when (kind) { 1 -> 11f; 2 -> 1.5f; 6 -> 1.15f; else -> 3.2f }) * factor
+
 private data class Stroke(val points: List<Offset>,val pen: Pen,val id: Long = 0L): List<Offset> by points
 private fun List<Offset>.restyle(points: List<Offset>) = (this as? Stroke)?.copy(points=points) ?: Stroke(points,Pen())
 // Clip each segment against the eraser disk, including long segments with no
@@ -91,8 +97,8 @@ private fun Frame.eraseAt(center: Offset, radius: Float, w: Float, h: Float, who
     return result
 }
 
-private typealias Frame = List<List<Offset>>
-private data class Book(val pages: List<Frame> = listOf(emptyList()),val wobble: Boolean = false,val interval: Int = 235,val ratio: Float = 0f) {
+internal typealias Frame = List<List<Offset>>
+internal data class Book(val pages: List<Frame> = listOf(emptyList()),val wobble: Boolean = false,val interval: Int = 235,val ratio: Float = 0f) {
     fun write(file: File) {
         val array = JSONArray()
         val styles = JSONArray()
@@ -132,6 +138,13 @@ internal fun hasNoteDrawing(file: File): Boolean = file.isFile && runCatching {
     readBook(file).pages.any { frame -> frame.any { stroke -> stroke.isNotEmpty() } }
 }.getOrDefault(true)
 
+internal fun validateNoteDrawing(file: File, wall: Boolean = false) {
+    if (file.exists()) {
+        check(file.isFile && file.length() > 0)
+        readBook(file, wall)
+    }
+}
+
 private fun readBook(file: File, wall: Boolean = false): Book {
     if (!file.exists()) return Book()
     require(file.length() <= 1000000)
@@ -163,7 +176,7 @@ internal fun Offset.wobbleAt(i:Int,frame:Int,amount:Float) =
 private fun Book.shakes() = wobble || pages.any { page -> page.any { (it as? Stroke)?.pen?.kind == 3 } }
 
 @Composable
-private fun Paper(book: Book,index: Int,play: Boolean,modifier: Modifier,stroke: List<Offset> = emptyList(),onion: Boolean = false,preview: Boolean = false) {
+private fun Paper(book: Book,index: Int,play: Boolean,modifier: Modifier,stroke: List<Offset> = emptyList(),onion: Boolean = false,preview: Boolean = false,inkScale:Float=1f) {
     var tick by remember(book,index) { mutableIntStateOf(if (preview) index else 0) }
     LaunchedEffect(book,play,index) {
         if (book.shakes() || (play && book.pages.size > 1)) while (true) { delay(book.interval.toLong()); tick = (tick+1)%120 }
@@ -173,7 +186,7 @@ private fun Paper(book: Book,index: Int,play: Boolean,modifier: Modifier,stroke:
         val f = tick
         val page = book.pages[if (play && book.playable()) f%book.pages.size else index]
         fun point(p: Offset,i: Int,shake: Boolean): Offset {
-            val wobble = if (book.wobble || shake) 1.3.dp.toPx() else 0f
+            val wobble = if (book.wobble || shake) 1.3.dp.toPx()*inkScale else 0f
             val point=Offset(p.x*size.width,p.y*size.height)
             return if(wobble==0f) point else point.wobbleAt(i,f,wobble)
         }
@@ -181,7 +194,7 @@ private fun Paper(book: Book,index: Int,play: Boolean,modifier: Modifier,stroke:
             val style = (line as? Stroke)?.pen ?: Pen()
             val base = style.tone?.let { Color(it.first) } ?: if (style.color == 0) pen else swatches[style.color]
             val ink = base.copy(alpha = if (ghost) .2f else if (style.kind == 1) .36f else 1f)
-            val width = when(style.kind) { 1 -> 11.dp; 2 -> 1.5.dp; 6 -> 1.15.dp; else -> 3.2.dp }.toPx()*style.factor
+            val width = style.widthDp.dp.toPx() * inkScale
             if (line.isEmpty()) return
             val gradient=style.tone?.takeIf { it.first!=it.last }
             val brush=gradient?.let { tone ->
@@ -193,18 +206,12 @@ private fun Paper(book: Book,index: Int,play: Boolean,modifier: Modifier,stroke:
             }
             val start=point(line.first(),0,style.kind == 3)
             if(line.size==1) drawCircle(ink,width/2,start)
+            else if(style.kind==6) drawBallpoint(line.mapIndexed { i,p -> point(p,i,false) },ink,brush,width)
             else {
                 val path=androidx.compose.ui.graphics.Path().apply { moveTo(start.x,start.y) }
-                var prev=start
                 for(i in 1 until line.size) {
                     val b=point(line[i],i,style.kind == 3)
                     path.lineTo(b.x,b.y)
-                    if(style.kind==6 && i%3==1) {
-                        val d=b-prev
-                        val offset=Offset(-d.y,d.x)*(width*.84f/d.getDistance().coerceAtLeast(1f))
-                        drawLine(ink.copy(alpha=ink.alpha*.35f),prev+offset,prev+offset+d*.57f,width*.42f)
-                    }
-                    prev=b
                 }
                 val strokeStyle=androidx.compose.ui.graphics.drawscope.Stroke(width,cap=StrokeCap.Round,join=androidx.compose.ui.graphics.StrokeJoin.Round)
                 if(brush==null) drawPath(path,ink,style=strokeStyle) else drawPath(path,brush,style=strokeStyle)
@@ -258,11 +265,16 @@ internal fun orderedArchive(block: () -> Unit) {
 
 @Composable
 internal fun FlipEditor(file: File,wall: Boolean,handwriting: Boolean,
-    appendFrame: Boolean = false,under: (@Composable () -> Unit)? = null,close: (Boolean) -> Unit) {
+    appendFrame: Boolean = false,initialBook: Book? = null,under: (@Composable () -> Unit)? = null,close: (Boolean) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var current by remember(file) { mutableStateOf<Book?>(null) }
-    var index by remember(file) { mutableIntStateOf(0) }
+    fun Book.withNextFrame(): Book =
+        if (appendFrame && pages.size < 3 && pages.all { it.isNotEmpty() })
+            copy(pages = pages + listOf(emptyList<List<Offset>>()))
+        else this
+    val first = remember(file) { initialBook?.withNextFrame() }
+    var current by remember(file) { mutableStateOf(first) }
+    var index by remember(file) { mutableIntStateOf(if (first !== initialBook) first!!.pages.lastIndex else 0) }
     var playing by remember { mutableStateOf(false) }
     var onion by remember { mutableStateOf(true) }
     var dirty by remember { mutableStateOf(false) }
@@ -274,14 +286,13 @@ internal fun FlipEditor(file: File,wall: Boolean,handwriting: Boolean,
     val redo = remember(file) { mutableStateListOf<Pair<Book,Int>>() }
     var ratio by remember(file) { mutableFloatStateOf(0f) }
     LaunchedEffect(file) {
-        current = withContext(inkDispatcher) {
+        if (first != null) return@LaunchedEffect
+        val loaded = withContext(inkDispatcher) {
             runCatching { readBook(file, wall) }.getOrNull()
         }
-        val initial = current
-        if (initial != null && appendFrame && initial.pages.size < 3 && initial.pages.all { it.isNotEmpty() }) {
-            index = initial.pages.size
-            current = initial.copy(pages = initial.pages + listOf(emptyList<List<Offset>>()))
-        }
+        val prepared = loaded?.withNextFrame()
+        if (prepared != null && prepared !== loaded) index = prepared.pages.lastIndex
+        current = prepared
         if (current == null) {
             Toast.makeText(context,R.string.x18_noteerror,Toast.LENGTH_SHORT).show()
             close(false)
@@ -356,9 +367,9 @@ internal fun FlipEditor(file: File,wall: Boolean,handwriting: Boolean,
     }
     Column(Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(horizontal = 10.dp)) {
     if (!wall) {
-        androidx.activity.compose.BackHandler { leave() }
+        androidx.activity.compose.BackHandler { if(options) options=false else leave() }
         Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically) {
-            IconButton(enabled = !saving,onClick = { leave() }) {
+            IconButton(enabled = !saving,onClick = { if(options) options=false else leave() }) {
                 Icon(painterResource(R.drawable.back),stringResource(R.string.back))
             }
             Text(stringResource(if (under != null) R.string.ten_layer else R.string.ten_inside),
@@ -389,28 +400,54 @@ internal fun FlipEditor(file: File,wall: Boolean,handwriting: Boolean,
     Surface(Modifier.align(Alignment.BottomCenter).safeDrawingPadding()
         .padding(horizontal = 12.dp,vertical = 12.dp).fillMaxWidth(),
         color = colors.surfaceContainerHigh,shape = MaterialTheme.shapes.extraLarge,shadowElevation = 3.dp) {
-        Column(Modifier.padding(horizontal = 6.dp,vertical = 2.dp),
+        Column(Modifier.animateContentSize(androidx.compose.animation.core.tween(140),alignment=Alignment.BottomCenter).padding(6.dp),
             horizontalAlignment = Alignment.CenterHorizontally) {
-            if (options && !playing) Brushes(pen) { pen = it; pan = false }
-            if (book.pages.size > 1) Surface(color = Color.Transparent) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+            val multiple = book.pages.size > 1
+            val addFrame: @Composable () -> Unit = {
+                IconButton(enabled = editable && book.pages.size < 3 && book.pages.all { it.isNotEmpty() },
+                    onClick = {
+                        onion = true
+                        pan = false
+                        options = false
+                        update(book.copy(pages = book.pages + listOf(emptyList<List<Offset>>())),book.pages.size)
+                    }) { Icon(painterResource(R.drawable.notes_add_frame),stringResource(R.string.ten_next)) }
+            }
+            // Share one accessory row. Keep editing actions at the bottom while switching.
+            if (options && !playing) {
+                Brushes(pen) { pen = it; pan = false }
+            } else if (book.pages.size > 1) Surface(
+                color=colors.surfaceContainer,shape=MaterialTheme.shapes.extraLarge
+            ) {
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly,
+                    verticalAlignment=Alignment.CenterVertically) {
                     book.pages.indices.forEach { i ->
-                        IconButton(onClick = { playing = false; index = i }) {
-                            Box(Modifier.size(32.dp).background(if (index == i) colors.primary else colors.surface,
-                                MaterialTheme.shapes.small),contentAlignment = Alignment.Center) {
-                                Text((i+1).toString(),color = if (index == i) colors.onPrimary else colors.onSurface)
+                        val label=stringResource(R.string.ten_frame_number,i+1,book.pages.size)
+                        IconButton(enabled=wall || !saving,onClick={ playing=false; index=i },
+                            modifier=Modifier.semantics { contentDescription=label; selected=index==i && !playing }) {
+                            val active=index==i && !playing
+                            val fill by androidx.compose.animation.animateColorAsState(
+                                if(active) colors.primary else colors.surfaceContainerHigh,
+                                animationSpec=androidx.compose.animation.core.tween(115),label="Frame selection")
+                            Box(Modifier.size(34.dp).background(fill,
+                                androidx.compose.foundation.shape.CircleShape),contentAlignment=Alignment.Center) {
+                                Text((i+1).toString(),style=MaterialTheme.typography.labelLarge,
+                                    color=if(active) colors.onPrimary else colors.onSurfaceVariant)
                             }
                         }
                     }
-                    if (book.playable()) IconButton(onClick = { options = false; playing = !playing }) {
+                    if(book.pages.size<3) addFrame()
+                    if (book.playable()) IconButton(enabled=wall || !saving,onClick={ playing = !playing }) {
                         Icon(painterResource(if (playing) R.drawable.pause else R.drawable.play),
                             stringResource(if (playing) R.string.ten_pause else R.string.ten_play))
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically) {
-                PenButton(pen,!pan,editable,{ pan = !pan; options = false },{ options = !options; pan = false })
+            if(options || multiple) Spacer(Modifier.height(4.dp))
+            Row(Modifier.fillMaxWidth(),
+                horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically) {
+                PenButton(pen,!pan,editable,{
+                    if(options) options=false else pan=!pan
+                },{ options = !options; pan = false })
                 IconButton(enabled = editable && undo.isNotEmpty(),onClick = {
                     redo.add(book to index)
                     val last = undo.removeAt(undo.lastIndex)
@@ -421,13 +458,11 @@ internal fun FlipEditor(file: File,wall: Boolean,handwriting: Boolean,
                     val last = redo.removeAt(redo.lastIndex)
                     applyPage(last.first,last.second)
                 }) { Icon(painterResource(R.drawable.notes_redo),stringResource(R.string.ten_redo)) }
-                IconButton(enabled = editable && book.pages.size < 3 && book.pages.all { it.isNotEmpty() },
-                    onClick = {
-                        onion = true
-                        pan = false
-                        options = false
-                        update(book.copy(pages = book.pages + listOf(emptyList<List<Offset>>())),book.pages.size)
-                    }) { Icon(painterResource(R.drawable.notes_add_frame),stringResource(R.string.ten_next)) }
+                if(options) {
+                    IconButton(onClick={ options=false }) {
+                        Icon(painterResource(R.drawable.check),stringResource(R.string.ten_done))
+                    }
+                } else if(!multiple) addFrame()
                 Box {
                     IconButton(enabled = editable,onClick = { options = false; menu = true }) {
                         Icon(painterResource(R.drawable.more_vert),stringResource(R.string.ten_frame_options))
@@ -464,7 +499,7 @@ internal fun FlipEditor(file: File,wall: Boolean,handwriting: Boolean,
 }
 
 @Composable
-internal fun InkLayer(file: File,revision: Int,modifier: Modifier,wall: Boolean = false) {
+internal fun InkLayer(file: File,revision: Long,modifier: Modifier,wall: Boolean = false) {
     val data by produceState<Book?>(null,file,revision) {
         value = withContext(inkDispatcher) { runCatching { readBook(file, wall) }.getOrNull() }
     }
@@ -473,17 +508,32 @@ internal fun InkLayer(file: File,revision: Int,modifier: Modifier,wall: Boolean 
     if (i < 0) return
     if (wall) Paper(book,i,true,modifier,preview = true)
     else BoxWithConstraints(modifier,contentAlignment=Alignment.Center) {
-        val ratio = book.ratio.takeIf { it>0f } ?: 1.55f
-        val frame = book.pages[i]
-        val b = frame.boundsOf(-2) ?: return@BoxWithConstraints
-        val target = maxWidth.value/maxHeight.value.coerceAtLeast(1f)
-        val scale = .88f/maxOf(.01f,(b.right-b.left)*ratio/target,b.bottom-b.top)
-        val fitted = remember(book,target) {
+        val w = maxWidth.value
+        val h = maxHeight.value
+        if (w <= 0f || h <= 0f || !w.isFinite() || !h.isFinite()) return@BoxWithConstraints
+        val screen = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+        val editorWidth = (screen - if (file.name == "ink") 28 else 0).coerceAtLeast(1).toFloat()
+        val (fitted, inkScale) = remember(book,w,h,editorWidth) {
+            val frame = book.pages[i]
+            val b = frame.boundsOf(-2) ?: return@remember null
+            val editorHeight = editorWidth / (book.ratio.takeIf { it > 0f } ?: 1.55f)
+            // Fit the whole nib, including ballpoint traces and wobble at the edges.
+            val margin = frame.maxOf { line ->
+                val pen = (line as? Stroke)?.pen ?: Pen()
+                pen.widthDp * (if (pen.kind == 6) 2.2f else 1f) +
+                    (if (book.wobble || pen.kind == 3) 2.6f else 0f)
+            }
+            val inkScale = minOf(1f, .94f*w/((b.right-b.left)*editorWidth + margin),
+                .94f*h/((b.bottom-b.top)*editorHeight + margin))
+            val sx = editorWidth * inkScale / w
+            val sy = editorHeight * inkScale / h
+            val cx = (b.left + b.right)/2
+            val cy = (b.top + b.bottom)/2
             book.copy(pages=listOf(frame.map { line -> line.restyle(line.map {
-                Offset(.5f+(it.x-(b.left+b.right)/2)*ratio/target*scale,.5f+(it.y-(b.top+b.bottom)/2)*scale)
-            }) }))
-        }
-        Paper(fitted,0,false,Modifier.fillMaxSize(),preview=true)
+                Offset(.5f + (it.x-cx)*sx, .5f + (it.y-cy)*sy)
+            }) })) to inkScale
+        } ?: return@BoxWithConstraints
+        Paper(fitted,0,false,Modifier.fillMaxSize().clipToBounds(),preview=true,inkScale=inkScale)
     }
 }
 
@@ -542,9 +592,9 @@ private fun TouchPaper(data: Book,index: Int,playing: Boolean,enabled: Boolean,m
     val choose by rememberUpdatedState(selected)
     val c = LocalContext.current
     val accent = MaterialTheme.colorScheme.primary
-    val live = remember { mutableStateListOf<Offset>() }
+    val live = remember(index,playing,enabled) { mutableStateListOf<Offset>() }
     var pick by remember(index,playing,enabled) { mutableIntStateOf(-1) }
-    var moving by remember { mutableStateOf<Frame?>(null) }
+    var moving by remember(index,playing,enabled) { mutableStateOf<Frame?>(null) }
     val frame = moving ?: data.pages[index]
     val visible = if (moving == null) data else data.copy(pages = data.pages.mapIndexed { i,p -> if (i == index) frame else p })
     Box(modifier.clipToBounds().pointerInput(index,enabled,playing,pen) {
@@ -638,9 +688,9 @@ private fun TouchPaper(data: Book,index: Int,playing: Boolean,enabled: Boolean,m
             } finally { live.clear(); moving = null }
         }
     }) {
-        if(!behind) content()
-        Paper(visible,index,playing,Modifier.matchParentSize(),Stroke(live,pen),onion)
-        if(behind) content()
+        // Keep text focus and composition identity when ink switches sides.
+        content()
+        Paper(visible,index,playing,Modifier.matchParentSize().zIndex(if(behind) -1f else 0f),Stroke(live,pen),onion)
         val b = frame.boundsOf(pick)
         if (b != null && !playing) Canvas(Modifier.matchParentSize()) {
             val a = Offset(b.left*size.width,b.top*size.height)
@@ -656,6 +706,7 @@ private fun TouchPaper(data: Book,index: Int,playing: Boolean,enabled: Boolean,m
 
 internal class PageInk(private val file: File) {
     private var book by mutableStateOf<Book?>(null)
+    fun snapshot(): Book? = book
     private val history = mutableStateListOf<Book>()
     private var edited = false
     val canUndo get() = history.isNotEmpty()
@@ -708,4 +759,48 @@ internal class PageInk(private val file: File) {
             changed()
         },content = content)
     }
+}
+
+
+// Parallel ink tracks follow the hand. Repainting the same stroke preserves its texture.
+internal fun androidx.compose.ui.graphics.drawscope.DrawScope.drawBallpoint(
+    points:List<Offset>, ink:Color, gradient:androidx.compose.ui.graphics.Brush?, width:Float
+) {
+    if(points.size<2 || width<=0f) return
+    val core=androidx.compose.ui.graphics.Path()
+    val edge=androidx.compose.ui.graphics.Path()
+    val flecks=androidx.compose.ui.graphics.Path()
+    var distance=0f
+    var last=points.first()
+    var side=last
+    for(i in points.indices) {
+        val p=points[i]
+        val d=points[minOf(i+1,points.lastIndex)]-points[maxOf(0,i-1)]
+        distance+=(p-last).getDistance()/width
+        val normal=Offset(-d.y,d.x)/d.getDistance().coerceAtLeast(.001f)
+        val grain=kotlin.math.sin(distance*.83f)
+        val rail=p+normal*(width*(.54f+.065f*grain))
+        val other=p-normal*(width*.48f)
+        if(i==0) {
+            core.moveTo(p.x,p.y)
+            edge.moveTo(rail.x,rail.y)
+        } else {
+            core.lineTo(p.x,p.y)
+            edge.lineTo(rail.x,rail.y)
+            val tip=side+(other-side)*(.68f+.29f*grain)
+            flecks.moveTo(side.x,side.y)
+            flecks.lineTo(tip.x,tip.y)
+        }
+        last=p
+        side=other
+    }
+    fun track(path:androidx.compose.ui.graphics.Path, scale:Float, opacity:Float) {
+        val stroke=androidx.compose.ui.graphics.drawscope.Stroke(width*scale,cap=StrokeCap.Round,
+            join=androidx.compose.ui.graphics.StrokeJoin.Round)
+        if(gradient==null) drawPath(path,ink,alpha=opacity,style=stroke)
+        else drawPath(path,gradient,alpha=opacity,style=stroke)
+    }
+    track(core,.76f,.88f)
+    track(edge,.27f,.58f)
+    track(flecks,.23f,.44f)
 }

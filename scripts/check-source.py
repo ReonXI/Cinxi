@@ -295,7 +295,7 @@ print('Beta 10 number checks, branding, ringtone editor, sketch limits, game and
 # Beta 11. Check the actual dispatch table and both reservation points.
 routes = single("SpecialSequence")
 targets = dict(re.findall(r'"([*#0-9]+)" -> (-?[0-9]+)',routes))
-assert targets == {"*#24694":"-1","*#24694*1":"0","*#24694*2":"1","*#24694*3":"2"}
+assert targets == {"*#24694":"-1","*#24694*1":"0","*#24694*2":"1","*#24694*3":"2","*#24694*4":"3"}
 assert "if (!implied && !code.endsWith('#')) return null" in routes
 dial = single('DialerScreen')
 assert 'if (!restricted && special == true && number == "#")' in dial
@@ -413,7 +413,7 @@ print('Beta 20 recording-only cards and separate Cinxi notices checked.')
 
 # Beta 21
 assert 'ten_movebar' not in ink and 'R.drawable.notes_add_frame' in ink and 'R.drawable.notes_add_frame' in notes
-assert '!wall && data.optBoolean("wobble")' in ink and ink.count('readBook(file, wall)') == 2
+assert '!wall && data.optBoolean("wobble")' in ink and ink.count('readBook(file, wall)') == 3 and 'fun validateNoteDrawing(' in ink
 assert 'style.kind == 3' in ink and 'Text(if(active || position' not in voice_card
 assert 'onLongClickLabel=stringResource(R.string.voice_rate21)' in voice_card
 print('Beta 21 wall brush, frame controls and recording card source checks passed.')
@@ -423,7 +423,7 @@ objects=single('NoteObjects')
 palette=single('NoteColors')
 styles=single('NoteType')
 assert 'clips=clips.toList()' in notes and 'json.readClips(dir)' in notes
-assert 'page.clips.map { it.id }' in notes and 'note.clips.map { it.id }' in notes
+assert 'clips.map { it.id }' in notes.split('private fun Note.archiveParts()',1)[1].split('private fun Note.inventory',1)[0] and 'note.clips.map { it.id }' in notes
 assert 'ids.add(id)' in objects and 'voice_[a-f0-9]{32}' in objects
 archive_path=re.search(r'val pattern = Regex\("([^"]+)"\)',notes)[1]
 folder='12345678-1234-1234-1234-123456789abc/'
@@ -488,7 +488,7 @@ assert 'PreferencesKeys.STARS' not in single('UserPreferences').split('val starr
 assert 'rememberAuthenticationLauncher' in single('AppLockScreen') and 'ACTION_APPLICATION_DETAILS_SETTINGS' not in single('AppLockScreen')
 assert 'AuthenticationResult.Success' in single('SettingsPrivacy')
 assert 'moving = draft' in ink and 'draft.eraseAt' in ink and 'pen.kind >= 4' in ink
-assert 'marks.edited' in notes and 'page.photoFiles()' in notes and 'note.photoFiles()' in notes
+assert 'marks.edited' in notes and 'photoFiles() + clips.map' in notes and 'note.photoFiles()' in notes
 assert 'AlarmClock.ACTION_SET_ALARM' in single('NoteAlarms') and 'stamps=json.readStamps()' in notes
 assert 'zoned.toLocalDateTime() == chosen' in single('ScheduleMessageDialog')
 assert 'timePickerState.hour >= localTime.hour' not in single('ScheduleMessageDialog')
@@ -567,7 +567,364 @@ print('Beta 22.80 alarm deadlines, inline history links and in-place cut wiring 
 assert 'CalendarChip(' not in history80 and 'EventChip(' not in history80
 assert 'openCalendarDraft(context,draft)' in history80 and 'Text(message,' in history80
 assert 'wobbleAt(' in ink and 'sample.wobbleAt(' in picker79
-assert 'for(k in listOf(0,6,1,2,3))' in picker79 and 'for(k in listOf(5,4))' in picker79
+assert 'for(k in listOf(0,6,1,2,3))' in picker79 and 'val next=if(pen.kind==5) 4 else 5' in picker79
 assert 'weight=(pen.weight+1)%3' in picker79 and 'onLongClick={open=true}' in picker79
 assert 'ToolSilhouette(pen.kind' in styles and 'PenButton(pen,drawOver' in notes
 print('Beta 22.81 inline history, brush animation, toolbar and size controls checked.')
+
+# Notes 22.82
+assert 'if(!pen.erasing) QuickColors' not in picker79
+assert 'QuickColors(pen.tone,useFavorites=true)' in picker79 and 'QuickColors(' not in picker79.split('fun Brushes(')[1].split('fun defaultNotePen')[0]
+assert 'Trace(kind,tint,compact=true)' in picker79 and 'leadingIcon={ToolSilhouette' not in picker79
+assert 'colorOnly=true' in notes and 'QuickColors(textTone,textTool=true' in styles
+assert 'it.copy(color=0,tone=tone)' in styles and 'runs.applyStyle(a,b,base,change)' in styles
+assert 'if(ring || textTool || useFavorites)' in palette
+print('Beta 22.82 colour controls and wobbly icon wiring checked.')
+
+# 22.83 shared colour gestures and inline reading controls
+assert 'if(textTool || ring)' in palette and 'onLongClick={pickerVisible=true}' in palette
+assert 'InkColors(pen)' in notes and 'Brushes(pen,showColors=false)' in notes
+assert 'kind=next,previousInk=lastInk' in picker79
+assert 'NoteTimeline(text,marks,links,runs,timeSearch)' in notes and 'list.scrollToItem(index)' in history80
+assert 'folded[i]=!collapsed' in history80 and 'detectTransformGestures' in notes
+assert 'R.drawable.ci_no_time83' in single('CallLogItem') and 'R.string.seconds83' in single('PhoneMappers')
+print('Beta 22.83 tool, reading and call label wiring checked.')
+
+# 22.87. Service codes use explicit assignments, never the ordinary call default.
+resolver=launcher.split('private suspend fun resolvePhoneAccountHandle',1)[1].split('private fun fetchSimChoices',1)[0]
+assert resolver.index('if (useOverride)') < resolver.index('if (service) return HandleResolution.AskUser') < resolver.index('if (accounts.size <= 1)') < resolver.index('getDefaultPhoneHandle()')
+assert 'if (service) throw SecurityException()' in resolver
+assert 'telecomManager.handleMmi(number, phoneAccountHandle)' in launcher and 'telecomManager.handleMmi(number)' not in launcher
+assert 'if(service) CallTrigger.EXPLICIT' in single('ContactInfos')
+assert 'if(service) R.string.guest_sim' in single('CinxiContacts')
+assert 'if (singleName)' in single('EditContactScreen') and 'field.text.replaceRange' in single('EditContactScreen')
+assert 'if(!recording) typeKey()' in notes and 'PenButton(pen,drawOver,!frozen,startDrawing,startDrawing)' in notes
+assert 'ci_cancel_dial' not in single('Discover') and 'ci_cancel_dial' not in single('CallLogItem')
+assert 'CallProbe85' not in single('CallService') and 'ProbeDialog85' not in single('SettingsScreen')
+print('Beta 22.87 SIM routing, contact fields, drawing controls and diagnostics retirement checked.')
+
+# 22.88. Preserve saved phone-account keys while showing slots in Contacts.
+slots=single('CinxiContacts').split('private val LocalContactRoutes')[1].split('fun AddContactNote(')[0]
+assert 'componentName.flattenToString() + "|" + id' in slots and 'handle.routeKey() to card?.slot' in slots
+assert 'card?.slot' in slots and 'card?.name' not in slots and 'account.label' not in slots
+assert 'stringResource(R.string.b6_sim,slot)' in slots and 'stringResource(R.string.b6_sim,choice)' in slots
+assert 'assignedOnly=!service' in single('ContactInfos') and 'val carrier =' in single('ContactInfos')
+assert (src/'app/navigation/Navigation.kt').read_text().count('useSlots = true') == 2
+assert 'slot != null -> stringResource(R.string.b6_sim,slot)' in single('SimPickerDialog')
+assert 'noBackupFilesDir, "TEMP_CALL_PROBE_85.json")).delete()' in single('CinxiApplication')
+print('Beta 22.88 contact SIM labels, picker and cache cleanup wiring checked.')
+
+rec89 = single('CallRecorderButton')
+assert 'ci13_consent' not in rec89 and 'AlertDialog' not in rec89
+assert all(t in rec89 for t in ['checkSelfPermission(Manifest.permission.RECORD_AUDIO)', 'permission.launch(', 'R.string.ci13_stop', 'Lifecycle.Event.ON_PAUSE'])
+note89 = single('Notebook')
+assert 'quickVoice.renameTo' not in note89
+assert note89.index('check(matchesQuickVoice(source, temp))') < note89.index('check(!live.exists() && temp.renameTo(live))') < note89.index('check(matchesQuickVoice(source, live))') < note89.index('check(source.delete())')
+assert 'quickName.matches(it.name)' in note89 and 'saveVoice(source)' in note89
+editor89 = single('EditContactScreen')
+assert editor89.count('SaveEditedContact(prepared') == 2 and 'rememberLineChecks(prepared,' in editor89
+assert 'if (!serviceMode || phone.number in originals)' in editor89
+assert 'fun serviceDraft(' in single('LineChecks')
+print('Beta 22.89 manual microphone, quick voice publication order and both service-code save paths checked.')
+
+# 22.90. A number maps to a stable account key even if its SIM moves.
+assert slots.count("repository.simLookup()") == slots.count("repository.fetchPhoneHandles()") == 1
+assert 'repository.' not in slots.split('fun NumberSim(')[1]
+assert 'ContactSimScope {' in single('ContactDetailsScreen')
+assert 'LifecycleResumeEffect' in slots and 'removeOnSubscriptionsChangedListener' in slots
+assert 'ambiguous[choice] == 1' in slots and 'SimRecovery' in slots
+assert 'rows.count { it.slot == sim.slot } == 1' in single('SimPickerDialog')
+assert 'sim.handle.routeKey()' in single('SimPickerDialog')
+assert 'R.string.assigned90' in editor89 and 'saveNumberAccount(' not in editor89
+assert 'category == "auto" && !state.rawContact.company.isNullOrBlank()' in editor89
+assert 'accounts.singleOrNull' in resolver
+assert launcher.count('phoneAccountHandle !in telecomManager.callCapablePhoneAccounts.orEmpty()') >= 3
+assert launcher.split('private fun fetchSimChoices()',1)[1].count('simsRepository.simLookup()') == 1
+print('Beta 22.90 shared contact SIM lookups, routing safeguards and editor preview checked.')
+
+# Synthetic account model. No calls or Android provider access.
+def check_account_scenarios():
+    a, b = 'demo/sim|a', 'demo/sim|b'
+    routes = set()
+    def assign(code, account):
+        prefix = code + '|'
+        routes.difference_update([r for r in routes if r.startswith(prefix)])
+        if account is not None:
+            routes.add(prefix + account)
+    def resolve(code, slots):
+        prefix = code + '|'
+        saved = [r[len(prefix):] for r in sorted(routes) if r.startswith(prefix)]
+        if len(saved) == 1 and saved[0] in slots:
+            return saved[0], slots[saved[0]]
+        return None
+    def usable(slots):
+        return {k for k,v in slots.items() if list(slots.values()).count(v) == 1}
+    assign('*100#', a)
+    assign('*101#', b)
+    assert resolve('*100#',{a:1,b:2}) == (a,1)
+    assert resolve('*100#',{b:1,a:2}) == (a,2)
+    assert resolve('*100#',{b:1}) is None
+    assert resolve('*101#',{}) is None
+    assert usable({a:None,b:2}) == {a,b}
+    assert usable({a:None,b:None}) == usable({a:1,b:1}) == set()
+    assign('*100#', b)
+    assert resolve('*100#',{a:1,b:2}) == (b,2)
+    assign('*100#',None)
+    assert resolve('*100#',{a:1,b:2}) is None and resolve('*101#',{a:1,b:2}) == (b,2)
+    routes.add('*101#|' + a)
+    assert resolve('*101#',{a:1,b:2}) is None
+check_account_scenarios()
+print('Synthetic dual-SIM routing and slot ambiguity model passed.')
+
+recovery91 = notes.split('private fun recoverPage(',1)[1].split('private fun recoverPages(',1)[0]
+assert recovery91.index('checkedPage(live,') < recovery91.index('rollback.deleteRecursively()')
+assert recovery91.index('checkedPage(rollback)') < recovery91.index('live.renameTo(') < recovery91.index('rollback.renameTo(live)')
+assert 'it.list()?.isEmpty() == true' in notes
+archive91 = notes.split('private fun archive(',1)[1].split('finally { staging.deleteRecursively()',1)[0]
+assert 'entry.extra = noteExtra(inventory)' in archive91 and 'entry.noteSizes()' in archive91
+assert archive91.index('checkedPage(it,inventories[it.name])') < archive91.index('it.renameTo(dest)') < archive91.index('wall.renameTo(targetWall)')
+assert 'checkedPage(live, inventory)' in notes and 'File(page.dir,".pending").writeText' in notes
+print('Beta 22.91 rollback validation, draft retention and Notes ZIP publication order checked.')
+
+# Run the DAO statements against synthetic rows in SQLite without opening app storage.
+import sqlite3
+dao92 = single('ConversationSettingsDao')
+def sql92(name):
+    return re.search(r'@Query\("([^"]+)"\)\s+suspend fun '+name+r'\(', dao92)[1]
+assert '@Transaction\n    suspend fun moveLinkedDraft' in dao92
+def move92(db, source, dest, text, fail=False):
+    args = dict(source=source, destination=dest, body=text)
+    with db:
+        db.execute(sql92('insertIfMissing'), dict(threadId=dest))
+        if db.execute(sql92('claimEmptyDraft'),args).rowcount != 1:
+            return False
+        if fail:
+            raise RuntimeError('interrupted move')
+        assert db.execute(sql92('clearIfUnchanged'),dict(threadId=source,body=text)).rowcount == 1
+        return True
+db92 = sqlite3.connect(':memory:')
+db92.execute("CREATE TABLE conversationsettingsentity(threadId INTEGER PRIMARY KEY, draft TEXT NOT NULL, wallpaper TEXT, wallpaperBlurIntensity INTEGER, color INTEGER)")
+with db92:
+    db92.executemany("INSERT INTO conversationsettingsentity VALUES (?,?,?,2,4)",[(1,'test','paper'),(2,'typing','blue'),(3,'','green')])
+def rows92():
+    return list(db92.execute('SELECT * FROM conversationsettingsentity ORDER BY threadId'))
+before92=rows92()
+assert not move92(db92,1,2,'test') and rows92()==before92
+assert not move92(db92,1,3,'stale') and rows92()==before92
+try:
+    move92(db92,1,4,'test',True)
+except RuntimeError:
+    assert rows92()==before92
+else:
+    raise AssertionError('missing rollback')
+assert move92(db92,1,3,'test')
+assert rows92()==[(1,'','paper',2,4),before92[1],(3,'test','green',2,4)]
+assert not move92(db92,1,3,'test')
+assert move92(db92,3,4,'test') and rows92()[-1]==(4,'test','',0,-1)
+assert db92.execute("SELECT COUNT(*) FROM conversationsettingsentity WHERE draft='test'").fetchone()==(1,)
+db92.close()
+vm92=single('BottomBarViewModel')
+assert 'moveLinkedDraft(source, threadId, text)' in vm92 and 'upsertDraft(' not in vm92
+assert 'viewModel.draftToSave()' in bar and 'readOnly = !editing' in bar
+assert 'listState.firstVisibleItemScrollOffset == 0' in detail8 and 'heights.size > 160' in detail8
+assert 'if (!launchConsumed && initialIntent.action == Intent.ACTION_CALL)' in single('CallActivity')
+assert 'number == state.number' in single('CallingViewModel')
+retry92=single('CuteTelephonyManager')
+assert 'if (claimed != 1)' in retry92 and 'retries.remove(row.toString())' in retry92
+print('Beta 22.92 SQLite draft conflicts, rollback, repeat and theme preservation passed. Retry, scroll and return guards checked in source.')
+
+# 22.93. The card composable reads prepared metadata. Keep file probes in loadCards.
+grid93 = notes.split('gridItems(visibleNotes',1)[1].split('if(wallRecording) Box',1)[0]
+assert not any(token in grid93 for token in ['.exists()', '.isFile', '.lastModified()'])
+assert 'readNote(it).forWall()' in notes and 'remember(notes, starredOnly, query)' in notes
+assert 'gridMedia' not in notes.split('fun save() {',1)[1].split('private fun readNote',1)[0]
+assert 'if (note.gridMedia.overlayTime != null' in grid93
+assert 'dockMotion.tools(drawOver)' in notes and 'animateContentSize' not in notes
+assert 'TextDirection.Ltr' in editor89 and 'isolatedNumber(check.value)' in editor89
+assert 'style.widthDp.dp.toPx() * inkScale' in ink
+assert 'editorWidth * inkScale / w' in ink and 'editorHeight * inkScale / h' in ink
+# Model the fit for a point, horizontal, vertical, diagonal and full-page marks.
+from math import isclose
+cases93=0
+for source93,ratio93,w93,h93 in [(332,.5,122,68),(360,1.55,145,68),(640,2.4,280,142)]:
+    for dx93,dy93 in [(0,0),(.9,0),(0,.9),(.25,.4),(1,1)]:
+        for kind93,base93 in [(0,3.2),(1,11),(2,1.5),(3,3.2),(6,1.15)]:
+            for weight93 in [.58,1,1.7]:
+                margin93 = base93*weight93*(2.2 if kind93==6 else 1)+(2.6 if kind93==3 else 0)
+                wide93 = dx93*source93+margin93
+                tall93 = dy93*source93/ratio93+margin93
+                scale93 = min(1,.94*w93/wide93,.94*h93/tall93)
+                assert wide93*scale93 <= .94*w93+1e-6 and tall93*scale93 <= .94*h93+1e-6
+                assert isclose((source93*scale93/w93)*w93/source93,scale93)
+                assert isclose((source93/ratio93*scale93/h93)*h93*ratio93/source93,scale93)
+                cases93+=1
+print('Beta 22.93 Notes card reads, toolbar and RTL checks passed with',cases93,'thumbnail geometry model cases.')
+
+# Shared menus and recipient search
+sort94 = single('SortingDropdownMenu')
+assert 'selected = current' in sort94 and 'stateDescription =' in sort94
+assert 'overflowIndicator' not in sort94 and 'weight(1f).height(48.dp)' in sort94
+assert 'activeFilter =' in single('ContactsScreen') and 'activeFilter =' in single('CallLogsScreen')
+accounts94 = single('ContactsViewModel')
+assert 'ALL_ACCOUNTS' not in accounts94 and 'put(null, it.size)' in accounts94
+assert 'account ?: stringResource(R.string.all_accounts94)' in single('ContactsScreen')
+assert 'accountFilter.value = action.accountName' in accounts94
+assert 'CallLogsFilter.entries.forEach' in single('CallLogsScreen')
+recipient94 = single('SimpleSearchbar')
+for action94 in ('navigationButton?.invoke()', 'fab?.invoke()', 'textFieldState::clearText'):
+    assert recipient94.count(action94) == 1
+print('Beta 22.94 shared filters, sort state and recipient search source checks passed.')
+
+# Returning to settings and reading attachments
+assert 'if (query != previousQuery)' in single('SettingsScreen')
+preview95 = single('ReadyToSendAttachment')
+assert 'isImage(context)' not in preview95 and 'isVideo(context)' not in preview95
+assert preview95.count('getType(attachment)') == 1
+assert preview95.index('Dispatchers.IO') < preview95.index('getType(attachment)') < preview95.index('getMMSSize(attachment)')
+assert 'takeIf { it >= 0 }' in preview95 and 'onClick = onRemoveAttachment' in preview95
+audio95 = single('AudioAttachment')
+assert audio95.index('fun togglePlayback()') < audio95.index('ExoPlayer.Builder') < audio95.index('current.prepare()') < audio95.index('current.play()')
+assert 'onDispose { player?.release() }' in audio95 and 'rotation.animateTo' not in audio95
+assert 'Player.STATE_ENDED) current.seekTo(0)' in audio95 and 'onPlayerError' in audio95
+assert 'withContext(Dispatchers.IO) { context.contentResolver.getType(details.uri) }' in single('MmsBubble')
+vcf95 = single('Extensions').split('fun Uri.getVcfName',1)[1].split('// Source',1)[0]
+assert 'CharArray(65537)' in vcf95 and 'while (used < chars.size)' in vcf95 and 'take(256)' in vcf95
+print('Beta 22.95 settings return, attachment preview, vCard limit and audio lifecycle source checks passed.')
+
+# Conversation ownership, delayed results and linked-thread ordering.
+screen96 = single('ConversationDetailsScreen')
+vm96 = single('ConversationDetailsViewModel')
+assert 'active.compareAndSet(session, null)' in single('MessageNotificationManager')
+assert 'snapshot.items.isNotEmpty()' in screen96 and 'Lifecycle.Event.ON_RESUME ->' in screen96
+assert 'Lifecycle.Event.ON_CREATE' not in screen96 and 'ActiveThreadId.leave(session)' in screen96
+assert 'ConversationActions.ClearThreadNotifications' not in vm96
+read96 = vm96.split('is ConversationActions.MarkAsRead ->',1)[1].split('is ConversationActions.SendMessage',1)[0]
+assert read96.index('markConversationAsRead(id)') < read96.rindex('ActiveThreadId.owns(session)') < read96.index('clearThreadNotifications(id)')
+assert 'matchIndex in 0 until totalCount' in screen96 and 'lastJump == destination' in screen96
+assert 'if (search.currentMatch == null) 0' in single('ConversationSearchTopBar')
+assert 'SideEffect {' not in single('ConversationSearchTopBar')
+assert 'val messages = ids.flatMap' in single('ThreadMessagesPagingSource')
+assert 'retain(image)' in single('ImageAttachment') and 'onDispose { exoPlayer.removeListener(listener) }' in single('VideoAttachment')
+# Stable date ordering must match the full linked index at every page boundary.
+from itertools import permutations
+rows96 = {1:[90,80,50,50,10], 2:[100,90,50,20], 3:[100,80,70,50,10]}
+cases96 = 0
+for ids96 in permutations(rows96):
+    index96 = sorted([(date,t,i) for t in ids96 for i,date in enumerate(rows96[t])],key=lambda r:-r[0])
+    for start96 in range(len(index96)):
+        for limit96 in (1,2,3,5,8,24):
+            window96 = index96[start96:start96+limit96]
+            loaded96 = []
+            for t in ids96:
+                offsets96 = [r[2] for r in window96 if r[1]==t]
+                if offsets96:
+                    loaded96.extend((rows96[t][i],t,i) for i in range(offsets96[0],offsets96[0]+len(offsets96)))
+            assert sorted(loaded96,key=lambda r:-r[0]) == window96
+            cases96 += 1
+print('Beta 22.96 notification, search and rotation source checks passed with',cases96,'linked paging model cases.')
+
+# Run the new conditional writes from Room directly on disposable SQLite rows.
+db97 = sqlite3.connect(':memory:')
+db97.execute("CREATE TABLE conversationsettingsentity(threadId INTEGER PRIMARY KEY, draft TEXT NOT NULL, wallpaper TEXT, wallpaperBlurIntensity INTEGER, color INTEGER)")
+def write97(name, **params):
+    return db97.execute(sql92(name), params).rowcount
+for id97 in (7, 8, -1):
+    write97('insertIfMissing',threadId=id97)
+assert write97('replaceDraft',threadId=7,expected='',draft='first') == 1
+assert write97('replaceWallpaper',id=7,expected='',replacement='old') == 1
+assert write97('replaceDraft',threadId=7,expected='first',draft='أهلا 🌙') == 1
+assert write97('replaceDraft',threadId=7,expected='first',draft='') == 0
+assert write97('replaceDraft',threadId=7,expected='',draft='share') == 0
+assert write97('updateColor',id=7,color=99) == 1
+assert write97('replaceWallpaper',id=7,expected='old',replacement='new') == 1
+assert write97('replaceWallpaper',id=7,expected='old',replacement='') == 0
+assert write97('updateBlur',id=7,expected='old',blur=88) == 0
+assert write97('updateBlur',id=7,expected='new',blur=3) == 1
+assert db97.execute('SELECT * FROM conversationsettingsentity WHERE threadId=7').fetchone()==(7,'أهلا 🌙','new',3,99)
+assert write97('replaceDraft',threadId=7,expected='أهلا 🌙',draft='') == 1
+assert db97.execute('SELECT COUNT(*) FROM conversationsettingsentity WHERE draft=? AND wallpaper=?',('','')).fetchone()==(2,)
+db97.close()
+assert 'writes.withLock' in vm92 and 'saveDraftIfUnchanged' in vm92 and 'delay(500)' in vm92
+assert 'Lifecycle.Event.ON_PAUSE' in bar and 'viewModel.checkpoint(restored, committed)' in bar
+assert '(it.attachments + uris).distinct()' in vm92
+theme97 = single('ThemingViewModel')
+assert theme97.index('decodeFile(staged.path') < theme97.index('conversationSettingsDao.replaceWallpaper') < theme97.index('wallpaperReferences') < theme97.index('old.delete()')
+assert 'Screen.Conversations, Screen.ConversationDetails(thread)' in single('Navigation')
+print('Beta 22.97 SQLite draft and theme conflicts passed. Recovery, picker and cold notification wiring checked.')
+
+# Every maintainer handoff must also run check-patch.py with the intended ZIP.
+current_patch = 102
+build98 = (root/'app/build.gradle.kts').read_text()
+assert f'versionName = "1.0.0-cinxi-beta.22.{current_patch}"' in build98
+assert re.findall(r"(?m)^\s*versionCode\s*=\s*(\d+)\s*$", build98) == [str(current_patch)]
+assert 'Text(BuildConfig.VERSION_NAME,' in single('SettingsScreen')
+sent98 = single('SmsSentReceiver')
+assert sent98.index('token != current') < sent98.index('done.size < count') < sent98.index('resolver.update(')
+assert 'SmsSentReceiver.beginAttempt(' in single('CuteTelephonyManager')
+assert 'synchronized(SmsSentReceiver.attemptLock)' in single('DeliveryReportsReceiver')
+# All orderings of success, failure and duplicate callbacks for three parts.
+from itertools import product
+def accept98(state, attempt, index, ok):
+    active, parts, status = state
+    if active != attempt or index not in range(3):
+        return state
+    if not ok:
+        return None, set(), 'failed'
+    parts = parts | {index}
+    return (None, set(), 'sent') if len(parts)==3 else (active, parts, 'outbox')
+cases98 = 0
+for order98 in permutations(range(3)):
+    for results98 in product((False, True), repeat=3):
+        state98 = ('new',set(),'outbox')
+        for i98, part98 in enumerate(order98):
+            assert accept98(state98,'old',part98,False) == state98
+            state98 = accept98(state98,'new',part98,results98[part98])
+            assert accept98(state98,'new',part98,results98[part98]) == state98
+            if i98 < 2:
+                assert state98[2] != 'sent'
+        assert state98[2] == ('sent' if all(results98) else 'failed')
+        cases98 += 1
+print('Beta 22.98 About and SMS wiring checked with',cases98,'multipart callback model cases.')
+
+# 22.99 Keep the outgoing icon meaningful even when adjacent rows are grouped.
+logs99 = single('CallLogsRepository')
+assert 'if (duration != 0L) return type' in logs99 and 'date until date + 1000L' in logs99
+assert '(durationA > 0L) == (cursor.getLong(columns.duration) > 0L)' in logs99
+assert 'details.connectTimeMillis > 0' in single('InCallRepository')
+assert 'drawBallpoint(points,ink' in picker79 and 'else if(style.kind==6) drawBallpoint(' in ink
+assert 'if(!behind) content()' not in ink and 'zIndex(if(behind)' in ink
+assert 'LaunchedEffect(openKeyboard,drawOver' in notes and 'onImport={ audio.launch' in notes
+assert all('Modifier.panelEntrance()' in file for file in (notes,picker79,single('NoteMedia')))
+assert 'onLongClick={ frames=true }' in notes and 'onLongClick={ options=true }' in single('NoteMedia')
+print('Beta 22.99 outgoing groups, keyboard handoff, ink and menus checked.')
+
+# 22.100 Both hidden games stay isolated from phone and note storage.
+typing100 = single('TapType')
+trace100 = single('TracePage')
+assert 'digit in 1..4' in games and 'digit <= 4' in dial and '(1..4).any' in routes
+assert 'TapTypeCard(' in games and 'pad.typing?.practice!=true' in games
+assert 'putBoolean(INTRO,true)' in typing100 and 'if(!practice) right++' in typing100
+assert 'celebrate=false; practice=false; begin()' in typing100 and 'MelonBurst()' in typing100
+assert all(x not in typing100 for x in ('CallLauncher','ACTION_CALL','textFieldState'))
+assert 'TracePage { tracing=false }' in notes and notes.count('tracing=true') == 1
+assert 'DialCat(' in trace100 and 'gradeTrace(shape,strokes)' in trace100
+assert 'contrast(colors.primary)>=4.5f' in trace100
+assert all(x not in trace100 for x in ('File(', 'editPage(', 'MixedPage(', 'ACTION_CALL'))
+strings100={n.get('name'):n.text for n in ET.parse(res/'values/strings.xml').getroot().findall('string')}
+words100=strings100['dial_type_words'].lower().split()
+intro100=strings100['dial_type_intro'].lower().strip()
+keys100=re.search(r'private val keys = listOf\((.*?)\)',typing100).group(1)
+keys100=re.findall(r'"([^"]*)"',keys100)
+assert len(keys100)==10 and len(set(words100))==len(words100)>=80 and intro100
+for word in words100+[intro100]:
+    taps100=[next((i,row.index(ch)+1) for i,row in enumerate(keys100) if ch in row) for ch in word]
+    assert ''.join(keys100[i][n-1] for i,n in taps100)==word
+print('Beta 22.100 game isolation and keypad spelling checks passed for the intro and',len(words100),'words.')
+
+# Public checks also run on a checkout without the private guide.
+public_doc = (root/'release.md').read_text(encoding='utf-8')
+assert f'**Current source** `1.0.0-cinxi-beta.22.{current_patch}` · versionCode {current_patch}' in public_doc
+assert public_doc.count(f'### Patch {current_patch} · ') == 1
+assert '## Release checklist' in public_doc and 'release.md#release-checklist' in readme
+assert not re.search(r'(?:href="|\()(?:AGENTS|CINXI|CINXI_RELEASE|cinxip)\.md', readme, re.I)
+print('Public guide, Android version and checklist agree.')

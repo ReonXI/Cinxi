@@ -29,8 +29,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroup
@@ -40,21 +38,16 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
@@ -76,7 +69,6 @@ import com.sosauce.nekobites.animations.bouncySpec
 @Composable
 fun CallBottomBar(
     onCallAction: (CallAction) -> Unit,
-    scratchpad: TextFieldState,
     callUiState: CallingState,
     addCallOpen: Boolean,
     onAddCallOpenChange: (Boolean) -> Unit
@@ -146,38 +138,6 @@ fun CallBottomBar(
             .padding(bottom = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        AnimatedVisibility(
-            visible = !isEnded,
-            modifier = Modifier.align(Alignment.CenterHorizontally)
-        ) {
-            ToggleButton(
-                checked = paneContent == DialerPaneContent.SCRATCHPAD,
-                onCheckedChange = {
-                    paneContent = if (paneContent != DialerPaneContent.SCRATCHPAD) {
-                        DialerPaneContent.SCRATCHPAD
-                    } else {
-                        DialerPaneContent.NOTHING
-                    }
-                },
-                colors = ToggleButtonDefaults.colors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    checkedContainerColor = MaterialTheme.colorScheme.primary,
-                    checkedContentColor = MaterialTheme.colorScheme.onPrimary
-                )
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.draw),
-                    contentDescription = null,
-                    modifier = Modifier.size(ButtonDefaults.SmallIconSize)
-                )
-                Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-                Text(
-                    text = stringResource(R.string.notes),
-                    style = MaterialTheme.typography.labelLargeEmphasized
-                )
-            }
-        }
         AnimatedContent(
             targetState = if (isEnded) DialerPaneContent.NOTHING else paneContent,
             transitionSpec = {
@@ -193,7 +153,7 @@ fun CallBottomBar(
         ) { target ->
             when (target) {
                 DialerPaneContent.NOTHING -> Unit
-                DialerPaneContent.DIALPAD, DialerPaneContent.AUDIO_SWITCHER, DialerPaneContent.SCRATCHPAD -> {
+                DialerPaneContent.DIALPAD, DialerPaneContent.AUDIO_SWITCHER -> {
                     Surface(
                         shape = MaterialTheme.shapes.extraLarge,
                         color = MaterialTheme.colorScheme.surfaceContainer,
@@ -201,6 +161,7 @@ fun CallBottomBar(
                     ) {
                         Box(Modifier.padding(12.dp)) {
                             when (target) {
+                                DialerPaneContent.NOTHING -> Unit
                                 DialerPaneContent.DIALPAD -> Dialpad(
                                     onSendTone = { onCallAction(CallAction.StartTone(it)) },
                                 )
@@ -212,7 +173,6 @@ fun CallBottomBar(
                                     onDismiss = { paneContent = DialerPaneContent.NOTHING }
                                 )
 
-                                DialerPaneContent.SCRATCHPAD -> Scratchpad(scratchpad)
                             }
                         }
                     }
@@ -430,35 +390,6 @@ private data class CallAction(
     @StringRes val label: Int
 )
 
-@Composable
-private fun Scratchpad(state: TextFieldState) {
-    val focusRequester = remember { FocusRequester() }
-
-    SideEffect { focusRequester.requestFocus() }
-
-    TextField(
-        state = state,
-        placeholder = {
-            Text(
-                text = stringResource(R.string.scratchpad_placeholder),
-                style = MaterialTheme.typography.bodyLargeEmphasized
-            )
-        },
-        lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 3, maxHeightInLines = 6),
-        textStyle = MaterialTheme.typography.bodyLargeEmphasized,
-        shape = RoundedCornerShape(24.dp),
-        colors = TextFieldDefaults.colors(
-            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-            focusedIndicatorColor = Color.Transparent,
-            unfocusedIndicatorColor = Color.Transparent
-        ),
-        modifier = Modifier
-            .fillMaxWidth()
-            .focusRequester(focusRequester)
-    )
-}
-
 @Preview(showBackground = true)
 @Composable
 private fun CallBottomBarPreviewMergeableCall() {
@@ -466,7 +397,6 @@ private fun CallBottomBarPreviewMergeableCall() {
         Surface(color = MaterialTheme.colorScheme.surface) {
             CallBottomBar(
                 onCallAction = {},
-                scratchpad = TextFieldState(),
                 addCallOpen = false,
                 onAddCallOpenChange = {},
                 callUiState = CallingState(

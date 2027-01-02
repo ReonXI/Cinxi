@@ -17,7 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.retain.retain
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,7 +40,7 @@ fun ImageAttachment(
     onHandleConversationActions: (ConversationActions) -> Unit,
 ) {
 
-    var showFullscreen by remember { mutableStateOf(false) }
+    var showFullscreen by retain(image) { mutableStateOf(false) }
 
     if (showFullscreen) {
 

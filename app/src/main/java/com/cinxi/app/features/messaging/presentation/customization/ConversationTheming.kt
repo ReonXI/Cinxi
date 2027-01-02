@@ -68,7 +68,6 @@ import com.cinxi.app.features.messaging.data.local.conversationSettings.Conversa
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -76,11 +75,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.core.net.toUri
+import androidx.compose.ui.graphics.toArgb
 import coil3.compose.AsyncImage
 import com.materialkolor.DynamicMaterialExpressiveTheme
 import com.materialkolor.dynamiccolor.ColorSpec
@@ -103,9 +101,6 @@ import com.sosauce.nekobites.components.ColorPickerDialog
 import com.sosauce.nekobites.components.settings.SettingsGroup
 import com.sosauce.nekobites.components.settings.SettingsItem
 import com.sosauce.nekobites.components.settings.SettingsRow
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import java.io.File
 import kotlin.math.roundToInt
 
 @Composable
@@ -115,49 +110,19 @@ fun ConversationTheming(
     onNavigateBack: () -> Unit
 ) {
 
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    if (state.isLoading) {
+        androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
+        return
+    }
     var showColorPicker by remember { mutableStateOf(false) }
-    val imagePicker =
-        rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-
-            if (uri == null) return@rememberLauncherForActivityResult
-
-            scope.launch(Dispatchers.IO) {
-                state.settings.wallpaper?.path?.let {
-                    File(it).delete()
-                }
-
-                val file = File(
-                    context.filesDir,
-                    "wallpaper_${state.settings.threadId}_${System.currentTimeMillis()}.jpg"
-                )
-
-                context.contentResolver.openInputStream(uri)?.use { input ->
-                    file.outputStream().use { output -> input.copyTo(output) }
-                }
-
-                onHandleConversationSettingsActions(
-                    ConversationSettingActions.UpsertConversationSettings(
-                        state.settings.copy(
-                            wallpaper = file.toUri()
-                        )
-                    )
-                )
-            }
-        }
-
+    val currentWall = state.settings.wallpaper?.toString().orEmpty()
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) onHandleConversationSettingsActions(
+            ConversationSettingActions.Wallpaper(currentWall, uri)
+        )
+    }
     val removeWallpaper: () -> Unit = {
-        scope.launch(Dispatchers.IO) {
-            state.settings.wallpaper?.path?.let {
-                File(it).delete()
-            }
-            onHandleConversationSettingsActions(
-                ConversationSettingActions.UpsertConversationSettings(
-                    state.settings.copy(wallpaper = null)
-                )
-            )
-        }
+        onHandleConversationSettingsActions(ConversationSettingActions.Wallpaper(currentWall, null))
     }
     val pickWallpaper: () -> Unit = {
         imagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
@@ -187,11 +152,7 @@ fun ConversationTheming(
                 TextButton(
                     onClick = {
                         onHandleConversationSettingsActions(
-                            ConversationSettingActions.UpsertConversationSettings(
-                                state.settings.copy(
-                                    color = newColor
-                                )
-                            )
+                            ConversationSettingActions.Accent(newColor?.toArgb() ?: -1)
                         )
                         showColorPicker = false
                     },
@@ -249,11 +210,7 @@ fun ConversationTheming(
                         onValueChange = { blur = it },
                         onValueChangeFinished = {
                             onHandleConversationSettingsActions(
-                                ConversationSettingActions.UpsertConversationSettings(
-                                    state.settings.copy(
-                                        wallpaperBlurIntensity = blur.roundToInt(),
-                                    )
-                                )
+                                ConversationSettingActions.Blur(currentWall, blur.roundToInt())
                             )
                         },
                         valueRange = 0f..100f,

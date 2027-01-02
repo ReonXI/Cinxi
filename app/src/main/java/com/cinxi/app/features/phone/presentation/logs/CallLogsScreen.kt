@@ -99,27 +99,11 @@ fun CallLogsScreen(
                 sortingMenu = {
                     SortingDropdownMenu(
                         isSortedAscending = sortLogsAscending,
+                        activeFilter = if (state.filter == CallLogsFilter.ALL) null
+                            else stringResource(state.filter.menuLabel()),
                         onChangeSorting = { sortLogsAscending = it }
                     ) {
-                        repeat(5) { index ->
-
-                            val filter = when (index) {
-                                0 -> CallLogsFilter.ALL
-                                1 -> CallLogsFilter.CONTACTS
-                                2 -> CallLogsFilter.INCOMING
-                                3 -> CallLogsFilter.OUTGOING
-                                4 -> CallLogsFilter.MISSED
-                                else -> throw IndexOutOfBoundsException()
-                            }
-                            val text = when (index) {
-                                0 -> R.string.all
-                                1 -> R.string.contacts
-                                2 -> R.string.incoming
-                                3 -> R.string.outgoing
-                                4 -> R.string.missed
-                                else -> throw IndexOutOfBoundsException()
-                            }
-
+                        CallLogsFilter.entries.forEach { filter ->
                             SelectableDropdownMenuItem(
                                 selected = filter == state.filter,
                                 onClick = {
@@ -132,7 +116,7 @@ fun CallLogsScreen(
                                 shapes = MenuDefaults.itemShapes(),
                                 text = {
                                     Text(
-                                        text = stringResource(text)
+                                        text = stringResource(filter.menuLabel())
                                     )
                                 }
                             )
@@ -295,4 +279,12 @@ fun CallLogsScreen(
             }
         }
     }
+}
+
+private fun CallLogsFilter.menuLabel(): Int = when (this) {
+    CallLogsFilter.ALL -> R.string.all
+    CallLogsFilter.CONTACTS -> R.string.contacts
+    CallLogsFilter.INCOMING -> R.string.incoming
+    CallLogsFilter.OUTGOING -> R.string.outgoing
+    CallLogsFilter.MISSED -> R.string.missed
 }

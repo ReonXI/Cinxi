@@ -115,6 +115,8 @@ fun ContactsScreen(
                 sortingMenu = {
                     SortingDropdownMenu(
                         isSortedAscending = sortContactsAscending,
+                        activeFilter = listOfNotNull(state.labelFilter, state.accountFilter)
+                            .joinToString(" · ").ifEmpty { null },
                         onChangeSorting = { sortContactsAscending = it },
                         topContent = {
                             val labelsCount = state.labelsToCount.size + 1
@@ -174,7 +176,7 @@ fun ContactsScreen(
                                         contentDescription = null
                                     )
                                 },
-                                text = { Text(account) },
+                                text = { Text(account ?: stringResource(R.string.all_accounts94)) },
                                 trailingContent = { Text(count.toString()) }
                             )
                         }

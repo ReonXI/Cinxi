@@ -71,27 +71,25 @@ fun VideoAttachment(
     val context = LocalContext.current
     val request = remember(video) { ImageUtils.videoFrameRequester(video, context) }
 
-    var showFullscreen by remember { mutableStateOf(false) }
-
-    var tempSliderValue by remember { mutableStateOf<Float?>(null) }
-
+    var showFullscreen by retain(video) { mutableStateOf(false) }
 
     if (showFullscreen) {
-
-        val exoPlayer = retain {
-            createLoopingVideoPlayer(context, video)
-        }
-        var isPlaying by remember { mutableStateOf(false) }
-        var position by remember { mutableLongStateOf(0) }
-        var duration by remember { mutableLongStateOf(0) }
-
+        var tempSliderValue by remember(video) { mutableStateOf<Float?>(null) }
+        val exoPlayer = retain(video) { createLoopingVideoPlayer(context, video) }
+        var isPlaying by remember(exoPlayer) { mutableStateOf(exoPlayer.isPlaying) }
+        var position by remember(exoPlayer) { mutableLongStateOf(exoPlayer.currentPosition.coerceAtLeast(0)) }
+        var duration by remember(exoPlayer) { mutableLongStateOf(exoPlayer.duration.coerceAtLeast(0)) }
 
         RetainedEffect(exoPlayer) {
-
+            onRetire { exoPlayer.release() }
+        }
+        // The decoder may survive rotation. Listeners must write into the current controls.
+        androidx.compose.runtime.DisposableEffect(exoPlayer) {
             val listener = object : Player.Listener {
                 override fun onIsPlayingChanged(isPlaying1: Boolean) {
                     super.onIsPlayingChanged(isPlaying1)
                     isPlaying = isPlaying1
+                    position = exoPlayer.currentPosition.coerceAtLeast(0)
                 }
 
                 override fun onPlaybackStateChanged(playbackState: Int) {
@@ -104,10 +102,7 @@ fun VideoAttachment(
 
             exoPlayer.addListener(listener)
 
-            onRetire {
-                exoPlayer.removeListener(listener)
-                exoPlayer.release()
-            }
+            onDispose { exoPlayer.removeListener(listener) }
         }
 
         LaunchedEffect(isPlaying) {
@@ -150,7 +145,7 @@ fun VideoAttachment(
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.keyboard_down),
-                            contentDescription = null
+                            contentDescription = androidx.compose.ui.res.stringResource(R.string.close)
                         )
                     }
                 },

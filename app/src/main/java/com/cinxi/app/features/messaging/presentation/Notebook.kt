@@ -1,13 +1,12 @@
 package com.cinxi.app.features.messaging.presentation
 
-import androidx.compose.animation.animateContentSize
-import com.cinxi.app.core.ui.panelEntrance
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.PlaybackException
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -67,6 +66,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.cinxi.app.R
+import com.cinxi.app.core.ui.panelEntrance
 import com.cinxi.app.app.MainActivity
 import com.cinxi.app.core.ui.components.buttons.CuteNavigationButtonSurface
 import com.cinxi.app.features.messaging.presentation.conversation.components.dialogs.ScheduleMessageDialog
@@ -75,6 +75,14 @@ import org.json.JSONObject
 import java.io.*
 import java.util.UUID
 import java.util.zip.*
+
+// Derived on the IO dispatcher by loadCards. Never written to a note or backup.
+internal data class GridMedia(
+    val coverTime: Long? = null,
+    val photoTime: Long? = null,
+    val overlayTime: Long? = null,
+    val inkTime: Long? = null
+)
 
 internal data class Note(val dir: File,val time: Long,val body: String,val file: String,val star: Boolean,val pin: Boolean,val x: Float = 0f,val y: Float = -1f,
     val font: Int = 16,val scale: Float = 1f,val cuts: List<Float> = emptyList(),val inverse: Boolean = false,
@@ -85,13 +93,20 @@ internal data class Note(val dir: File,val time: Long,val body: String,val file:
     val front:Boolean=false,val photoBehind:Boolean=false,val attachment:Placement=Placement(y=88f),
     // Derived when loading the grid. Never persist this flag in the archive.
     val recordingOnly:Boolean=false,val alignment:Int=0,val fillText:Boolean=false,
-    val alarms:List<NoteAlarm> = emptyList(),val links:List<NoteLink> = emptyList(),val stamps:List<NoteStamp> = emptyList(),val activePhoto:String="photo",val others:List<PagePhoto> = emptyList()) {
+    val alarms:List<NoteAlarm> = emptyList(),val links:List<NoteLink> = emptyList(),val stamps:List<NoteStamp> = emptyList(),val activePhoto:String="photo",val others:List<PagePhoto> = emptyList(),
+    val gridMedia: GridMedia = GridMedia()) {
     fun photoFiles()=(others.map { it.id }+activePhoto).filter { it!="photo" }
     fun forWall(): Note {
-        if (title.isNotBlank() || body.isNotBlank() || file.isNotBlank() || captions.isNotEmpty() || clips.any { it.target.isNotEmpty() } ||
-            clips.isEmpty() || File(dir,activePhoto).isFile || File(dir,"cover").isFile)
-            return this
-        return copy(recordingOnly = !hasNoteDrawing(File(dir,"ink")) && !hasNoteDrawing(File(dir,"overlay")))
+        fun stamp(name: String) = File(dir,name).takeIf { it.isFile }?.lastModified()
+        val cover = stamp("cover")
+        val overlay = stamp("overlay")
+        val ink = if (body.isBlank() && cover == null) stamp("ink") else null
+        val photo = if (body.isBlank() && cover == null) stamp(activePhoto) else null
+        val audioOnly = title.isBlank() && body.isBlank() && file.isBlank() && captions.isEmpty() &&
+            clips.isNotEmpty() && clips.none { it.target.isNotEmpty() } && photo == null && cover == null &&
+            (ink == null || !hasNoteDrawing(File(dir,"ink"))) &&
+            (overlay == null || !hasNoteDrawing(File(dir,"overlay")))
+        return copy(recordingOnly = audioOnly, gridMedia = GridMedia(cover,photo,overlay,ink))
     }
     val id get() = dir.name
     val audio get() = File(dir,"file")
@@ -113,10 +128,16 @@ internal data class Note(val dir: File,val time: Long,val body: String,val file:
     }
 }
 
-private fun readNote(dir: File): Note {
+private fun readNote(dir: File, strict: Boolean = false): Note {
     val data = File(dir,"note")
     check(data.length() in 1L..4000000L)
     val json = JSONObject(data.readText())
+    if (strict) {
+        for (key in listOf("clips","otherPhotos","captions","cuts")) {
+            if (json.has(key)) json.getJSONArray(key)
+        }
+        json.optJSONArray("cuts")?.let { check(it.length() <= 4096 && it.length() % 2 == 0) }
+    }
     val name = json.getString("name").filterNot { it.isISOControl() || it in "/\\" }.take(160)
     if (name.isNotBlank()) check(File(dir,"file").isFile)
     return Note(dir,json.getLong("time"),json.getString("body"),name,json.optBoolean("star"),json.optBoolean("pin"),
@@ -129,6 +150,87 @@ private fun readNote(dir: File): Note {
         json.optJSONArray("scrap")?.let { json.place("scrap") },json.place("sound",.45f),json.readClips(dir),json.readCaptions(),
         json.optBoolean("front"),json.optBoolean("photoBehind"),if(json.has("attachment")) json.place("attachment") else Placement(y=88f),
         alignment=json.optInt("alignment").coerceIn(0,3),fillText=json.optBoolean("fillText"),alarms=json.readAlarms(),links=json.readLinks(),stamps=json.readStamps(),activePhoto=json.photoId(),others=json.otherPhotos(dir))
+}
+
+// Keep the same file names and metadata bytes for older readers.
+private fun Note.archiveParts() = (listOf("note","file","ink","cover","voice","overlay","photo") +
+    photoFiles() + clips.map { it.id }.filter { it != "voice" }).distinct()
+
+private fun Note.inventory(): JSONObject {
+    val sizes = JSONObject()
+    for (key in archiveParts()) {
+        val part = File(dir,key)
+        if (part.isFile) sizes.put(key,part.length())
+    }
+    return sizes
+}
+
+private fun checkedPage(dir: File, expected: JSONObject? = null): Note {
+    val page = readNote(dir, strict = true)
+    if (page.activePhoto != "photo" || page.others.isNotEmpty()) check(File(dir,page.activePhoto).isFile)
+    val actual = page.inventory()
+    for (key in page.archiveParts()) {
+        if (actual.has(key) && key != "file") check(actual.getLong(key) > 0)
+    }
+    if (expected != null) {
+        check(expected.length() == actual.length())
+        for (key in actual.keys()) check(expected.getLong(key) == actual.getLong(key))
+    }
+    validateNoteDrawing(File(dir,"ink"))
+    validateNoteDrawing(File(dir,"overlay"))
+    return page
+}
+
+// Optional ZIP extra field. Legacy archives lack it, so keep validating their explicit references.
+private const val NOTE_SIZES = 0xC191
+private fun noteExtra(sizes: JSONObject): ByteArray {
+    val bytes = sizes.toString().toByteArray(Charsets.UTF_8)
+    check(bytes.size <= 60000)
+    return java.nio.ByteBuffer.allocate(bytes.size + 4).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        .putShort(NOTE_SIZES.toShort()).putShort(bytes.size.toShort()).put(bytes).array()
+}
+
+private fun ZipEntry.noteSizes(): JSONObject? {
+    val buffer = java.nio.ByteBuffer.wrap(extra ?: return null).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+    while (buffer.remaining() >= 4) {
+        val tag = buffer.short.toInt() and 65535
+        val length = buffer.short.toInt() and 65535
+        check(length <= buffer.remaining())
+        if (tag == NOTE_SIZES) {
+            val bytes = ByteArray(length)
+            buffer.get(bytes)
+            return JSONObject(String(bytes,Charsets.UTF_8))
+        }
+        buffer.position(buffer.position() + length)
+    }
+    return null
+}
+
+private val rollbackName = Regex("""[.]rollback-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}""")
+
+private fun recoverPage(root: File, rollback: File) {
+    val live = File(root,rollback.name.removePrefix(".rollback-"))
+    if (live.exists()) {
+        val valid = try {
+            val pending = File(live,".pending")
+            checkedPage(live, if (pending.isFile) JSONObject(pending.readText()) else null)
+            true
+        } catch (_: Exception) { false }
+        if (valid) {
+            check(rollback.deleteRecursively())
+            File(live,".pending").delete()
+            return
+        }
+    }
+    // Never replace a damaged page with another unreadable copy.
+    checkedPage(rollback)
+    if (live.exists()) check(live.renameTo(File(root,".damaged-" + live.name + "-" + UUID.randomUUID())))
+    check(rollback.renameTo(live))
+}
+
+private fun recoverPages(root: File) {
+    checkNotNull(root.listFiles()).filter { it.isDirectory && rollbackName.matches(it.name) }
+        .forEach { recoverPage(root,it) }
 }
 
 internal suspend fun exportMovedNotes(c: Context, target: Uri) = withContext(Dispatchers.IO) {
@@ -151,20 +253,31 @@ internal suspend fun restoreMovedNotes(c: Context, target: Uri): Pair<Int, Int> 
 
 private fun archive(c: Context, target: Uri, root: File, restore: Boolean,
                     report: (Int, Int) -> Unit = { _, _ -> }) {
+    recoverPages(root)
     if (!restore) {
+        val dirs = checkNotNull(root.listFiles()).filter { it.isDirectory && !it.name.startsWith(".") }
+        validateNoteDrawing(File(root,".wall"),wall = true)
+        var budget = 4000000
+        val inventories = dirs.associateWith { dir ->
+            val sizes = checkedPage(dir).inventory()
+            budget -= noteExtra(sizes).size
+            check(budget >= 0)
+            sizes
+        }
         ZipOutputStream(requireNotNull(c.contentResolver.openOutputStream(target,"wt"))).use { zip ->
             File(root,".wall").takeIf { it.isFile }?.let { wall ->
                 zip.putNextEntry(ZipEntry("wall"))
                 wall.inputStream().use { it.copyTo(zip) }
                 zip.closeEntry()
             }
-            root.listFiles().orEmpty().filter { it.isDirectory && !it.name.startsWith(".") }.forEach { dir ->
-                val page=readNote(dir)
-                for (key in listOf("note","file","ink","cover","voice","overlay","photo") + page.photoFiles() + page.clips.map { it.id }.filter { it!="voice" }) {
+            dirs.forEach { dir ->
+                val inventory = inventories.getValue(dir)
+                for (key in inventory.keys()) {
                     val file = File(dir,key)
-                    if (!file.isFile) continue
-                    zip.putNextEntry(ZipEntry(dir.name + "/" + key))
-                    file.inputStream().use { it.copyTo(zip) }
+                    val entry = ZipEntry(dir.name + "/" + key)
+                    if (key == "note") entry.extra = noteExtra(inventory)
+                    zip.putNextEntry(entry)
+                    file.inputStream().use { check(it.copyTo(zip) == inventory.getLong(key)) }
                     zip.closeEntry()
                 }
             }
@@ -174,6 +287,8 @@ private fun archive(c: Context, target: Uri, root: File, restore: Boolean,
     val staging = File(root,"." + UUID.randomUUID())
     check(staging.mkdir())
     try {
+        val inventories = mutableMapOf<String,JSONObject>()
+        var inventoryBudget = 4000000
         ZipInputStream(requireNotNull(c.contentResolver.openInputStream(target))).use { zip ->
             val pattern = Regex("[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}/(note|file|ink|cover|voice|overlay|photo|photo_[a-f0-9]{32}|voice_[a-f0-9]{32})")
             val buffer = ByteArray(32768)
@@ -184,6 +299,11 @@ private fun archive(c: Context, target: Uri, root: File, restore: Boolean,
                 val entry = zip.nextEntry ?: break
                 check(++entries <= 20000 && (entry.name == "wall" || pattern.matches(entry.name)))
                 val file = File(staging,entry.name)
+                if (file.name == "note") entry.noteSizes()?.let { sizes ->
+                    inventoryBudget -= noteExtra(sizes).size
+                    check(inventoryBudget >= 0)
+                    inventories[entry.name.substringBefore('/')] = sizes
+                }
                 file.parentFile?.mkdirs()
                 check(file.createNewFile())
                 file.outputStream().use { output ->
@@ -201,14 +321,14 @@ private fun archive(c: Context, target: Uri, root: File, restore: Boolean,
             check(entries > 0)
         }
         val dirs = requireNotNull(staging.listFiles()).filter { it.isDirectory }
-        dirs.forEach { readNote(it) }
+        dirs.forEach { checkedPage(it,inventories[it.name]) }
+        validateNoteDrawing(File(staging,"wall"),wall = true)
         // Keep the text index small enough for mid-range devices. Files are loaded on demand.
-        val used = root.listFiles().orEmpty().filterNot { it.name.startsWith(".") }.sumOf { File(it,"note").length() }
+        val used = checkNotNull(root.listFiles()).filterNot { it.name.startsWith(".") }.sumOf { File(it,"note").length() }
         val added = dirs.filterNot { File(root,it.name).exists() }.sumOf { File(it,"note").length() }
         check(added == 0L || used + added <= 16000000L)
         val wall = File(staging,"wall")
         val targetWall = File(root,".wall")
-        if (wall.exists() && !targetWall.exists()) check(wall.renameTo(targetWall))
         var moved = 0
         dirs.forEach {
             val dest = File(root, it.name)
@@ -217,6 +337,7 @@ private fun archive(c: Context, target: Uri, root: File, restore: Boolean,
                 moved++
             }
         }
+        if (wall.exists() && !targetWall.exists()) check(wall.renameTo(targetWall))
         report(moved, dirs.size - moved)
     } finally { staging.deleteRecursively() }
 }
@@ -268,6 +389,63 @@ private fun loadCards(root: File) = root.listFiles().orEmpty()
     .filter { it.isDirectory && !it.name.startsWith(".") }
     .mapNotNull { runCatching { readNote(it).forWall() }.getOrNull() }
     .sortedWith(compareByDescending<Note> { it.pin }.thenByDescending { it.time })
+
+private val quickName = Regex("""[.]quick-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}""")
+
+private fun matchesQuickVoice(source: File, dir: File): Boolean {
+    val voice = File(dir, "voice")
+    val length = source.length()
+    if (length <= 0 || !voice.isFile || voice.length() != length) return false
+    readNote(dir)
+    val a = android.system.Os.stat(source.path)
+    val b = android.system.Os.stat(voice.path)
+    if (a.st_dev == b.st_dev && a.st_ino == b.st_ino) return true
+    val left = ByteArray(32768)
+    val right = ByteArray(left.size)
+    java.io.DataInputStream(source.inputStream()).use { input ->
+        java.io.DataInputStream(voice.inputStream()).use { saved ->
+            var remaining = length
+            while (remaining > 0) {
+                val n = minOf(left.size.toLong(), remaining).toInt()
+                input.readFully(left, 0, n)
+                saved.readFully(right, 0, n)
+                if (!left.contentEquals(right)) return false
+                remaining -= n
+            }
+        }
+    }
+    return true
+}
+
+// Run on the archive queue. The original survives staging errors and interrupted saves.
+private fun publishQuickVoice(root: File, source: File) {
+    require(quickName.matches(source.name) && source.parentFile == root && source.length() > 0)
+    val id = source.name.removePrefix(".quick-")
+    val live = File(root, id)
+    val temp = File(root, ".quick-stage-" + id)
+    if (temp.exists()) check(temp.deleteRecursively())
+    if (!live.exists()) {
+        check(temp.mkdir())
+        try {
+            Note(temp,source.lastModified(),"","",false,false).save()
+            val used = checkNotNull(root.listFiles()).filterNot { it.name.startsWith(".") }
+                .sumOf { File(it,"note").length() }
+            check(used + File(temp,"note").length() <= 16000000L)
+            val voice = File(temp,"voice")
+            try {
+                android.system.Os.link(source.path, voice.path)
+            } catch (_: android.system.ErrnoException) {
+                source.copyTo(voice)
+            }
+            check(matchesQuickVoice(source, temp))
+            check(!live.exists() && temp.renameTo(live))
+        } finally {
+            temp.deleteRecursively()
+        }
+    }
+    check(matchesQuickVoice(source, live))
+    check(source.delete())
+}
 
 @Composable
 internal fun Notebook(initial: String,back: () -> Unit, snapshot: WallSnapshot) {
@@ -336,16 +514,30 @@ internal fun Notebook(initial: String,back: () -> Unit, snapshot: WallSnapshot) 
             } catch (e: Exception) { draft.deleteRecursively(); throw e }
         }
     }
+    var unsaved by remember { mutableStateOf(emptyList<File>()) }
+    var discardVoice by remember { mutableStateOf<File?>(null) }
+    var quickVoice by remember { mutableStateOf(File(root,".quick-"+UUID.randomUUID())) }
     LaunchedEffect(Unit) {
-        task(success = { revision++ }) {
-            root.listFiles().orEmpty().filter { it.isDirectory && it.name.matches(Regex("""[.]rollback-[0-9a-f-]{36}""")) }.forEach {
-                val live = File(root,it.name.removePrefix(".rollback-"))
-                if (!live.exists()) check(it.renameTo(live)) else it.deleteRecursively()
+        var searchingVoice = emptyList<File>()
+        task(success = { revision++; unsaved = (unsaved + searchingVoice).distinct() }) {
+            orderedArchive {
+                searchingVoice = checkNotNull(root.listFiles()).filter {
+                    quickName.matches(it.name) && it.isFile && it.length() > 0
+                }.sortedBy { it.lastModified() }
+            }
+            orderedArchive {
+                checkNotNull(root.listFiles()).filter { it.isDirectory && rollbackName.matches(it.name) }.forEach {
+                    try { recoverPage(root,it) } catch (_: Exception) {
+                        android.os.Handler(android.os.Looper.getMainLooper()).post {
+                            Toast.makeText(c,R.string.recovery91,Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
             }
             val cutoff = System.currentTimeMillis() - 7L * 86400000L
             root.listFiles().orEmpty().filter {
                 it.name.matches(Regex("""[.]page-[0-9a-f-]{36}""")) && it.lastModified() in 1L..cutoff
-            }.forEach { it.deleteRecursively() }
+            }.forEach { if (it.isDirectory && it.list()?.isEmpty() == true) it.delete() }
             val old = File(c.noBackupFilesDir,"flipbook.json")
             if (old.isFile && old.length() in 1L..1000000L) {
                 val id = UUID.randomUUID().toString()
@@ -364,7 +556,21 @@ internal fun Notebook(initial: String,back: () -> Unit, snapshot: WallSnapshot) 
         if (uri != null) task { orderedArchive { archive(c,uri,root,false) } }
     }
     val restore = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) task(success = { revision++ }) { orderedArchive { archive(c,uri,root,true) } }
+        if (uri != null) {
+            var counts = 0 to 0
+            var failed = false
+            task(success = {
+                revision++
+                val message = if (failed) c.getString(R.string.move_failed)
+                    else c.getString(R.string.move_done,counts.first,counts.second)
+                Toast.makeText(c,message,Toast.LENGTH_LONG).show()
+            }) {
+                try {
+                    orderedArchive { archive(c,uri,root,true) { added, skipped -> counts = added to skipped } }
+                } catch (e: CancellationException) { throw e }
+                catch (_: Exception) { failed = true }
+            }
+        }
     }
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         val note = fileOut
@@ -389,7 +595,31 @@ internal fun Notebook(initial: String,back: () -> Unit, snapshot: WallSnapshot) 
         }
     }
     val openNoteFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { attach(it) }
-    val quickVoice=remember { File(root,".quick-"+UUID.randomUUID()) }
+    var searching by remember { mutableStateOf(false) }
+    fun saveVoice(source: File) {
+        task(success = {
+            unsaved = unsaved - source
+            starredOnly=false; searching=false; query=""; revision++
+            scope.launch { listState.scrollToItem(0) }
+        }) { orderedArchive { publishQuickVoice(root, source) } }
+    }
+    discardVoice?.let { source ->
+        AlertDialog(onDismissRequest = { discardVoice = null },
+            title = { Text(stringResource(R.string.quick_discard89)) },
+            confirmButton = { TextButton(onClick = {
+                discardVoice = null
+                task(success = { unsaved = unsaved - source }) {
+                    orderedArchive {
+                        val stage = File(root, ".quick-stage-" + source.name.removePrefix(".quick-"))
+                        if (stage.exists()) check(stage.deleteRecursively())
+                        check(!source.exists() || source.delete())
+                    }
+                }
+            }) { Text(stringResource(R.string.discard)) } },
+            dismissButton = { TextButton(onClick = { discardVoice = null }) {
+                Text(stringResource(android.R.string.cancel))
+            } })
+    }
     var wallRecording by remember { mutableStateOf(false) }
     var finishWall by remember { mutableStateOf(false) }
     androidx.activity.compose.BackHandler(wallRecording) { finishWall=true }
@@ -402,9 +632,13 @@ internal fun Notebook(initial: String,back: () -> Unit, snapshot: WallSnapshot) 
         }
     }
     var drawing by remember { mutableStateOf(false) }
-    var searching by remember { mutableStateOf(false) }
     val wall = File(root,".wall")
     val dockMotion = remember { NoteDock() }
+    var tracing by remember { mutableStateOf(false) }
+    if(tracing) {
+        TracePage { tracing=false }
+        return
+    }
     val page = edit
     if (page != null) {
         MixedPage(page,quickInk,busy,dockMotion,{ edit = null; task { page.dir.deleteRecursively() } }) { changed ->
@@ -419,15 +653,27 @@ internal fun Notebook(initial: String,back: () -> Unit, snapshot: WallSnapshot) 
             }) {
                 val live = before ?: File(root,UUID.randomUUID().toString())
                 val rollback = File(root,".rollback-"+live.name)
-                changed.save()
-                val used = root.listFiles().orEmpty().filter { !it.name.startsWith(".") && it != live }.sumOf { File(it,"note").length() }
-                check(used + File(page.dir,"note").length() <= 16000000L)
-                if (before != null) check(live.renameTo(rollback))
-                if (!page.dir.renameTo(live)) {
-                    if (before != null) rollback.renameTo(live)
-                    error("Save failed")
+                orderedArchive {
+                    if (rollback.exists()) recoverPage(root,rollback)
+                    changed.save()
+                    val inventory = checkedPage(page.dir).inventory()
+                    val used = checkNotNull(root.listFiles()).filter { !it.name.startsWith(".") && it != live }
+                        .sumOf { File(it,"note").length() }
+                    check(used + File(page.dir,"note").length() <= 16000000L)
+                    if (before != null) {
+                        File(page.dir,".pending").writeText(inventory.toString())
+                        check(live.renameTo(rollback))
+                    } else check(!live.exists())
+                    try {
+                        check(page.dir.renameTo(live))
+                        checkedPage(live, inventory)
+                    } catch (e: Exception) {
+                        if (!page.dir.exists() && live.exists()) check(live.renameTo(page.dir))
+                        if (before != null && !live.exists()) check(rollback.renameTo(live))
+                        throw e
+                    }
+                    if (!rollback.exists() || rollback.deleteRecursively()) File(live,".pending").delete()
                 }
-                rollback.deleteRecursively()
             }
         }
         return
@@ -437,7 +683,7 @@ internal fun Notebook(initial: String,back: () -> Unit, snapshot: WallSnapshot) 
     }
     Surface(Modifier.fillMaxSize(),color = MaterialTheme.colorScheme.surface,contentColor = MaterialTheme.colorScheme.onSurface) {
         Box(Modifier.fillMaxSize().imePadding()) {
-        if (!drawing) InkLayer(wall,revision,Modifier.matchParentSize().alpha(.68f),wall = true)
+        if (!drawing) InkLayer(wall,revision.toLong(),Modifier.matchParentSize().alpha(.68f),wall = true)
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 14.dp).alpha(if (drawing) .17f else 1f)) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
             Column(Modifier.fillMaxSize()) {
@@ -467,10 +713,27 @@ internal fun Notebook(initial: String,back: () -> Unit, snapshot: WallSnapshot) 
                         }
                     }
             }
+            if (!busy && !wallRecording) unsaved.firstOrNull()?.let { source ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.quick_pending89), Modifier.weight(1f))
+                    TextButton(onClick = { saveVoice(source) }) { Text(stringResource(R.string.retry)) }
+                    TextButton(onClick = { discardVoice = source }) { Text(stringResource(R.string.discard)) }
+                }
+            }
             if (busy && notes.isEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())
-                if (searching) OutlinedTextField(query,{ query = it },Modifier.fillMaxWidth(),singleLine = true,
-                    placeholder = { Text(stringResource(R.string.search_here)) })
-                val visibleNotes = notes.filter { (!starredOnly || it.star) && (it.links.any { link -> link.kind==2 && link.target.contains(query,true) } || it.title.contains(query,true) || it.body.contains(query,true) || it.captions.any { caption -> caption.body.contains(query,true) } || it.file.contains(query,true)) }
+                com.cinxi.app.core.ui.DependentSettings(searching) {
+                    OutlinedTextField(query,{ if (searching) query = it },Modifier.fillMaxWidth(),
+                        singleLine = true,enabled = searching,
+                        placeholder = { Text(stringResource(R.string.search_here)) })
+                }
+                val visibleNotes = remember(notes, starredOnly, query) {
+                    if (!starredOnly && query.isEmpty()) notes else notes.filter { note ->
+                        (!starredOnly || note.star) && (query.isEmpty() ||
+                            note.title.contains(query,true) || note.body.contains(query,true) ||
+                            note.file.contains(query,true) || note.captions.any { it.body.contains(query,true) } ||
+                            note.links.any { it.kind == 2 && it.target.contains(query,true) })
+                    }
+                }
                 LazyVerticalStaggeredGrid(columns = StaggeredGridCells.Adaptive(146.dp),state = listState,
                     modifier = Modifier.weight(1f).fillMaxWidth(),contentPadding = PaddingValues(vertical = 10.dp),
                     verticalItemSpacing = 10.dp,horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -488,19 +751,33 @@ internal fun Notebook(initial: String,back: () -> Unit, snapshot: WallSnapshot) 
                             }) {
                         Box {
                         Column(Modifier.fillMaxWidth()) {
-                            val cover = File(note.dir,"cover")
-                            if (cover.isFile) key(revision) {
-                                coil3.compose.AsyncImage(model = coil3.request.ImageRequest.Builder(c).data(cover).memoryCacheKey(cover.path+":"+cover.lastModified()+":"+revision).build(),contentDescription = stringResource(R.string.ten_coverlabel),
+                            val media = note.gridMedia
+                            if (media.coverTime != null) {
+                                val request = remember(c,note.dir,media.coverTime) {
+                                    val cover = File(note.dir,"cover")
+                                    coil3.request.ImageRequest.Builder(c).data(cover)
+                                        .memoryCacheKey(cover.path+":"+media.coverTime).build()
+                                }
+                                coil3.compose.AsyncImage(model = request,contentDescription = stringResource(R.string.ten_coverlabel),
                                     modifier = Modifier.fillMaxWidth().height(84.dp),contentScale = ContentScale.Crop)
                             }
                             Column(Modifier.padding(horizontal = 12.dp,vertical = 5.dp)) {
                                 if(note.title.isNotBlank()) Text(note.title,maxLines=2,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.titleMedium)
-                                val drawingFile = File(note.dir,"overlay").takeIf { it.isFile } ?: File(note.dir,"ink")
-                                if (!note.recordingOnly && note.body.isBlank() && drawingFile.isFile && !cover.exists()) Box(Modifier.fillMaxWidth().height(68.dp)) {
-                                    InkLayer(drawingFile,revision,Modifier.matchParentSize())
+                                if (!note.recordingOnly && note.body.isBlank() && media.coverTime == null) {
+                                    if (media.overlayTime != null || media.inkTime != null) {
+                                        val drawingFile = File(note.dir,if (media.overlayTime != null) "overlay" else "ink")
+                                        Box(Modifier.fillMaxWidth().height(68.dp)) {
+                                            InkLayer(drawingFile,media.overlayTime ?: media.inkTime ?: 0L,Modifier.matchParentSize())
+                                        }
+                                    } else if (media.photoTime != null) {
+                                        val request = remember(c,note.dir,note.activePhoto,media.photoTime) {
+                                            val photo = File(note.dir,note.activePhoto)
+                                            coil3.request.ImageRequest.Builder(c).data(photo)
+                                                .memoryCacheKey(photo.path+":"+media.photoTime).build()
+                                        }
+                                        coil3.compose.AsyncImage(request,stringResource(R.string.ten_picture),Modifier.fillMaxWidth().height(76.dp))
+                                    }
                                 }
-                                if (!cover.exists() && note.body.isBlank() && !drawingFile.exists() && File(note.dir,note.activePhoto).exists())
-                                    coil3.compose.AsyncImage(File(note.dir,note.activePhoto),stringResource(R.string.ten_picture),Modifier.fillMaxWidth().height(76.dp))
                                 val previewText=note.body.ifBlank { note.captions.firstOrNull()?.body.orEmpty() }
                                 if (previewText.isNotBlank()) Text(previewText,Modifier.padding(top = 6.dp),maxLines = 4,
                                     overflow = TextOverflow.Ellipsis,style = MaterialTheme.typography.bodyMedium)
@@ -519,10 +796,15 @@ internal fun Notebook(initial: String,back: () -> Unit, snapshot: WallSnapshot) 
                                     }) { Text("${track+1} / ${note.clips.size}  ›") }
                                 }
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text((if (note.pin) "◆ " else "")+(if (note.star) "★ " else "")+java.text.DateFormat.getDateInstance(java.text.DateFormat.SHORT).format(java.util.Date(note.time)),
+                                    val config = androidx.compose.ui.platform.LocalConfiguration.current
+                                    val date = remember(note.time,config.locales) {
+                                        java.text.DateFormat.getDateInstance(java.text.DateFormat.SHORT,config.locales[0])
+                                            .format(java.util.Date(note.time))
+                                    }
+                                    Text((if (note.pin) "◆ " else "")+(if (note.star) "★ " else "")+date,
                                         Modifier.weight(1f),style = MaterialTheme.typography.labelSmall)
                                     Box {
-                                    IconButton(enabled = !busy,onClick = { actions = true },modifier = Modifier.size(36.dp)) {
+                                    IconButton(enabled = !busy,onClick = { actions = true },modifier = Modifier.size(48.dp)) {
                                         Icon(painterResource(R.drawable.more_vert),stringResource(R.string.settings),Modifier.size(19.dp))
                                     }
                             DropdownMenu(expanded = actions,onDismissRequest = { actions = false }) {
@@ -532,7 +814,7 @@ internal fun Notebook(initial: String,back: () -> Unit, snapshot: WallSnapshot) 
                                         option(if (note.star) R.string.x18_unstar else R.string.x18_star) { task { note.copy(star = !note.star).save() } }
                                         option(if (note.pin) R.string.x18_unpin else R.string.x18_pin) { task { note.copy(pin = !note.pin).save() } }
                                         option(R.string.ten_cover) { target = note.id; pickCover.launch(arrayOf("image/*")) }
-                                        if (File(note.dir,"cover").exists()) option(R.string.ten_uncover) {
+                                        if (media.coverTime != null) option(R.string.ten_uncover) {
                                             task(success = { revision++ }) { File(note.dir,"cover").delete() }
                                         }
                                         option(R.string.x18_remind) { alarm = note }
@@ -544,8 +826,8 @@ internal fun Notebook(initial: String,back: () -> Unit, snapshot: WallSnapshot) 
                             }
                         }
                         // The dedicated drawing thumbnail above already shows this layer on ink-only cards.
-                        if (note.body.isNotBlank() || File(note.dir,"cover").isFile) {
-                            InkLayer(File(note.dir,"overlay"),revision,Modifier.matchParentSize())
+                        if (note.gridMedia.overlayTime != null && (note.body.isNotBlank() || note.gridMedia.coverTime != null)) {
+                            InkLayer(File(note.dir,"overlay"),note.gridMedia.overlayTime,Modifier.matchParentSize())
                         }
                         }
                         }
@@ -564,14 +846,22 @@ internal fun Notebook(initial: String,back: () -> Unit, snapshot: WallSnapshot) 
                         Icon(painterResource(R.drawable.add),stringResource(R.string.ten_new18))
                     }
                     if(!wallRecording)
-                    IconButton(enabled = !busy,onClick = { editPage(null,true) }) {
-                        ToolSilhouette(defaultNotePen().kind,stringResource(R.string.ten_hand),LocalContentColor.current,resting=true)
+                    Box(Modifier.size(48.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                        .combinedClickable(enabled=!busy,onClick={ editPage(null,true) },
+                            onLongClickLabel=stringResource(R.string.trace_title),onLongClick={
+                                focus.clearFocus()
+                                wallPlayer=""
+                                tracing=true
+                            }),contentAlignment=Alignment.Center) {
+                        Icon(painterResource(R.drawable.draw),stringResource(R.string.ten_hand))
                     }
                     if(!wallRecording)
                     TextField(text,{ if (it.length <= 200000) {
                         quickAlarms=quickAlarms.editAlarms(text,it,System.currentTimeMillis())
                         text=it
-                    } },Modifier.weight(1f),enabled = !busy,maxLines = 4,colors = TextFieldDefaults.colors(
+                    } },Modifier.weight(1f).heightIn(min=56.dp),readOnly = busy,maxLines = 4,colors = TextFieldDefaults.colors(
+                        disabledContainerColor = androidx.compose.ui.graphics.Color.Transparent,
+                        disabledIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
                         focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
                         unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
                         focusedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
@@ -582,21 +872,10 @@ internal fun Notebook(initial: String,back: () -> Unit, snapshot: WallSnapshot) 
                             wallRecording=active
                             if(active) { wallPlayer=""; focus.clearFocus() } else finishWall=false
                         }) {
-                            task(success={
-                                starredOnly=false; searching=false; query=""; revision++
-                                scope.launch { listState.scrollToItem(0) }
-                            }) {
-                                val id=UUID.randomUUID().toString()
-                                val temp=File(root,".page-"+id)
-                                check(temp.mkdir())
-                                try {
-                                    Note(temp,System.currentTimeMillis(),"","",false,false).save()
-                                    val used=root.listFiles().orEmpty().filterNot { it.name.startsWith(".") }.sumOf { File(it,"note").length() }
-                                    check(used+File(temp,"note").length()<=16000000L)
-                                    check(quickVoice.renameTo(File(temp,"voice")))
-                                    check(temp.renameTo(File(root,id)))
-                                } finally { temp.deleteRecursively() }
-                            }
+                            val source = quickVoice
+                            quickVoice = File(root,".quick-"+UUID.randomUUID())
+                            unsaved = unsaved + source
+                            saveVoice(source)
                         }
                         if(wallRecording) Spacer(Modifier.weight(1f))
                     } else FilledIconButton(enabled = !busy,onClick = {
@@ -623,7 +902,7 @@ internal fun Notebook(initial: String,back: () -> Unit, snapshot: WallSnapshot) 
                                     }
                                 }
                                 Note(temp,System.currentTimeMillis(),body,if (uri == null) "" else name,false,false,photoPos=Placement(y=68f),alarms=deadlines).save()
-                                val used = root.listFiles().orEmpty().filterNot { it.name.startsWith(".") }.sumOf { File(it,"note").length() }
+                                val used = checkNotNull(root.listFiles()).filterNot { it.name.startsWith(".") }.sumOf { File(it,"note").length() }
                                 check(used + File(temp,"note").length() <= 16000000L)
                                 check(temp.renameTo(File(root,id)))
                             } finally { temp.deleteRecursively() }
@@ -642,7 +921,11 @@ internal fun Notebook(initial: String,back: () -> Unit, snapshot: WallSnapshot) 
         confirmButton = { TextButton(onClick = { exporting = false; export.launch("Cinxi-notes.zip") }) { Text(stringResource(R.string.x18_notesexport)) } })
     deleting?.let { note ->
         AlertDialog(onDismissRequest = { deleting = null },text = { Text(stringResource(R.string.x18_deleteNote)) },
-            confirmButton = { TextButton(onClick = { deleting = null; task { check(note.dir.deleteRecursively()) } }) { Text(stringResource(R.string.delete)) } },
+            confirmButton = { TextButton(onClick = { deleting = null; task { orderedArchive {
+                val backup = File(root,".rollback-" + note.id)
+                if (backup.exists()) recoverPage(root,backup)
+                check(note.dir.deleteRecursively())
+            } } }) { Text(stringResource(R.string.delete)) } },
             dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(android.R.string.cancel)) } })
     }
 }
@@ -742,6 +1025,17 @@ private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,dockMotion: NoteDo
     var value by remember { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(seed.body)) }
     val text = value.text
     var timeline by remember { mutableStateOf(false) }
+    var timeSearch by remember { mutableIntStateOf(0) }
+    var inspecting by remember { mutableStateOf(false) }
+    var pageScale by remember { mutableFloatStateOf(1f) }
+    var pagePan by remember { mutableStateOf(Offset.Zero) }
+    fun exitView() {
+        timeline=false
+        timeSearch=0
+        inspecting=false
+        pageScale=1f
+        pagePan=Offset.Zero
+    }
     var alarms by remember(dir) { mutableStateOf(seed.alarms) }
     var links by remember(dir) { mutableStateOf(seed.links) }
     var marks by remember(dir) { mutableStateOf(seed.stamps.ifEmpty {
@@ -759,7 +1053,6 @@ private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,dockMotion: NoteDo
     val legacyInk = remember(dir) { PageInk(ink) }
     val initialPen=defaultNotePen()
     var pen by remember(initialPen) { mutableStateOf(initialPen) }
-    var palette by remember { mutableStateOf(false) }
     var finishRequested by remember { mutableStateOf(false) }
     var recording by remember { mutableStateOf(false) }
     val font=seed.font
@@ -781,7 +1074,8 @@ private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,dockMotion: NoteDo
     var cutShift by remember { mutableStateOf(Offset.Zero) }
     val requester=remember { FocusRequester() }
     val keyboard=androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
-    val ime=WindowInsets.ime.getBottom(density)>0
+    val imeInsets = WindowInsets.ime
+    val ime by remember(imeInsets,density) { derivedStateOf { imeInsets.getBottom(density) > 0 } }
     val pageScroll=rememberScrollState()
     var layout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
     var cuts by remember { mutableStateOf(seed.cuts) }
@@ -860,7 +1154,6 @@ private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,dockMotion: NoteDo
     }
     fun closeTools() {
         typeTools=false
-        palette=false
         focus.clearFocus()
     }
     fun parkPhoto() {
@@ -928,7 +1221,7 @@ private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,dockMotion: NoteDo
     }
     LaunchedEffect(dir) { reload() }
     LaunchedEffect(loaded,drawOver) {
-        if (loaded && !drawOver && hint) {
+        if (loaded && drawOver && hint) {
             prefs.edit().putBoolean("drag",true).apply()
             delay(4500)
             hint = false
@@ -955,6 +1248,7 @@ private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,dockMotion: NoteDo
         }
     }
     fun leave() {
+        if(timeline || inspecting) { exitView(); return }
         if(cutting) { silhouette=false; cutting=false; return }
         if (recording) finishRequested = true
         else if (!loaded) cancel() else commit()
@@ -966,18 +1260,31 @@ private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,dockMotion: NoteDo
         closeTools()
         selected = part
     }
-    val photo = picture.isFile || !removedOriginal && seed.file.substringAfterLast('.').lowercase() in listOf("jpg","jpeg","webp","png","gif")
+    val hasPicture = remember(picture,revision) { picture.isFile }
+    val hasCover = remember(cover,revision) { cover.isFile }
+    val photo = hasPicture || !removedOriginal && seed.file.substringAfterLast('.').lowercase() in listOf("jpg","jpeg","webp","png","gif")
+    var openKeyboard by remember { mutableStateOf(false) }
+    LaunchedEffect(openKeyboard,drawOver,frozen,cutting,timeline,inspecting,sheet) {
+        if(openKeyboard) {
+            if(!drawOver && !frozen && !cutting && !timeline && !inspecting && sheet.isEmpty()) {
+                withFrameNanos { }
+                requester.requestFocus()
+                withFrameNanos { }
+                if(selected=="text") keyboard?.show()
+            }
+            openKeyboard=false
+        }
+    }
     val typeKey:@Composable ()->Unit={
         Box(Modifier.size(48.dp).background(if(typeTools) MaterialTheme.colorScheme.primaryContainer
             else androidx.compose.ui.graphics.Color.Transparent,MaterialTheme.shapes.extraLarge)
             .combinedClickable(enabled=!frozen,onLongClickLabel=stringResource(R.string.ten_type),
                 onClick={
 
-                    typeTools=false; palette=false; drawOver=false; selected="text"; resizing=false
-                    requester.requestFocus()
-                    keyboard?.show()
+                    typeTools=false; drawOver=false; selected="text"; resizing=false
+                    openKeyboard=true
                 },onLongClick={
-                    palette=false; drawOver=false; selected="text"; typeTools=!typeTools
+                    drawOver=false; selected="text"; typeTools=!typeTools
                 }),contentAlignment=Alignment.Center) {
             Icon(painterResource(R.drawable.keyboard18),stringResource(R.string.ten_type),tint=if(typeTools) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface)
         }
@@ -1027,7 +1334,7 @@ private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,dockMotion: NoteDo
             cuts=emptyList()
             main=Placement()
             inverse=false
-            others.lastOrNull()?.let { restorePhoto(it) }
+            others.lastOrNull()?.let { restorePhoto(it) } ?: run { activePhoto = "photo" }
             revision++
         }
         resizing=false
@@ -1105,8 +1412,8 @@ private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,dockMotion: NoteDo
         val mediaBottom=maxOf(clips.filter { it.target.isEmpty() }.maxOfOrNull { it.pos.y+60f } ?: 0f,
             captions.maxOfOrNull { it.pos.y+120f } ?: 0f)
         Box {
-        Column(Modifier.fillMaxWidth().heightIn(min = maxOf(height,(mediaBottom+if(cover.isFile) 168f else 10f).dp)).zIndex(if(photoBehind && !resizing && !cutting) 1f else 0f).padding(horizontal = 14.dp,vertical = 10.dp),verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (cover.isFile) key(revision) {
+        Column(Modifier.fillMaxWidth().heightIn(min = maxOf(height,(mediaBottom+if(hasCover) 168f else 10f).dp)).zIndex(if(photoBehind && !resizing && !cutting) 1f else 0f).padding(horizontal = 14.dp,vertical = 10.dp),verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (hasCover) key(revision) {
                 coil3.compose.AsyncImage(cover,stringResource(R.string.ten_coverlabel),
                     Modifier.onGloballyPositioned { regions["cover"]=it }.fillMaxWidth().height(148.dp).clip(MaterialTheme.shapes.large),contentScale = ContentScale.Crop)
             }
@@ -1134,12 +1441,12 @@ private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,dockMotion: NoteDo
                             }
                         },
                         enabled=!cutting,readOnly = sheet.isNotEmpty() || copying || busy || !loaded,modifier = Modifier.fillMaxWidth().padding(end=if(activeAlarms.isEmpty()) 0.dp else 44.dp).heightIn(min = 40.dp)
-                            .onGloballyPositioned { regions["text"]=it }.focusRequester(requester).onFocusChanged { if(it.isFocused) { selected="text"; palette=false } },
+                            .onGloballyPositioned { regions["text"]=it }.focusRequester(requester).onFocusChanged { if(it.isFocused) { selected="text" } },
                         cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
                         textStyle = MaterialTheme.typography.bodyLarge.copy(textAlign=alignment,background=textBackdrop,fontSize=font.sp,lineHeight=androidx.compose.ui.unit.TextUnit.Unspecified,color = MaterialTheme.colorScheme.onSurface),
                         decorationBox = { inner ->
                             Box {
-                                if (text.isEmpty() && sheet.isEmpty() && !photo && !overlay.present && !legacyInk.present && clips.isEmpty() && captions.isEmpty() && seed.file.isEmpty()) Text(stringResource(R.string.ten_emptybody),
+                                if (!frozen && !drawOver && !changed && text.isEmpty() && sheet.isEmpty() && !photo && !overlay.present && !legacyInk.present && clips.isEmpty() && captions.isEmpty() && seed.file.isEmpty()) Text(stringResource(R.string.ten_emptybody),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 inner()
                             }
@@ -1149,12 +1456,12 @@ private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,dockMotion: NoteDo
                 }
             }
         }
-        BoxWithConstraints(Modifier.matchParentSize().padding(horizontal=14.dp,vertical=10.dp).padding(top=if(cover.isFile) 158.dp else 0.dp).clipToBounds()) {
+        BoxWithConstraints(Modifier.matchParentSize().padding(horizontal=14.dp,vertical=10.dp).padding(top=if(hasCover) 158.dp else 0.dp).clipToBounds()) {
             val w=maxWidth.value
-            val source=if(picture.isFile) picture else seed.audio
+            val source=if(hasPicture) picture else seed.audio
             fun move(part:String) { closeTools(); selected=part }
             val limit=maxHeight.value
-            if (!removedOriginal && seed.file.isNotBlank() && (!photo || picture.isFile)) {
+            if (!removedOriginal && seed.file.isNotBlank() && (!photo || hasPicture)) {
                 FloatingPart(attachment.copy(zoom=.76f),w,(limit-100f).coerceAtLeast(0f),false,frozen,
                     { attachment=it },{ move("sound") },locate={ regions["attachment"]=it }) {
                     Surface(shape=MaterialTheme.shapes.medium,color=MaterialTheme.colorScheme.surfaceContainerHigh) {
@@ -1221,7 +1528,7 @@ private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,dockMotion: NoteDo
             }
             captions.forEachIndexed { i,item -> key(item.id) {
                 CaptionBox(item,w,limit,alignment,textBackdrop,selected==item.id,newLabel==item.id,
-                    { selected=item.id; typeTools=false; palette=false },{ newLabel="" },
+                    { selected=item.id; typeTools=false },{ newLabel="" },
                     { captions[i]=it; changed=true },{ captions.removeAt(i); selected=""; changed=true },
                     { regions[item.id]=it })
             } }
@@ -1254,7 +1561,7 @@ private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,dockMotion: NoteDo
                 val pt=id?.let { (if(legacy) legacyInk else overlay).anchor(it) }
                 if(pt!=null) {
                     val px=if(legacy) 14f+pt.x*(width-28f) else pt.x*width
-                    val py=if(legacy) (if(cover.isFile) 168f else 10f)+pt.y*(width-28f)/legacyInk.ratio else pt.y*heightDp
+                    val py=if(legacy) (if(hasCover) 168f else 10f)+pt.y*(width-28f)/legacyInk.ratio else pt.y*heightDp
                     Icon(painterResource(if(playing==clip.id) R.drawable.pause else R.drawable.speaker),
                         stringResource(R.string.notes22_paired),Modifier.offset((px-9).coerceAtLeast(0f).dp,
                             (py-9).coerceAtLeast(0f).dp).size(18.dp).background(MaterialTheme.colorScheme.primaryContainer,
@@ -1333,6 +1640,7 @@ private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,dockMotion: NoteDo
         if (sheet.isNotEmpty()) {
             key(sheet) {
                 FlipEditor(File(dir,sheet),wall = false,handwriting = false,appendFrame = append,
+                    initialBook = if(sheet=="overlay") overlay.snapshot() else legacyInk.snapshot(),
                     under = if (sheet == "overlay") pageBody else null) { saved ->
                     if (saved) {
                         revision++
@@ -1348,42 +1656,70 @@ private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,dockMotion: NoteDo
         } else {
             androidx.activity.compose.BackHandler {
                 if(cutting) { silhouette=false; cutting=false }
-                else if(typeTools || palette) { typeTools=false; palette=false }
+                else if(typeTools) typeTools=false
+                else if(drawOver) { drawOver=false; replay=false }
                 else if(selected=="photo" || selected=="scrap" || selected.startsWith("overlay") || selected.startsWith("ink")) {
                     selected=""; resizing=false
                 } else leave()
             }
-            if(timeline) NoteTimeline(text,marks,links) { timeline=false }
             Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp),verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { leave() }) { Icon(painterResource(R.drawable.back),stringResource(R.string.back)) }
                     androidx.compose.foundation.text.BasicTextField(title,{ if(it.length<=160) title=it },
                         modifier=Modifier.weight(1f).onFocusChanged { if(it.isFocused) {
-                            selected=""; palette=false; typeTools=false; drawOver=false
-                        } },singleLine=true,enabled=!copying && !busy && loaded && !cutting,
+                            selected=""; typeTools=false; drawOver=false
+                        } },singleLine=true,enabled=!copying && !busy && loaded && !cutting && !timeline && !inspecting,
                         cursorBrush=androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
                         textStyle=MaterialTheme.typography.titleMedium.copy(color=MaterialTheme.colorScheme.onSurface),
                         decorationBox={ inner -> Box { if(title.isEmpty()) Text(stringResource(R.string.ten_title17),
                             style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
                             inner() } })
-                    if(!cutting && !recording && text.isNotBlank()) IconButton(onClick={ timeline=true }) {
-                        Icon(painterResource(R.drawable.schedule),stringResource(R.string.timeline75))
+                    Row(verticalAlignment=Alignment.CenterVertically) {
+                    if(!cutting && !frozen && !inspecting && !drawOver && text.isNotBlank()) {
+                        fun showTimes(search:Boolean) {
+                            closeTools()
+                            keyboard?.hide()
+                            drawOver=false
+                            selected=""
+                            if(search) { timeline=true; timeSearch++ }
+                            else if(timeline) exitView() else timeline=true
+                        }
+                        Box(Modifier.size(48.dp).combinedClickable(onClick={showTimes(false)},
+                            onLongClickLabel=stringResource(R.string.nearest83),onLongClick={showTimes(true)}),
+                            contentAlignment=Alignment.Center) {
+                            Icon(painterResource(R.drawable.schedule),stringResource(R.string.timeline75),
+                                tint=if(timeline) MaterialTheme.colorScheme.primary else LocalContentColor.current)
+                        }
                     }
-                    if(ime && !cutting && !recording) typeKey()
+                    if(timeline || inspecting) {
+                        IconButton(onClick={exitView()}) { Icon(painterResource(R.drawable.close),stringResource(R.string.close)) }
+                    } else {
+                    if(selected=="text" && !drawOver && !cutting && !recording && !frozen) {
+                        Box(dockMotion.appear()) {
+                            TypeTools(value,runs,font,typing,null,colorOnly=true) { styles,current ->
+                                runs=styles
+                                typing=current
+                            }
+                        }
+                    }
+                    if(drawOver && !cutting && !frozen) Box(dockMotion.appear()) { InkColors(pen) { pen=it } }
+                    if((ime || typeTools) && !cutting && !recording) typeKey()
                     if (!cutting && !recording && (drawOver || legacyInk.canUndo || overlay.canUndo)) IconButton(enabled=!frozen && (legacyInk.canUndo || overlay.canUndo),onClick = {
                         if (legacyInk.canUndo && (selected.startsWith("ink") || !overlay.canUndo)) legacyInk.undo() else overlay.undo()
                     }) { Icon(painterResource(R.drawable.notes_undo),stringResource(R.string.b7_undo)) }
-                    if(!cutting) IconButton(enabled=!frozen,onClick = { if(typeTools || palette) { typeTools=false; palette=false } else commit() }) { Icon(painterResource(R.drawable.check),stringResource(R.string.ten_done)) }
+                    if(!cutting) IconButton(enabled=!frozen,onClick = { if(typeTools) { typeTools=false } else commit() }) { Icon(painterResource(R.drawable.check),stringResource(R.string.ten_done)) }
+                    }
+                    }
                 }
+                if(timeline) {
+                    NoteTimeline(text,marks,links,runs,timeSearch)
+                } else {
                 if (!drawOver && !cutting && !recording && !frozen && selected=="text") {
                     NoteLocation(value, ::edit) { item ->
                         links=(links.filter { it.end<=item.start || it.start>=item.end }+item).sortedBy { it.start }
                     }
                     LinkTools(value,links,::edit) { links=it }
                 }
-                if (drawOver && hint && !recording) Text(stringResource(R.string.ten_exitpen),
-                    Modifier.padding(horizontal=16.dp),style=MaterialTheme.typography.labelSmall)
-                
                 if (frozen && !recording) LinearProgressIndicator(Modifier.fillMaxWidth())
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                     val height = maxHeight
@@ -1396,7 +1732,13 @@ private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,dockMotion: NoteDo
                                 strokeCancelled={if(cutSteps.isNotEmpty()) cutSteps.removeAt(cutSteps.lastIndex)}) {}
                         }
                     } else Box(Modifier.fillMaxSize().clipToBounds().graphicsLayer {
-                        if(cutting && magnify) {
+                        if(inspecting) {
+                            transformOrigin=androidx.compose.ui.graphics.TransformOrigin(0f,0f)
+                            scaleX=pageScale
+                            scaleY=pageScale
+                            translationX=pagePan.x
+                            translationY=pagePan.y
+                        } else if(cutting && magnify) {
                             scaleX=2f
                             scaleY=2f
                             translationX=cutShift.x
@@ -1423,12 +1765,11 @@ private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,dockMotion: NoteDo
                             else {
                                 // Transfer focus directly so an open keyboard stays in place.
                                 typeTools=false
-                                palette=false
                                 resizing=false
                                 captions.removeAll { it.body.isBlank() }
                                 val width=(viewportWidth-28f).coerceAtLeast(1f)
                                 val x0=(point.x/density.density-14f).coerceIn(0f,(width-96f).coerceAtLeast(0f))
-                                val y0=(point.y/density.density-if(cover.isFile) 168f else 10f).coerceAtLeast(0f)
+                                val y0=(point.y/density.density-if(hasCover) 168f else 10f).coerceAtLeast(0f)
                                 newLabel="label-"+UUID.randomUUID()
                                 captions.add(Caption(newLabel,Placement(x0,y0,minOf(.65f,1f-x0/width))))
                                 selected=newLabel
@@ -1436,6 +1777,17 @@ private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,dockMotion: NoteDo
                         }.onGloballyPositioned { regions["overlay"]=it }.fillMaxWidth().heightIn(min=height),replay,drawOver && !frozen && !cutting,pen,
                             { changed = true },{ select("overlay$it") },behind=!front && !drawOver) { pageBody() }
                     }
+                    if(inspecting) Box(Modifier.matchParentSize().pointerInput(Unit) {
+                        detectTransformGestures { center,pan,zoom,_ ->
+                            val next=(pageScale*zoom).coerceIn(1f,5f)
+                            val move=center+(pagePan-center)*(next/pageScale)+pan
+                            val bottom=size.height*(1f-next)
+                            val y=move.y.coerceIn(bottom,0f)
+                            if(y!=move.y) pageScroll.dispatchRawDelta((y-move.y)/next)
+                            pagePan=Offset(move.x.coerceIn(size.width*(1f-next),0f),y)
+                            pageScale=next
+                        }
+                    })
                     if(cutting && magnify && panCut) Box(Modifier.matchParentSize().pointerInput(Unit) {
                         detectDragGestures { change,delta ->
                             change.consume()
@@ -1444,6 +1796,12 @@ private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,dockMotion: NoteDo
                                 move.y.coerceIn(-size.height/2f,size.height/2f))
                         }
                     })
+                    if (drawOver && hint && !recording && !cutting) Surface(
+                        Modifier.align(Alignment.TopCenter).padding(8.dp),
+                        shape=MaterialTheme.shapes.medium,color=MaterialTheme.colorScheme.surfaceContainerHigh) {
+                        Text(stringResource(R.string.ten_exitpen),Modifier.padding(8.dp),
+                            style=MaterialTheme.typography.labelSmall)
+                    }
                     if(hover.isNotBlank()) Surface(Modifier.align(Alignment.TopCenter).padding(6.dp),
                     shape=MaterialTheme.shapes.extraLarge,color=MaterialTheme.colorScheme.primaryContainer) {
                     val range=hover.wordRange(text)
@@ -1454,14 +1812,16 @@ private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,dockMotion: NoteDo
                     },Modifier.padding(12.dp),style=MaterialTheme.typography.labelLarge)
                 }
                 }
+                if(inspecting) {
+                    Text(stringResource(R.string.zoom_hint83),Modifier.align(Alignment.CenterHorizontally).padding(12.dp),
+                        style=MaterialTheme.typography.labelMedium)
+                } else {
                 val imageSelected=selected=="photo" || selected=="scrap"
                 val inkSelected=selected.startsWith("overlay") || selected.startsWith("ink")
-                val contextBar=!recording && !ime && !typeTools && !palette && (imageSelected || inkSelected)
-                Box(Modifier.fillMaxWidth().animateContentSize(
-                    androidx.compose.animation.core.tween(185), alignment = Alignment.BottomCenter
-                ), contentAlignment = Alignment.BottomCenter) {
+                val contextBar=!recording && !ime && !typeTools && (imageSelected || inkSelected)
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
                     val dock=Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=10.dp)
-                    if(typeTools || palette) Surface(dock.panelEntrance(if (palette) .23f else .1f),shape=MaterialTheme.shapes.extraLarge,color=MaterialTheme.colorScheme.surfaceContainerHigh) {
+                    if(typeTools) Surface(dock.then(dockMotion.appear()),shape=MaterialTheme.shapes.extraLarge,color=MaterialTheme.colorScheme.surfaceContainerHigh) {
                         Column(Modifier.padding(4.dp)) {
                             if(typeTools) {
                                 val pairAction:(()->Unit)?=if(value.selection.collapsed || clips.isEmpty()) null else ({ pair(word()) })
@@ -1479,10 +1839,10 @@ private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,dockMotion: NoteDo
                                     FilterChip(selected=textFill,onClick={textFill=!textFill; changed=true},label={Text(stringResource(R.string.t_fill))})
                                 }
                                 TypeTools(value,runs,font,typing,pairAction) { styles,current -> runs=styles; typing=current }
-                            } else Brushes(pen) { pen=it; drawOver=true }
+                            }
                         }
                     } else if(cutting || contextBar) {
-                        Surface(dock.panelEntrance(),shape=MaterialTheme.shapes.extraLarge,color=MaterialTheme.colorScheme.surfaceContainerHigh) {
+                        Surface(dock.then(dockMotion.appear()),shape=MaterialTheme.shapes.extraLarge,color=MaterialTheme.colorScheme.surfaceContainerHigh) {
                             Row(Modifier.fillMaxWidth().then(if(cutting) Modifier.horizontalScroll(rememberScrollState()) else Modifier),horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically) {
                                 if(cutting) {
                                     IconButton(onClick={ leave() }) { Icon(painterResource(R.drawable.close),stringResource(R.string.cancel)) }
@@ -1541,11 +1901,11 @@ private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,dockMotion: NoteDo
                                                 }
                                                 Column(Modifier.width(222.dp).padding(horizontal=16.dp)) {
                                                     var adjust by remember { mutableStateOf(false) }
-                                                    TextButton(onClick={adjust=!adjust}) {
+                                                    TextButton(onClick={adjust=!adjust},contentPadding=PaddingValues(0.dp)) {
                                                         Text(stringResource(R.string.photo_opacity,(part.opacity*100+.5f).toInt()))
                                                     }
                                                     if(adjust) Slider(value=part.opacity,onValueChange={ applyStyle(part.copy(opacity=it)) },valueRange=.05f..1f)
-                                                    if(cuts.isNotEmpty() && part.chowder) TextButton(onClick={applyStyle(part.copy(chowder=false))}) {
+                                                    if(cuts.isNotEmpty() && part.chowder) TextButton(onClick={applyStyle(part.copy(chowder=false))},contentPadding=PaddingValues(0.dp)) {
                                                         Text(stringResource(R.string.stop_silhouette))
                                                     }
                                                 }
@@ -1565,48 +1925,89 @@ private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,dockMotion: NoteDo
                             }
                         }
                     }
-                    if((!ime || recording) && !cutting && !contextBar && !typeTools && !palette)
+                    if((!ime || recording) && !cutting && !contextBar && !typeTools)
                     Surface(Modifier.fillMaxWidth().padding(horizontal = 14.dp,vertical = 14.dp).then(dockMotion.transition(true)),
                         shape = androidx.compose.foundation.shape.RoundedCornerShape(26.dp),color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-                        Row(if(recording) Modifier.fillMaxWidth().heightIn(min=56.dp) else Modifier.heightIn(min=56.dp).horizontalScroll(rememberScrollState()),horizontalArrangement = if(recording) Arrangement.Center else Arrangement.SpaceEvenly,verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth().heightIn(min=56.dp).padding(horizontal=4.dp),verticalAlignment=Alignment.CenterVertically) {
+                            if(!recording) typeKey()
+                            BoxWithConstraints(Modifier.weight(1f).then(dockMotion.tools(drawOver))) {
+                            val availableWidth = maxWidth
+                            val slot = maxOf(48.dp, availableWidth / 4)
+                            Row(if(recording) Modifier.fillMaxWidth() else Modifier.horizontalScroll(rememberScrollState()).widthIn(min=availableWidth),
+                                horizontalArrangement=Arrangement.SpaceEvenly, verticalAlignment=Alignment.CenterVertically) {
                             if(!recording) {
-                            typeKey()
-                            PenButton(pen,drawOver,!frozen,{
-                                focus.clearFocus()
+                            if(drawOver) {
+                                Box(Modifier.width(slot * 3)) {
+                                    Brushes(pen,showColors=false) { pen=it; replay=false }
+                                }
+                            } else {
+                                val startDrawing: () -> Unit = {
+                                    focus.clearFocus()
+                                    selected=""
+                                    replay=false
+                                    cutting=false
+                                    typeTools=false
+                                    drawOver=true
+                                }
+                                PenButton(pen,drawOver,!frozen,startDrawing,startDrawing)
+                            }
+                            Box {
+                                var frames by remember { mutableStateOf(false) }
+                                val playingFrames=overlay.animated || legacyInk.animated
+                                val action=if(playingFrames) {
+                                    if(replay) R.string.ten_pause else R.string.ten_play
+                                } else R.string.ten_next
+                                val icon=if(playingFrames) {
+                                    if(replay) R.drawable.pause else R.drawable.play
+                                } else R.drawable.notes_add_frame
+                                val enabled=!frozen && (playingFrames || overlay.present || legacyInk.present)
+                                Box(Modifier.size(48.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                                    .combinedClickable(enabled=enabled,
+                                        onLongClickLabel=stringResource(R.string.ten_frame_options),
+                                        onLongClick={ frames=true },
+                                        onClick={
+                                            if(playingFrames) replay=!replay
+                                            else if(overlay.canAdd) { append=true; commit("overlay") }
+                                            else frames=true
+                                        }),contentAlignment=Alignment.Center) {
+                                    Icon(painterResource(icon),stringResource(if(!playingFrames && !overlay.canAdd && enabled)
+                                        R.string.ten_frame_options else action),
+                                        tint=if(enabled) LocalContentColor.current else LocalContentColor.current.copy(alpha=.38f))
+                                }
+                                DropdownMenu(expanded=frames && enabled, modifier=if(frames && enabled) Modifier.panelEntrance() else Modifier,onDismissRequest={ frames=false }) {
+                                    if(overlay.canAdd) DropdownMenuItem(text={ Text(stringResource(R.string.ten_next)) },
+                                        onClick={ frames=false; append=true; commit("overlay") })
+                                    if(overlay.present) DropdownMenuItem(text={ Text(stringResource(R.string.ten_frames15)) },
+                                        onClick={ frames=false; append=false; commit("overlay") })
+                                    if(legacyInk.present) DropdownMenuItem(text={ Text(stringResource(R.string.ten_inside)) },
+                                        onClick={ frames=false; commit("ink") })
+                                }
+                            }
+                            }
 
-                                if (!drawOver) selected = ""
-                                drawOver = !drawOver
-                                cutting = false
-                                typeTools = false
-                                palette = false
-                            },{
-                                focus.clearFocus()
-                                cutting=false
-                                typeTools=false
-                                palette=!palette
-                                drawOver=true
-                            })
-                            if(!overlay.animated && !legacyInk.animated) IconButton(enabled = !frozen && overlay.canAdd,onClick = { append = true; commit("overlay") }) {
-                                Icon(painterResource(R.drawable.notes_add_frame),stringResource(R.string.ten_next))
-                            }
-                            if (overlay.animated || legacyInk.animated) IconButton(onClick={ replay=!replay }) {
-                                Icon(painterResource(if(replay) R.drawable.pause else R.drawable.play),stringResource(if(replay) R.string.ten_pause else R.string.ten_play))
-                            }
-                            }
-
-                            if (loaded) VoiceButton(voice,!frozen,finishRequested,{ active ->
+                            if (!loaded && !drawOver) Spacer(Modifier.size(48.dp))
+                            if (loaded && !drawOver) VoiceButton(voice,!frozen,finishRequested,{ active ->
                                 recording = active
-                                if(active) { playing=""; recordingTarget=target(); selected=""; palette=false; typeTools=false; drawOver=false }
+                                if(active) { playing=""; recordingTarget=target(); selected=""; typeTools=false; drawOver=false }
                                 playing = ""
-                            }) { addClip(recordingTarget) }
-                            if(!recording) IconButton(enabled = !frozen && others.size<23,onClick = { closeTools(); insert.launch(arrayOf("image/*")) }) {
+                            },onImport={ audio.launch(arrayOf("audio/*")) }) { addClip(recordingTarget) }
+                            if(!recording && !drawOver) IconButton(enabled = !frozen && others.size<23,onClick = { closeTools(); insert.launch(arrayOf("image/*")) }) {
                                 Icon(painterResource(R.drawable.add_photo),stringResource(R.string.ten_picture))
+                            }
+                            }
                             }
                             if(!recording) Box {
                                 IconButton(enabled = !frozen,onClick = { tools = true }) {
                                     Icon(painterResource(R.drawable.more_vert),stringResource(R.string.settings))
                                 }
-                                DropdownMenu(expanded = tools,onDismissRequest = { tools = false }) {
+                                DropdownMenu(expanded = tools, modifier=if(tools) Modifier.panelEntrance() else Modifier,onDismissRequest = { tools = false }) {
+                                    DropdownMenuItem(text={ Text(stringResource(R.string.zoom_note83)) },onClick={
+                                        tools=false
+                                        closeTools()
+                                        drawOver=false
+                                        selected=""
+                                        inspecting=true
+                                    })
                                     others.forEachIndexed { i,item ->
                                         DropdownMenuItem(text={ Text(stringResource(R.string.photo75,i+1)) },
                                             onClick={ tools=false; closeTools(); parkPhoto(); restorePhoto(item) })
@@ -1616,18 +2017,9 @@ private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,dockMotion: NoteDo
                                     })
                                     DropdownMenuItem(text = { Text(stringResource(R.string.ten_cover)) },
                                         onClick = { tools = false; image.launch(arrayOf("image/*")) })
-                                    if ((overlay.animated || legacyInk.animated) && overlay.canAdd) DropdownMenuItem(
-                                        text={ Text(stringResource(R.string.ten_next)) },onClick={ tools=false; append=true; commit("overlay") })
-                                    if (overlay.present) DropdownMenuItem(text = { Text(stringResource(R.string.ten_frames15)) },
-                                        onClick = { tools = false; append = false; commit("overlay") })
-                                    if (legacyInk.present) DropdownMenuItem(text = { Text(stringResource(R.string.ten_inside)) },
-                                        onClick = { tools = false; commit("ink") })
-                                    DropdownMenuItem(text = { Text(stringResource(R.string.ten_voiceadd)) },onClick = {
-                                        tools = false; audio.launch(arrayOf("audio/*"))
-                                    })
-                                    if (picture.isFile) DropdownMenuItem(text = { Text(stringResource(R.string.ten_removephoto)) },
+                                    if (hasPicture) DropdownMenuItem(text = { Text(stringResource(R.string.ten_removephoto)) },
                                         onClick = { tools=false; selected="photo"; relink { if(it=="scrap") "" else it }; scrap=null; removePart() })
-                                    if (cover.isFile) DropdownMenuItem(text = { Text(stringResource(R.string.ten_uncover)) },
+                                    if (hasCover) DropdownMenuItem(text = { Text(stringResource(R.string.ten_uncover)) },
                                         onClick = { tools = false; cover.delete(); revision++; changed = true })
                                     if(clips.isNotEmpty()) DropdownMenuItem(text={ Text(stringResource(R.string.notes22_recordings)) },
                                         onClick={ tools=false; pairing=""; manage=true })
@@ -1635,6 +2027,8 @@ private fun MixedPage(seed: Note,quick: Boolean,busy: Boolean,dockMotion: NoteDo
                             }
                         }
                     }
+                }
+                }
                 }
             }
         }

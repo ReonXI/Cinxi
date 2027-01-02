@@ -41,7 +41,7 @@ fun FavoriteContact(
         onLongClick = onLongClick,
         isSelected = isSelected,
         isInSelectionMode = isInSelectionMode,
-        extraBadge = { com.cinxi.app.features.contacts.presentation.ServiceLabel(contact.displayName, contact.id) },
+        extraBadge = { com.cinxi.app.features.contacts.presentation.ServiceLabel(contact.displayName, contact.id, hideCarrier = true) },
         favoriteBubble = { FavoriteBubble(icon = R.drawable.favorite_filled) },
         visual = {
             DefaultContactIcon(

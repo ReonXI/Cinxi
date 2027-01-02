@@ -11,6 +11,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.font.FontWeight
 import android.widget.Toast
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.*
@@ -78,10 +80,18 @@ private val mention=Regex("""(?<![\w.])@([\p{L}\p{N}_-]+)""")
 private val clockPrefix=Regex("""(?iu)^[ \t]*(?:(?:at|à|a|في)[ \t]+|[,·][ \t]*)?$""")
 
 private fun historyText(
-    body:String,offset:Int,base:java.time.LocalDate,links:List<NoteLink>,tones:List<Tone>,
+    body:String,offset:Int,base:java.time.LocalDate,runs:List<TypeRun>,links:List<NoteLink>,tones:List<Tone>,
     dateColor:Color,person:(String,String?)->Unit,event:(EventDraft)->Unit,other:(NoteLink)->Unit
 )=buildAnnotatedString {
     append(body)
+    for(run in runs) {
+        val start=maxOf(0,run.start-offset)
+        val end=minOf(body.length,run.end-offset)
+        if(start<end) {
+            addStyle(run.span(),start,end)
+            run.tone?.let { addStyle(SpanStyle(brush=it.brush()),start,end) }
+        }
+    }
     val occupied=mutableListOf<IntRange>()
     fun link(range:IntRange,color:Color,action:()->Unit) {
         if(range.isEmpty() || occupied.any { it.first<=range.last && range.first<=it.last }) return
@@ -117,7 +127,7 @@ private fun historyText(
 }
 
 @Composable
-internal fun NoteTimeline(text:String,marks:List<NoteStamp>,links:List<NoteLink>,close:()->Unit) {
+internal fun NoteTimeline(text:String,marks:List<NoteStamp>,links:List<NoteLink>,runs:List<TypeRun>,search:Int) {
     var lookup by remember { mutableStateOf<Pair<String,String?>?>(null) }
     var date by remember { mutableStateOf<EventDraft?>(null) }
     var detail by remember { mutableStateOf<NoteLink?>(null) }
@@ -127,30 +137,57 @@ internal fun NoteTimeline(text:String,marks:List<NoteStamp>,links:List<NoteLink>
     val zone=ZoneId.systemDefault()
     val dateFormat=android.text.format.DateFormat.getMediumDateFormat(context)
     val timeFormat=android.text.format.DateFormat.getTimeFormat(context)
-    AlertDialog(onDismissRequest=close,title={ Text(stringResource(R.string.timeline75)) },
-        text={
-            LazyColumn(Modifier.fillMaxWidth().heightIn(max=460.dp),verticalArrangement=Arrangement.spacedBy(22.dp)) {
-                itemsIndexed(marks) { i,mark ->
-                    val body=text.substring(mark.offset,marks.getOrNull(i+1)?.offset ?: text.length)
-                    val day=Instant.ofEpochMilli(mark.at).atZone(zone).toLocalDate()
-                    val stamp=java.util.Date(mark.at)
-                    val message=remember(body,mark,links,tones,scheme,day) {
-                        historyText(body,mark.offset,day,links,tones,scheme.tertiary,
-                            { name,id -> lookup=name to id },{ date=it },{ detail=it })
-                    }
-                    Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
-                            horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                            Text(dateFormat.format(stamp),Modifier.weight(1f),color=scheme.primary,
-                                style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.Bold)
-                            Text(timeFormat.format(stamp),color=scheme.onSurface,style=MaterialTheme.typography.labelLarge)
-                        }
-                        HorizontalDivider(color=scheme.primary.copy(alpha=.45f))
-                        Text(message,style=MaterialTheme.typography.bodyLarge,color=scheme.onSurface)
-                    }
-                }
+    val list=rememberLazyListState()
+    val folded=remember { mutableStateMapOf<Int,Boolean>() }
+    var jump by remember { mutableIntStateOf(-1) }
+    DisposableEffect(search) {
+        val now=java.time.LocalTime.now()
+        val dialog=if(search>0) android.app.TimePickerDialog(context,{ _,hour,minute ->
+            val target=hour*60+minute
+            jump=marks.indices.reversed().minByOrNull { index ->
+                val local=Instant.ofEpochMilli(marks[index].at).atZone(zone)
+                val delta=kotlin.math.abs(local.hour*60+local.minute-target)
+                minOf(delta,1440-delta)
+            } ?: -1
+        },now.hour,now.minute,android.text.format.DateFormat.is24HourFormat(context)) else null
+        dialog?.show()
+        onDispose { dialog?.dismiss() }
+    }
+    LaunchedEffect(jump) {
+        if(jump>=0) {
+            val index=jump
+            folded.remove(index)
+            list.scrollToItem(index)
+            jump=-1
+        }
+    }
+    LazyColumn(Modifier.fillMaxSize(),state=list,contentPadding=PaddingValues(16.dp),
+        verticalArrangement=Arrangement.spacedBy(22.dp)) {
+        itemsIndexed(marks) { i,mark ->
+            val body=text.substring(mark.offset,marks.getOrNull(i+1)?.offset ?: text.length)
+            val day=Instant.ofEpochMilli(mark.at).atZone(zone).toLocalDate()
+            val stamp=java.util.Date(mark.at)
+            val message=remember(body,mark,links,runs,tones,scheme,day) {
+                historyText(body,mark.offset,day,runs,links,tones,scheme.tertiary,
+                    { name,id -> lookup=name to id },{ date=it },{ detail=it })
             }
-        },confirmButton={ TextButton(onClick=close) { Text(stringResource(R.string.close)) } })
+            Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                val collapsed=folded[i]==true
+                val action=stringResource(if(collapsed) R.string.unfold83 else R.string.fold83)
+                Row(Modifier.fillMaxWidth().heightIn(min=48.dp).clickable(onClickLabel=action) {
+                    folded[i]=!collapsed
+                },verticalAlignment=Alignment.CenterVertically,
+                    horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                    Text(dateFormat.format(stamp),Modifier.weight(1f),color=scheme.primary,
+                        style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.Bold)
+                    Text(if(collapsed) "+" else "−",color=scheme.primary)
+                    Text(timeFormat.format(stamp),color=scheme.onSurface,style=MaterialTheme.typography.labelLarge)
+                }
+                HorizontalDivider(color=scheme.primary.copy(alpha=.45f))
+                if(!collapsed) Text(message,style=MaterialTheme.typography.bodyLarge,color=scheme.onSurface)
+            }
+        }
+    }
     date?.let { draft ->
         val stamp=java.util.Date.from(draft.day.atTime(draft.clock ?: java.time.LocalTime.MIDNIGHT).atZone(zone).toInstant())
         val fullDate=dateFormat.format(stamp)+(if(draft.clock==null) "" else " · "+timeFormat.format(stamp))

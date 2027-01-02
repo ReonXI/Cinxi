@@ -42,6 +42,7 @@ import com.cinxi.app.features.messaging.data.model.AttachmentType
 import com.cinxi.app.features.messaging.data.model.CuteAttachment
 import com.cinxi.app.features.messaging.domain.CuteMessage
 import com.cinxi.app.features.messaging.domain.MessageType
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -151,9 +152,15 @@ private fun MmsAttachmentRouter(
     val vcardName by produceState<String?>(initialValue = null, uri, isMedia) {
         if (isMedia) return@produceState
         value = withContext(Dispatchers.IO) {
-            if (uri.isVcard(context)) {
-                uri.getVcfName(context) ?: resources.getString(R.string.unknown)
-            } else null
+            try {
+                if (uri.isVcard(context)) {
+                    uri.getVcfName(context) ?: resources.getString(R.string.unknown)
+                } else null
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
         }
     }
 
@@ -201,16 +208,30 @@ private fun FileAttachment(
 ) {
     val context = LocalContext.current
 
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val opening = androidx.compose.runtime.remember(details.uri) { androidx.compose.runtime.mutableStateOf(false) }
     Box(
         modifier = Modifier
             .clip(BubbleShape(sandwichPosition, messageType))
             .background(com.cinxi.app.features.messaging.presentation.conversation.components.bubble.bubbleFill(bubbleColor))
-            .clickable {
-                val intent = Intent(Intent.ACTION_VIEW).apply {
-                    setDataAndType(details.uri, context.contentResolver.getType(details.uri))
-                    flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
+            .clickable(enabled = !opening.value) {
+                if (!opening.value) scope.launch {
+                    opening.value = true
+                    try {
+                        val mime = withContext(Dispatchers.IO) { context.contentResolver.getType(details.uri) }
+                        val intent = Intent(Intent.ACTION_VIEW).apply {
+                            setDataAndType(details.uri, mime)
+                            flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
+                        }
+                        context.safeStartActivity(intent)
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        android.widget.Toast.makeText(context, R.string.generic_error, android.widget.Toast.LENGTH_SHORT).show()
+                    } finally {
+                        opening.value = false
+                    }
                 }
-                context.safeStartActivity(intent)
             }
     ) {
         Row(

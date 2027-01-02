@@ -25,7 +25,7 @@ import kotlinx.coroutines.withContext
 
 // Uses the same paged history, without a composer, external actions, retry or delete.
 @Composable
-internal fun MemoryHistory(state: ConversationDetailsState,messages: LazyPagingItems<CuteMessage>,back: () -> Unit): Boolean {
+internal fun MemoryHistory(state: ConversationDetailsState,messages: LazyPagingItems<CuteMessage>,back: () -> Unit, onReady: @Composable () -> Unit): Boolean {
     val c = LocalContext.current
     val number = state.participants.singleOrNull()?.rawNumber?.takeIf { it.isNotBlank() }
     val lookup by key(state.threadId,number) {
@@ -42,6 +42,7 @@ internal fun MemoryHistory(state: ConversationDetailsState,messages: LazyPagingI
             }
         }
     }
+    if (lookup != null) onReady()
     if (lookup?.first == false) return false
     if (lookup == null) { LinearProgressIndicator(Modifier.fillMaxWidth()); return true }
     val colors = MaterialTheme.colorScheme

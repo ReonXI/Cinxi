@@ -34,10 +34,12 @@ private data class Hit(val section: Int, val label: String, val destination: Scr
 fun UniversalSearch(initial: String, onNavigate: (Screen) -> Unit, focus: (() -> Unit)? = null) {
     var showDialog by remember { mutableStateOf(false) }
     Box(modifier = Modifier.size(48.dp).combinedClickable(
+        role = androidx.compose.ui.semantics.Role.Button,
+        onClickLabel = stringResource(if (focus == null) R.string.ci7_search else R.string.search),
         onClick = { if (focus != null) focus() else showDialog = true },
         onLongClick = { showDialog = true },onLongClickLabel = stringResource(R.string.ci7_search)),
         contentAlignment = androidx.compose.ui.Alignment.Center) {
-        Icon(painterResource(R.drawable.search), stringResource(R.string.ci7_search))
+        Icon(painterResource(R.drawable.search), stringResource(if (focus == null) R.string.ci7_search else R.string.search))
     }
     if (!showDialog) return
     val context = LocalContext.current

@@ -118,7 +118,15 @@ fun ContactDetailsScreen(
     var organize by remember(state.contact.id) { mutableStateOf(false) }
     val phonetic = listOfNotNull(state.details.phoneticGiven,state.details.phoneticMiddle,
         state.details.phoneticFamily).filter(String::isNotBlank).joinToString(" ").trim()
-    val title = if (phonetic.isNotBlank() && listOf(state.details.firstName,state.details.middleName,
+    val placements by com.cinxi.app.core.datastore.rememberPreference(
+        com.cinxi.app.core.datastore.PreferencesKeys.PLACEMENTS, emptySet<String>())
+    val category = placements.firstOrNull { it.startsWith("$contactId:") }?.substringAfter(':') ?: "auto"
+    val companyTitle = category in setOf("business","public") ||
+        (category=="auto" && !state.details.company.isNullOrBlank())
+    val singleName = companyTitle || category in setOf("service","bottom") ||
+        (category=="auto" && normal.isNotEmpty() && ordinary.isEmpty())
+    val title = if (companyTitle && !state.details.company.isNullOrBlank()) state.details.company.orEmpty()
+        else if (phonetic.isNotBlank() && listOf(state.details.firstName,state.details.middleName,
         state.details.lastName).all { it.isNullOrBlank() }) phonetic else state.contact.displayName
     var showBlockDialog by remember { mutableStateOf(false) }
     var blockEmailsToo by remember { mutableStateOf(false) }
@@ -192,6 +200,7 @@ fun ContactDetailsScreen(
             }
         )
     }
+    ContactSimScope {
     com.cinxi.app.core.ui.DetailReveal(ready = !state.isLoading) {
         Scaffold(
             bottomBar = {
@@ -392,8 +401,8 @@ fun ContactDetailsScreen(
                             }
                             if (personal && title != stringResource(R.string.me)) Text(stringResource(R.string.me),color = MaterialTheme.colorScheme.primary)
                             if (channels?.whatsapp == true && only.isEmpty()) Text(stringResource(R.string.wa_link75),style = MaterialTheme.typography.labelMedium)
-                            if (!waiting && !personal) ServiceLabel(state.contact.displayName, state.contact.id, state.contact.phoneNumbers.firstOrNull { com.cinxi.app.core.utils.directoryMatch(it.number) }?.number, profile = true)
-                            if (phonetic.isNotBlank() && !phonetic.equals(title.trim(),true))
+                            if (!waiting && !personal) ServiceLabel(state.contact.displayName, state.contact.id, state.contact.phoneNumbers.firstOrNull { com.cinxi.app.core.utils.directoryMatch(it.number) }?.number, profile = true, hideCarrier = true)
+                            if (!singleName && phonetic.isNotBlank() && !phonetic.equals(title.trim(),true))
                                 Text(phonetic,style = MaterialTheme.typography.bodyMedium)
                             state.details.company?.takeUnless { it.isBlank() || it.equals(title,true) }?.let {
                                 DetailsChip(icon = R.drawable.company,text = it)
@@ -449,6 +458,7 @@ fun ContactDetailsScreen(
 
             }
         }
+    }
     }
 
 

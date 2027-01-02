@@ -11,7 +11,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ButtonGroup
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -35,32 +40,37 @@ import androidx.compose.ui.unit.dp
 import com.cinxi.app.R
 import com.sosauce.nekobites.animations.AnimatedDrawable
 import com.sosauce.nekobites.animations.AnimatedDrawableFile
-import com.sosauce.nekobites.helpers.rememberInteractionSource
 
 @Composable
 fun SortingDropdownMenu(
     isSortedAscending: Boolean,
     onChangeSorting: (Boolean) -> Unit,
+    activeFilter: String? = null,
     topContent: @Composable (() -> Unit)? = null,
     content: @Composable (ColumnScope.() -> Unit)
 ) {
 
     var expanded by remember { mutableStateOf(false) }
-    val interactionSources = List(2) { rememberInteractionSource() }
-    val sortDescription = stringResource(R.string.sort)
+    val direction = stringResource(if (isSortedAscending) R.string.sort_ascending else R.string.sort_descending)
+    val sortDescription = stringResource(R.string.sort_filter94)
 
     Box {
         IconButton(
             onClick = { expanded = !expanded },
             shapes = IconButtonDefaults.shapes(),
-            modifier = Modifier.semantics {
+            modifier = Modifier.size(48.dp).semantics {
                 contentDescription = sortDescription
+                stateDescription = listOfNotNull(activeFilter, direction).joinToString(", ")
             }
         ) {
             AnimatedDrawable(
                 drawable = AnimatedDrawableFile.SORT,
                 atEnd = expanded
             )
+        }
+        if (activeFilter != null) {
+            Box(Modifier.align(Alignment.TopEnd).size(10.dp)
+                .background(MaterialTheme.colorScheme.primary, CircleShape))
         }
         DropdownMenuPopup(
             expanded = expanded,
@@ -78,71 +88,28 @@ fun SortingDropdownMenu(
                 content = content
             )
             Spacer(Modifier.height(MenuDefaults.GroupSpacing))
-            ButtonGroup(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally),
-                overflowIndicator = {}
-            ) {
-
-                customItem(
-                    buttonGroupContent = {
-
-                        val shape by animateDpAsState(
-                            targetValue = if (isSortedAscending) 50.dp else 12.dp
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                for (ascending in listOf(true, false)) {
+                    val current = isSortedAscending == ascending
+                    val radius by animateDpAsState(if (current) 24.dp else 12.dp)
+                    FilledIconButton(
+                        onClick = { onChangeSorting(ascending) },
+                        modifier = Modifier.weight(1f).height(48.dp).semantics { selected = current },
+                        colors = IconButtonDefaults.filledIconButtonColors(
+                            containerColor = if (current) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.surfaceContainerHighest,
+                            contentColor = if (current) MaterialTheme.colorScheme.onPrimary
+                                else MaterialTheme.colorScheme.onSurface
+                        ),
+                        shape = RoundedCornerShape(radius)
+                    ) {
+                        Icon(
+                            painterResource(if (ascending) R.drawable.up else R.drawable.down),
+                            stringResource(if (ascending) R.string.sort_ascending else R.string.sort_descending)
                         )
-
-                        FilledIconButton(
-                            onClick = { onChangeSorting(true) },
-                            interactionSource = interactionSources[0],
-                            modifier = Modifier
-                                .animateWidth(interactionSources[0])
-                                .weight(1f)
-                                .size(IconButtonDefaults.mediumContainerSize(IconButtonDefaults.IconButtonWidthOption.Wide)),
-                            colors = IconButtonDefaults.filledIconButtonColors(
-                                containerColor = if (isSortedAscending) MenuDefaults.groupVibrantContainerColor else MenuDefaults.groupStandardContainerColor
-                            ),
-                            shape = RoundedCornerShape(shape)
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.up),
-                                contentDescription = stringResource(R.string.sort_ascending),
-                                modifier = Modifier.size(IconButtonDefaults.mediumIconSize)
-                            )
-                        }
-                    },
-                    menuContent = {}
-                )
-
-                customItem(
-                    buttonGroupContent = {
-
-                        val shape2 by animateDpAsState(
-                            targetValue = if (!isSortedAscending) 50.dp else 12.dp
-                        )
-
-                        FilledIconButton(
-                            onClick = { onChangeSorting(false) },
-                            interactionSource = interactionSources[1],
-                            modifier = Modifier
-                                .animateWidth(interactionSources[1])
-                                .weight(1f)
-                                .size(IconButtonDefaults.mediumContainerSize(IconButtonDefaults.IconButtonWidthOption.Wide)),
-                            colors = IconButtonDefaults.filledIconButtonColors(
-                                containerColor = if (!isSortedAscending) MenuDefaults.groupVibrantContainerColor else MenuDefaults.groupStandardContainerColor
-                            ),
-                            shape = RoundedCornerShape(shape2)
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.down),
-                                contentDescription = stringResource(R.string.sort_descending),
-                                modifier = Modifier.size(IconButtonDefaults.mediumIconSize)
-                            )
-                        }
-                    },
-                    menuContent = {}
-                )
+                    }
+                }
             }
         }
     }
-
 }

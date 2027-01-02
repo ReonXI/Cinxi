@@ -110,7 +110,7 @@ class ContactsViewModel(
         labelFilter,
         labelsToContactIds
     ) { results, filter, accounts, label, labels ->
-        val accountIds = if (filter == null || filter == ALL_ACCOUNTS) {
+        val accountIds = if (filter == null) {
             null
         } else {
             accounts?.filterValues { it == filter }?.keys
@@ -146,7 +146,11 @@ class ContactsViewModel(
                 isLoading = !loaded || favorites == null,
                 favorites = favorites.orEmpty(),
                 accountsToCount = accounts?.let {
-                    mapOf(ALL_ACCOUNTS to it.size) + it.values.groupingBy { name -> name }.eachCount()
+                    val counts = it.values.groupingBy { name -> name }.eachCount()
+                    buildMap<String?, Int> {
+                        put(null, it.size)
+                        putAll(counts)
+                    }
                 } ?: emptyMap(),
                 accountFilter = filter
             )
@@ -235,10 +239,6 @@ class ContactsViewModel(
             is ContactsAction.DismissSimPicker -> _simPicker.update { null }
         }
     }
-
-    companion object {
-        private const val ALL_ACCOUNTS = "All"
-    }
 }
 
 @Stable
@@ -248,7 +248,7 @@ data class ContactsState(
      * Favorite contacts aren't paged, the others are in [ContactsViewModel.contacts]
      */
     val favorites: List<CuteContact> = emptyList(),
-    val accountsToCount: Map<String, Int> = emptyMap(),
+    val accountsToCount: Map<String?, Int> = emptyMap(),
     val accountFilter: String? = null,
     val labelsToCount: Map<String, Int> = emptyMap(),
     val labelFilter: String? = null
@@ -261,7 +261,7 @@ sealed interface ContactsEvent {
 }
 
 sealed interface ContactsAction {
-    data class ChangeAccountFiltering(val accountName: String) : ContactsAction
+    data class ChangeAccountFiltering(val accountName: String?) : ContactsAction
     data class DeleteContacts(val ids: List<Long>) : ContactsAction
     data class ToggleFavorite(val contacts: List<CuteContact>) : ContactsAction
     data class DefaultAppChanged(val isDefault: Boolean) : ContactsAction

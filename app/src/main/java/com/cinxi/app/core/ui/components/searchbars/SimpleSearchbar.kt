@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.material3.IconButton
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -40,27 +42,6 @@ fun SimpleSearchbar(
 ) {
 
     val isSearching = textFieldState.text.isNotEmpty()
-
-
-    Column(
-        modifier = modifier
-            .navigationBarsPadding()
-            .fillMaxWidth(0.85f)
-            .imePadding()
-
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 4.dp),
-            horizontalArrangement = Arrangement.End
-        ) {
-            navigationButton?.invoke()
-            Spacer(Modifier.weight(1f))
-            fab?.invoke()
-        }
-
-    }
 
     Column(
         modifier = modifier
@@ -100,10 +81,18 @@ fun SimpleSearchbar(
                         )
                     }
                 },
+                trailingIcon = if (isSearching) {
+                    {
+                        IconButton(onClick = textFieldState::clearText) {
+                            Icon(painterResource(R.drawable.cancel_filled), stringResource(R.string.clear_search))
+                        }
+                    }
+                } else null,
                 placeholder = {
                     Text(
                         text = stringResource(placeholder),
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                     )
                 },
                 lineLimits = TextFieldLineLimits.SingleLine,

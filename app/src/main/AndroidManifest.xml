@@ -218,6 +218,8 @@
             android:name=".features.incall.presentation.CallActivity"
             android:exported="true"
             android:launchMode="singleTask"
+            android:taskAffinity="${applicationId}.incall"
+            android:excludeFromRecents="true"
             android:showWhenLocked="true"
             android:turnScreenOn="true"
             android:theme="@style/Theme.CuteConnect">

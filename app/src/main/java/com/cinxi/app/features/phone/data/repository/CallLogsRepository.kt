@@ -59,7 +59,8 @@ class CallLogsRepository(
 
     private fun explicitEnd(date: Long, type: Int, duration: Long): Int {
         if (duration != 0L) return type
-        // Some providers truncate the start time to seconds. Only accept a unique match.
+        // The one-second allowance applies only to truncated starts. Even 1s of
+        // connected duration takes precedence over a pending manual hang-up.
         val start = if (date % 1000L == 0L && !manual.contains(date.toString()) && !manual.contains("$date:setup"))
             manual.all.keys.mapNotNull { it.substringBefore(':').toLongOrNull() }
                 .singleOrNull { it in date until date + 1000L } ?: date
@@ -314,6 +315,8 @@ class CallLogsRepository(
                     cursor.getInt(columns.presentation) == CallLog.Calls.PRESENTATION_ALLOWED &&
                     account == cursor.getString(columns.subId) && type == cursor.getInt(columns.callType) &&
                     screening(time,type) == screening(next,type) &&
+                    // Keep an unanswered attempt separate from even a one-second connection.
+                    (type != CallLog.Calls.OUTGOING_TYPE || (durationA > 0L) == (cursor.getLong(columns.duration) > 0L)) &&
                     explicitEnd(time,type,durationA) == explicitEnd(next,type,cursor.getLong(columns.duration)) &&
                     java.time.Instant.ofEpochMilli(time).atZone(zone).toLocalDate() ==
                         java.time.Instant.ofEpochMilli(next).atZone(zone).toLocalDate()

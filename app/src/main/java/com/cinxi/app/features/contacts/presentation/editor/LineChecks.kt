@@ -15,6 +15,23 @@ import kotlinx.coroutines.withContext
 
 internal data class LineCheck(val label: Int = 0,val value: String = "",val error: Boolean = false,val canonical: String? = null)
 
+// Only ordinary numeric groups use the shortcut. Keep explicit MMI syntax on the existing path.
+private val simpleCode = Regex("""[*]?[0-9]+(?:[ *][0-9]+)*#?""")
+private val codeSpaces = Regex(" +")
+internal fun serviceDraft(input: String): String? {
+    if (input.isBlank()) return input
+    val text = input.trim().map {
+        if (it.isWhitespace()) ' ' else it.digitToIntOrNull()?.digitToChar() ?: it
+    }.joinToString("").replace(codeSpaces, " ").replace(" *", "*").replace("* ", "*").replace(" #", "#")
+    if (simpleCode.matches(text)) {
+        val code = "*" + text.removePrefix("*").removeSuffix("#").replace(' ', '*') + "#"
+        return code.takeIf { it.length <= 182 }
+    }
+    if (!text.startsWith('*') && !text.startsWith('#')) return null
+    val explicit = serviceDial(text)
+    return text.takeIf { explicit.service && !explicit.incomplete && explicit.value == text }
+}
+
 internal fun checkLine(input: String,home: String): LineCheck {
     fun issue(label: Int) = LineCheck(label,error = true)
     fun missing(n: Int) = LineCheck(if (n == 1) R.string.ten_one else R.string.ten_more,n.toString(),true)

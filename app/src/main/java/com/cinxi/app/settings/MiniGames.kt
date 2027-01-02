@@ -20,11 +20,11 @@ import androidx.compose.ui.unit.dp
 import com.cinxi.app.R
 import kotlinx.coroutines.delay
 
-private val titles = listOf(R.string.ten_says,R.string.ten_shh,R.string.ten_rush)
+private val titles = listOf(R.string.ten_says,R.string.ten_shh,R.string.ten_rush,R.string.dial_type_title)
 private val hints = listOf(R.string.ten_repeat,R.string.ten_catch,R.string.ten_hit)
 
 // Only the normal dialer's key views are shared. No numbers are written to its phone field.
-internal class PadGame(val mode: Int,private val scores: SharedPreferences,private val select: (Int) -> Unit) {
+internal class PadGame(val mode: Int,private val scores: SharedPreferences,val typing:TapType?,private val select: (Int) -> Unit) {
     val menu get() = mode == -1
     var score by mutableIntStateOf(0)
     var best by mutableIntStateOf(scores.getInt("best$mode",0))
@@ -43,6 +43,7 @@ internal class PadGame(val mode: Int,private val scores: SharedPreferences,priva
     fun next() { target = (1..9).filter { it != target }.random() }
     fun start() {
         if (running || menu) return
+        if(typing!=null) { typing.begin(); running=true; done=false; score=0; round++; return }
         mistakes = 0
         score = 0
         done = false
@@ -65,8 +66,9 @@ internal class PadGame(val mode: Int,private val scores: SharedPreferences,priva
     }
     fun press(digit: Int) {
         if (showing) return
-        if (menu && digit in 1..3) { select(digit-1); return }
+        if (menu && digit in 1..4) { select(digit-1); return }
         if (!menu && !running) return
+        if (typing!=null) { typing.key(this,digit); return }
         if (!menu && mode != 0 && SystemClock.elapsedRealtime() >= deadline) { finish(); return }
         val expected = if (mode == 0) sequence.getOrNull(cursor) else target
         if (menu || digit != expected) {
@@ -101,7 +103,22 @@ internal class PadGame(val mode: Int,private val scores: SharedPreferences,priva
 @Composable
 internal fun rememberPadGame(mode: Int,feedback: (Char) -> Unit,select: (Int) -> Unit): PadGame {
     val c = LocalContext.current
-    val pad = remember(mode) { PadGame(mode,c.getSharedPreferences("cinxi_games",0),select).apply { if (!menu) start() } }
+    val pad = remember(mode) {
+        val prefs=c.getSharedPreferences("cinxi_games",0)
+        val typing=if(mode==3) TapType(prefs,c.getString(R.string.dial_type_intro),c.getString(R.string.dial_type_words)) else null
+        PadGame(mode,prefs,typing,select).apply { if (!menu) start() }
+    }
+    if(pad.typing!=null) {
+        val game=pad.typing
+        LaunchedEffect(pad) { game.markOpened() }
+        LaunchedEffect(pad,pad.round,pad.running) {
+            while(pad.running) {
+                game.tick(pad)
+                delay(40L)
+            }
+        }
+        return pad
+    }
     val beep by rememberUpdatedState(feedback)
     LaunchedEffect(pad,pad.mistakes) {
         if (pad.mistakes > 0) { delay(600); pad.wrong = -1 }
@@ -144,10 +161,11 @@ internal fun GameInfo(pad: PadGame,choose: (Int) -> Unit) {
     val c = LocalContext.current
     val records = remember { c.getSharedPreferences("cinxi_games",0) }
     val colors = MaterialTheme.colorScheme
-    val short = listOf(R.string.ten_memoryrule,R.string.ten_hiderule,R.string.ten_speedrule)
+    val short = listOf(R.string.ten_memoryrule,R.string.ten_hiderule,R.string.ten_speedrule,R.string.dial_type_rule)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp,vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp,Alignment.CenterVertically)) {
-        if (pad.menu) titles.forEachIndexed { i,id ->
+        if (pad.typing!=null) TapTypeCard(pad.typing,pad.done,pad.score)
+        else if (pad.menu) titles.forEachIndexed { i,id ->
             Surface(onClick = { choose(i) },shape = RoundedCornerShape(19.dp),
                 color = if (i == 0) colors.primaryContainer else colors.surfaceContainerHigh) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp,vertical = 9.dp),
@@ -195,6 +213,7 @@ internal fun GameInfo(pad: PadGame,choose: (Int) -> Unit) {
 internal fun GameStatus(pad: PadGame) {
     val status = when {
         pad.menu -> return
+        pad.typing!=null -> if(pad.typing.practice || pad.done) return else stringResource(R.string.ten_time,pad.typing.seconds)
         pad.done -> stringResource(R.string.ten_end_game,pad.score)
         !pad.running -> stringResource(titles[pad.mode])
         pad.mode > 0 && pad.wrong != -1 -> stringResource(R.string.ten_penalty)
@@ -222,7 +241,7 @@ internal fun GameActions(pad: PadGame,close: () -> Unit,menu: () -> Unit) {
         Box(Modifier.weight(1f),contentAlignment = Alignment.Center) {
             if (!pad.menu && !pad.running) Button(onClick = pad::start) {
                 Text(stringResource(if (pad.done) R.string.ten_again else R.string.ten_start))
-            } else if (!pad.menu) {
+            } else if (!pad.menu && pad.typing?.practice!=true) {
                 Text(stringResource(R.string.ten_score,pad.score,pad.best),style = MaterialTheme.typography.labelMedium)
             }
         }

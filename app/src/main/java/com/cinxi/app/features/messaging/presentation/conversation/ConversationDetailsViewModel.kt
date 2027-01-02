@@ -29,11 +29,9 @@ import com.cinxi.app.core.utils.unblock
 import com.cinxi.app.features.incall.CallLauncher
 import com.cinxi.app.features.incall.LaunchCallResult
 import com.cinxi.app.features.messaging.data.ScheduledMessageManager
-import com.cinxi.app.features.messaging.data.local.conversationSettings.ConversationSettingActions
 import com.cinxi.app.features.messaging.data.local.conversationSettings.ConversationSettingsDao
 import com.cinxi.app.features.messaging.data.local.conversationSettings.GLOBAL_THREAD_ID
 import com.cinxi.app.features.messaging.data.local.conversationSettings.ConversationSettingsEntity
-import com.cinxi.app.features.messaging.data.local.conversationSettings.perform
 import com.cinxi.app.features.messaging.data.local.scheduledMessages.ScheduledMessageEntity
 import com.cinxi.app.features.messaging.data.local.scheduledMessages.ScheduledMessagesDao
 import com.cinxi.app.features.messaging.data.model.SearchableMessage
@@ -69,6 +67,7 @@ import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import com.cinxi.app.core.telephony.message.ActiveThreadId
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -134,8 +133,8 @@ class ConversationDetailsViewModel(
     private val _search = MutableStateFlow(ConversationSearchState())
 
     private val searchQuery = snapshotFlow { searchTextFieldState.text.toString().trim() }
-        .debounce(300.milliseconds)
         .distinctUntilChanged()
+        .debounce(300.milliseconds)
 
     // Only loaded while search is opened, and kept up to date with new/deleted messages
     private val searchCorpus = _search
@@ -170,7 +169,7 @@ class ConversationDetailsViewModel(
                 .flowOn(Dispatchers.Default)
                 .collect { (query, matches) ->
                     _search.update { search ->
-                        if (!search.isActive) return@update search
+                        if (!search.isActive || query != searchTextFieldState.text.toString().trim()) return@update search
 
                         val newIndex = if (query == search.query) {
                             // same query but messages changed, stay on the same message if possible
@@ -278,12 +277,6 @@ class ConversationDetailsViewModel(
                     loadedIds = ids
                     pagingSourceFactory.invalidate()
                 }
-                if (com.cinxi.app.core.telephony.message.ActiveThreadId.threadId == threadId) {
-                    ids.filter { it != threadId }.forEach {
-                        conversationsRepository.markConversationAsRead(it)
-                        messageNotificationManager.clearThreadNotifications(it)
-                    }
-                }
             }
         }
     }
@@ -303,19 +296,23 @@ class ConversationDetailsViewModel(
             ids.forEach { messageNotificationManager.hideThread(it) }
         }
 
-    fun handleConversationSettingsActions(action: ConversationSettingActions) {
-        applicationScope.launch(Dispatchers.IO) {
-            action.perform(conversationSettingsDao, threadId)
-        }
-    }
-
     fun handleConversationActions(action: ConversationActions) {
         when (action) {
             is ConversationActions.MarkAsRead -> {
+                val session = action.session
                 viewModelScope.launch {
-                    linked.value.forEach {
-                        conversationsRepository.markConversationAsRead(it)
-                        messageNotificationManager.clearThreadNotifications(it)
+                    for (id in session.linked) {
+                        if (!ActiveThreadId.owns(session) || linked.value != session.linked) break
+                        try {
+                            conversationsRepository.markConversationAsRead(id)
+                            if (ActiveThreadId.owns(session) && linked.value == session.linked) {
+                                messageNotificationManager.clearThreadNotifications(id)
+                            }
+                        } catch (_: SecurityException) {
+                            // Access changed while the page was open. Keep unconfirmed alerts.
+                            ActiveThreadId.leave(session)
+                            break
+                        }
                     }
                 }
             }
@@ -360,10 +357,6 @@ class ConversationDetailsViewModel(
                     }
                 }
             }
-
-            is ConversationActions.ClearThreadNotifications -> messageNotificationManager.clearThreadNotifications(
-                threadId
-            )
 
             is ConversationActions.OpenNotificationSettings -> messageNotificationManager.openNotificationSettings(
                 threadId,
@@ -527,8 +520,7 @@ data class SearchMatch(
 )
 
 sealed interface ConversationActions {
-    data object MarkAsRead : ConversationActions
-    data object ClearThreadNotifications : ConversationActions
+    data class MarkAsRead(val session: ActiveThreadId.Session) : ConversationActions
     data class OpenNotificationSettings(val conversationName: String) : ConversationActions
     data class SendMessage(
         val addresses: List<String>,

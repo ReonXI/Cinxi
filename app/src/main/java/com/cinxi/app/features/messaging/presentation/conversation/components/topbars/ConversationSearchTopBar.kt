@@ -3,7 +3,10 @@
 package com.cinxi.app.features.messaging.presentation.conversation.components.topbars
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -27,7 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,7 +44,6 @@ import com.cinxi.app.R
 import com.cinxi.app.core.ui.components.toolbars.ToolbarSkeleton
 import com.cinxi.app.features.messaging.presentation.conversation.ConversationActions
 import com.cinxi.app.features.messaging.presentation.conversation.ConversationSearchState
-import com.sosauce.nekobites.animations.AnimatedCounter
 
 @Composable
 fun ConversationSearchTopBar(
@@ -52,124 +54,111 @@ fun ConversationSearchTopBar(
 
     val focusRequester = remember { FocusRequester() }
 
-    SideEffect { focusRequester.requestFocus() }
-
-    ToolbarSkeleton {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth()
+    val settled = search.query.isNotBlank() && search.query == textFieldState.text.toString().trim()
+    val field: @Composable RowScope.() -> Unit = {
+        FilledIconButton(
+            onClick = { onHandleConversationActions(ConversationActions.CloseSearch) },
+            shapes = IconButtonDefaults.shapes(),
+            colors = IconButtonDefaults.filledIconButtonColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                contentColor = MaterialTheme.colorScheme.onSurface
+            )
         ) {
-            FilledIconButton(
-                onClick = { onHandleConversationActions(ConversationActions.CloseSearch) },
-                shapes = IconButtonDefaults.shapes(),
-                colors = IconButtonDefaults.filledIconButtonColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    contentColor = MaterialTheme.colorScheme.onSurface
+            Icon(
+                painter = painterResource(R.drawable.close),
+                contentDescription = stringResource(R.string.close_search)
+            )
+        }
+        Spacer(Modifier.width(6.dp))
+        TextField(
+            state = textFieldState,
+            modifier = Modifier
+                .weight(1f)
+                .focusRequester(focusRequester),
+            lineLimits = TextFieldLineLimits.SingleLine,
+            shape = FloatingToolbarDefaults.ContainerShape,
+            textStyle = MaterialTheme.typography.bodyLargeEmphasized,
+            colors = TextFieldDefaults.colors(
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                focusedIndicatorColor = Color.Transparent,
+                unfocusedIndicatorColor = Color.Transparent
+            ),
+            placeholder = {
+                Text(
+                    text = stringResource(R.string.search_conversation),
+                    maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                 )
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.close),
-                    contentDescription = stringResource(R.string.close_search)
-                )
-            }
-            Spacer(Modifier.width(6.dp))
-            TextField(
-                state = textFieldState,
-                modifier = Modifier
-                    .weight(1f)
-                    .focusRequester(focusRequester)
-                    .animateContentSize(),
-                lineLimits = TextFieldLineLimits.SingleLine,
-                shape = FloatingToolbarDefaults.ContainerShape,
-                textStyle = MaterialTheme.typography.bodyLargeEmphasized,
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent
-                ),
-                placeholder = {
-                    Text(
-                        text = stringResource(R.string.search_conversation),
-                        maxLines = 1
-                    )
-                },
-                trailingIcon = {
-                    AnimatedVisibility(
-                        visible = textFieldState.text.isNotEmpty(),
-                        enter = scaleIn() + fadeIn(),
-                        exit = scaleOut() + fadeOut()
+            },
+            trailingIcon = {
+                AnimatedVisibility(
+                    visible = textFieldState.text.isNotEmpty(),
+                    enter = scaleIn() + fadeIn(),
+                    exit = scaleOut() + fadeOut()
+                ) {
+                    IconButton(
+                        onClick = textFieldState::clearText,
+                        shapes = IconButtonDefaults.shapes()
                     ) {
-                        IconButton(
-                            onClick = textFieldState::clearText,
-                            shapes = IconButtonDefaults.shapes()
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.cancel_filled),
-                                contentDescription = stringResource(R.string.clear_search)
-                            )
-                        }
+                        Icon(
+                            painter = painterResource(R.drawable.cancel_filled),
+                            contentDescription = stringResource(R.string.clear_search)
+                        )
                     }
                 }
+            }
+        )
+        LaunchedEffect(focusRequester) { focusRequester.requestFocus() }
+    }
+    val controls: @Composable RowScope.() -> Unit = {
+        if (settled) {
+            Text(
+                text = stringResource(R.string.search_match_counter,
+                    if (search.currentMatch == null) 0 else search.currentIndex + 1, search.matches.size),
+                style = MaterialTheme.typography.labelLargeEmphasized,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.widthIn(max = 120.dp).padding(horizontal = 6.dp),
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                maxLines = 1
             )
-            AnimatedVisibility(
-                visible = search.query.isNotBlank(),
-                enter = scaleIn() + fadeIn(),
-                exit = scaleOut() + fadeOut()
-            ) {
+        }
+        IconButton(
+            onClick = { onHandleConversationActions(ConversationActions.ShowOlderSearchMatch) },
+            enabled = settled && search.hasOlderMatch,
+            shapes = IconButtonDefaults.shapes()
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.up),
+                contentDescription = stringResource(R.string.older_match)
+            )
+        }
+        IconButton(
+            onClick = { onHandleConversationActions(ConversationActions.ShowNewerSearchMatch) },
+            enabled = settled && search.hasNewerMatch,
+            shapes = IconButtonDefaults.shapes()
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.down),
+                contentDescription = stringResource(R.string.newer_match)
+            )
+        }
+    }
 
-                val style = MaterialTheme.typography.labelLargeEmphasized.copy(
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                Row(
-                    modifier = Modifier.padding(horizontal = 8.dp)
-                ) {
-                    AnimatedCounter(
-                        count = search.currentIndex + 1,
-                        textStyle = style
-                    )
-                    Text(
-                        text = "/",
-                        style = style
-                    )
-                    AnimatedCounter(
-                        count = search.matches.size,
-                        textStyle = style
-                    )
+    ToolbarSkeleton {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            if (maxWidth < 380.dp || androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.2f) {
+                Column {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, content = field)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Spacer(Modifier.weight(1f))
+                        controls()
+                    }
                 }
-
-//                AnimatedContent(
-//                    targetState = if (search.matches.isEmpty()) 0 to 0 else search.currentIndex + 1 to search.matches.size
-//                ) { (current, total) ->
-//                    Text(
-//                        text = stringResource(R.string.search_match_counter, current, total),
-//                        style = MaterialTheme.typography.labelLargeEmphasized,
-//                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-//                        maxLines = 1,
-//                        modifier = Modifier.padding(horizontal = 8.dp)
-//                    )
-//                }
-            }
-            IconButton(
-                onClick = { onHandleConversationActions(ConversationActions.ShowOlderSearchMatch) },
-                enabled = search.hasOlderMatch,
-                shapes = IconButtonDefaults.shapes()
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.up),
-                    contentDescription = stringResource(R.string.older_match)
-                )
-            }
-            IconButton(
-                onClick = { onHandleConversationActions(ConversationActions.ShowNewerSearchMatch) },
-                enabled = search.hasNewerMatch,
-                shapes = IconButtonDefaults.shapes()
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.down),
-                    contentDescription = stringResource(R.string.newer_match)
-                )
+            } else {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    field()
+                    controls()
+                }
             }
         }
     }

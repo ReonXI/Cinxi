@@ -2,6 +2,10 @@ package com.cinxi.app.app
 
 import android.content.Intent
 import android.content.IntentSender
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.cinxi.app.features.incall.InCallState
+import com.cinxi.app.features.incall.InCallRepository
+import com.cinxi.app.features.incall.presentation.CallActivity
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.*
@@ -120,7 +124,18 @@ open class MainActivity : ComponentActivity() {
                             selectLabel = stringResource(R.string.select)
                         ) {
                             com.cinxi.app.features.contacts.presentation.MemoryHost()
-                            Nav(intent = pendingOpen,requestedTab=requested,clearTab={ requested=null }, consumed = { if (pendingOpen === it) pendingOpen = null })
+                            val calls = org.koin.compose.koinInject<InCallRepository>()
+                            val live by calls.inCallState.collectAsStateWithLifecycle()
+                            val ongoing = (live as? InCallState.Active)?.ringingCall == null && live is InCallState.Active
+                            Column(androidx.compose.ui.Modifier.fillMaxSize()) {
+                                if(ongoing) androidx.compose.material3.FilledTonalButton(
+                                    onClick={ startActivity(CallActivity.returnIntent(this@MainActivity)) },
+                                    modifier=androidx.compose.ui.Modifier.statusBarsPadding().fillMaxWidth()
+                                ) { androidx.compose.material3.Text(stringResource(R.string.return86)) }
+                                Box(androidx.compose.ui.Modifier.weight(1f)) {
+                                    Nav(intent = pendingOpen,requestedTab=requested,clearTab={ requested=null }, consumed = { if (pendingOpen === it) pendingOpen = null })
+                                }
+                            }
                         }
                     }
                 }

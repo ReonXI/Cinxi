@@ -97,8 +97,8 @@ internal fun Discover(modifier: Modifier = Modifier, done: () -> Unit) {
                                             Triple(R.drawable.arrow_45,R.string.outgoing,if (dark) Color(0xFF81C784) else Color(0xFF2E7D32)),
                                             Triple(R.drawable.call_missed,R.string.missed,colors.error),
                                             Triple(R.drawable.call_missed,R.string.ci_declined,if (dark) Color(0xFF85CBFF) else Color(0xFF005FA5)),
+                                            Triple(R.drawable.ci_no_time83,R.string.no_time83,if(dark) Color(0xFFFFC16B) else Color(0xFF8C5000)),
                                             Triple(R.drawable.ci_cancel_setup,R.string.ci_cancel_setup,colors.onSurfaceVariant),
-                                            Triple(R.drawable.ci_cancel_dial,R.string.ci_cancel_dial,if (dark) Color(0xFFFFC16B) else Color(0xFF8C5000)),
                                             Triple(R.drawable.ci_tile_on,R.string.b5_silent,Color(0xFF9082FF)),
                                             Triple(R.drawable.ci_tile_on,R.string.b5_reject,if (dark) Color(0xFFFF686F) else Color(0xFFC62828)),
                                             Triple(R.drawable.block,R.string.system72,colors.onSurfaceVariant)
@@ -108,6 +108,7 @@ internal fun Discover(modifier: Modifier = Modifier, done: () -> Unit) {
                                                 Text(stringResource(label),Modifier.padding(start = 10.dp),style = MaterialTheme.typography.bodyMedium)
                                             }
                                         }
+                                        Text(stringResource(R.string.call_time83),Modifier.padding(top=8.dp),style=MaterialTheme.typography.bodySmall)
                                     } else Text(stringResource(body),style = MaterialTheme.typography.bodyMedium)
                                 }
                             }

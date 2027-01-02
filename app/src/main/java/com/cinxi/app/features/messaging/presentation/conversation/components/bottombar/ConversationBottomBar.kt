@@ -143,11 +143,11 @@ internal fun ConversationBottomBar(
     reply: androidx.compose.runtime.MutableState<ChatReference?>,
     quoteDraft: androidx.compose.runtime.MutableState<String>,
     state: ConversationDetailsState,
-    onSaveDraft: (String) -> Unit,
     prefilledMessage: String,
     onHandleConversationActions: (ConversationActions) -> Unit
 ) {
     val viewModel = koinViewModel<BottomBarViewModel>(
+        key = "composer-" + state.threadId,
         parameters = { parametersOf(state.threadId, prefilledMessage) }
     )
     val bottomBarState by viewModel.state.collectAsStateWithLifecycle()
@@ -159,8 +159,9 @@ internal fun ConversationBottomBar(
 
     val siblingDrafts by viewModel.siblingDrafts.collectAsStateWithLifecycle(initialValue = emptyMap())
     var confirm by remember(state.threadId) { mutableStateOf(false) }
-    LaunchedEffect(quoteDraft.value) {
-        if (quoteDraft.value.isNotEmpty()) {
+    val editing = viewModel.draftReady && !viewModel.movingDraft
+    LaunchedEffect(quoteDraft.value, editing) {
+        if (editing && quoteDraft.value.isNotEmpty()) {
             viewModel.textFieldState.setTextAndPlaceCursorAtEnd(quoteDraft.value + viewModel.textFieldState.text)
             quoteDraft.value = ""
         }
@@ -211,6 +212,10 @@ internal fun ConversationBottomBar(
     }
     pendingSim?.let { (numbers,payload,requested) ->
         MessageSimCheck(requested,{ pendingSim=null }) { sim ->
+            if (pendingSim == null || !editing || viewModel.textFieldState.text.toString() != bottomBarState.message) {
+                pendingSim = null
+                return@MessageSimCheck
+            }
             pendingSim=null
             val at = bottomBarState.scheduledTime
             if (at != null && bottomBarState.attachments.isEmpty()) {
@@ -254,13 +259,25 @@ internal fun ConversationBottomBar(
     }
     var showSchedulerDialog by remember { mutableStateOf(false) }
     var isActionPickerExpanded by remember { mutableStateOf(false) }
-    var cameraPicture by remember { mutableStateOf<Uri?>(null) }
+    var cameraPicture by androidx.compose.runtime.saveable.rememberSaveable(state.threadId) { mutableStateOf<Uri?>(null) }
 
 
     val scope = rememberCoroutineScope()
     val addAttachmentsIfNotTooLarge: (List<Uri>) -> Unit = { uris ->
         scope.launch {
-            val (tooLarge, sendable) = uris.partition { viewModel.isTooLargeForMms(it) }
+            val tooLarge = mutableListOf<Uri>()
+            val sendable = mutableListOf<Uri>()
+            var inaccessible = false
+            for (uri in uris.distinct()) {
+                try {
+                    if (viewModel.isTooLargeForMms(uri)) tooLarge.add(uri) else sendable.add(uri)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    inaccessible = true
+                }
+            }
+            if (inaccessible) Toast.makeText(context, R.string.generic_error, Toast.LENGTH_SHORT).show()
             if (tooLarge.isNotEmpty()) {
                 val error = resources.getQuantityString(
                     R.plurals.plural_files_too_large_mms,
@@ -330,8 +347,11 @@ internal fun ConversationBottomBar(
         },icon = R.drawable.draw,text = R.string.b7_draw)
     )
 
-    RetainedEffect(Unit) {
-        onRetire { onSaveDraft(viewModel.textFieldState.text.toString()) }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_PAUSE) {
+        viewModel.draftToSave()?.let { viewModel.checkpoint(it) }
+    }
+    RetainedEffect(viewModel) {
+        onRetire { viewModel.draftToSave()?.let { viewModel.checkpoint(it) } }
     }
 
     if (showSchedulerDialog) {
@@ -365,20 +385,23 @@ internal fun ConversationBottomBar(
         val sibling = state.linkedThreads.firstOrNull { id ->
             id != state.threadId && siblingDrafts[id]?.isNotBlank() == true
         }
-        if (sibling != null && bottomBarState.message.isEmpty()) {
+        if (sibling != null && editing && bottomBarState.message.isEmpty() &&
+            siblingDrafts[state.threadId].isNullOrEmpty() && bottomBarState.attachments.isEmpty() &&
+            bottomBarState.scheduledTime == null && reply.value == null && state.threadId > 0L) {
             TextButton(onClick = {
-                val text = siblingDrafts[sibling].orEmpty()
-                viewModel.textFieldState.setTextAndPlaceCursorAtEnd(text)
-                viewModel.transferDraft(sibling,text)
+                val app = context.applicationContext
+                viewModel.transferDraft(sibling,siblingDrafts[sibling].orEmpty()) {
+                    Toast.makeText(app,R.string.draft_conflict92,Toast.LENGTH_LONG).show()
+                }
             }) { Text(stringResource(R.string.ci9_other)) }
         }
-        com.cinxi.app.core.telephony.message.FailedDrafts.Recovery(
-            state.linkedThreads.ifEmpty { listOf(state.threadId) }
-        ) { text ->
+        if (editing) com.cinxi.app.core.telephony.message.FailedDrafts.Recovery(
+            state.linkedThreads.ifEmpty { listOf(state.threadId) }, viewModel.currentRecoveryKey
+        ) { text, committed ->
             val current = viewModel.textFieldState.text.toString()
             val restored = if (current.isBlank() || current == text) text else current + "\n" + text
             viewModel.textFieldState.setTextAndPlaceCursorAtEnd(restored)
-            onSaveDraft(restored)
+            viewModel.checkpoint(restored, committed)
         }
         ScheduledTimeBanner(
             scheduledTime = bottomBarState.scheduledTime,
@@ -407,6 +430,7 @@ internal fun ConversationBottomBar(
                 )
                 MessageTextField(
                     textFieldState = viewModel.textFieldState,
+                    readOnly = !editing,
                     message = outgoing,
                     cornerRadius = 28.dp,
                     showCharCount = showCharCount,
@@ -416,7 +440,7 @@ internal fun ConversationBottomBar(
 
                 if (bottomBarState.message.isNotBlank() || bottomBarState.attachments.isNotEmpty()) SendButton(
                     isScheduled = bottomBarState.scheduledTime != null,
-                    enabled = (bottomBarState.message.isNotEmpty() && bottomBarState.message.isNotBlank()) || bottomBarState.attachments.isNotEmpty(),
+                    enabled = editing && pendingSim == null && (bottomBarState.message.isNotBlank() || bottomBarState.attachments.isNotEmpty()),
                     onLongClick = {
                         if (bottomBarState.attachments.isEmpty()) showSchedulerDialog = true
                     },
@@ -432,7 +456,6 @@ internal fun ConversationBottomBar(
                                         if (viewModel.textFieldState.text.toString() == body && viewModel.state.value.attachments.isEmpty()) {
                                             reply.value = null
                                             viewModel.resetState()
-                                            onSaveDraft("")
                                         }
                                     } else Toast.makeText(context,R.string.self_unsaved,Toast.LENGTH_LONG).show()
                                 }
@@ -662,6 +685,7 @@ private fun AttachmentPicker(
 
 @Composable
 private fun MessageTextField(
+    readOnly: Boolean,
     textFieldState: TextFieldState,
     message: String,
     cornerRadius: Dp,
@@ -670,6 +694,7 @@ private fun MessageTextField(
 ) {
     TextField(
         state = textFieldState,
+        readOnly = readOnly,
         textStyle = MaterialTheme.typography.bodyLarge.copy(textDirection = androidx.compose.ui.text.style.TextDirection.ContentOrLtr),
         shape = RoundedCornerShape(cornerRadius),
         lineLimits = TextFieldLineLimits.MultiLine(

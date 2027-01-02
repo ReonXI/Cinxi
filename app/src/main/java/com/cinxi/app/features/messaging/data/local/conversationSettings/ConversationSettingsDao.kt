@@ -4,7 +4,6 @@ import androidx.room.Dao
 import androidx.room.MapColumn
 import androidx.room.Query
 import androidx.room.Transaction
-import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
 data class CoverRow(val threadId:Long,val wallpaper:String,val wallpaperBlurIntensity:Int,val color:Int)
@@ -15,17 +14,45 @@ interface ConversationSettingsDao {
     fun covers(): Flow<List<CoverRow>>
 
 
-    @Upsert
-    suspend fun upsertConversation(conversationSettingsEntity: ConversationSettingsEntity)
+    @Query("UPDATE conversationsettingsentity SET color=:color WHERE threadId=:id")
+    suspend fun updateColor(id: Long, color: Int)
+
+    @Query("UPDATE conversationsettingsentity SET wallpaperBlurIntensity=:blur WHERE threadId=:id AND wallpaper=:expected")
+    suspend fun updateBlur(id: Long, expected: String, blur: Int)
+
+    @Query("UPDATE conversationsettingsentity SET wallpaper=:replacement WHERE threadId=:id AND wallpaper=:expected")
+    suspend fun replaceWallpaper(id: Long, expected: String, replacement: String): Int
+
+    @Query("SELECT COUNT(*) FROM conversationsettingsentity WHERE wallpaper=:path")
+    suspend fun wallpaperReferences(path: String): Int
 
     @Query("INSERT OR IGNORE INTO conversationsettingsentity (threadId, draft, wallpaper, wallpaperBlurIntensity, color) VALUES (:threadId, '', '', 0, -1)")
     suspend fun insertIfMissing(threadId: Long)
 
-    @Query("UPDATE conversationsettingsentity SET draft = :draft WHERE threadId = :threadId")
-    suspend fun setDraft(threadId: Long, draft: String)
+    @Query("UPDATE conversationsettingsentity SET draft = :draft WHERE threadId = :threadId AND (draft = :expected OR draft = :draft)")
+    suspend fun replaceDraft(threadId: Long, expected: String, draft: String): Int
+
+    @Transaction
+    suspend fun saveDraftIfUnchanged(threadId: Long, expected: String, draft: String): Boolean {
+        if (threadId <= 0) return false
+        insertIfMissing(threadId)
+        return replaceDraft(threadId, expected, draft) == 1
+    }
 
     @Query("UPDATE conversationsettingsentity SET draft = '' WHERE threadId = :threadId AND draft = :body")
-    suspend fun clearIfUnchanged(threadId: Long, body: String)
+    suspend fun clearIfUnchanged(threadId: Long, body: String): Int
+
+    @Query("UPDATE conversationsettingsentity SET draft = :body WHERE threadId = :destination AND draft = '' AND EXISTS (SELECT 1 FROM conversationsettingsentity WHERE threadId = :source AND draft = :body)")
+    suspend fun claimEmptyDraft(source: Long, destination: Long, body: String): Int
+
+    @Transaction
+    suspend fun moveLinkedDraft(source: Long, destination: Long, body: String): Boolean {
+        if (source <= 0L || destination <= 0L || source == destination || body.isBlank()) return false
+        insertIfMissing(destination)
+        if (claimEmptyDraft(source, destination, body) != 1) return false
+        check(clearIfUnchanged(source, body) == 1)
+        return true
+    }
 
     @Query("UPDATE conversationsettingsentity SET wallpaper=:uri, wallpaperBlurIntensity=:blur, color=:color WHERE threadId=:id AND wallpaper='' AND color=-1")
     suspend fun fillTheme(id: Long, uri: String, blur: Int, color: Int): Int
@@ -34,12 +61,6 @@ interface ConversationSettingsDao {
     suspend fun restoreTheme(id: Long, uri: String, blur: Int, color: Int): Boolean {
         insertIfMissing(id)
         return fillTheme(id, uri, blur, color) == 1
-    }
-
-    @Transaction
-    suspend fun upsertDraft(threadId: Long, draft: String) {
-        insertIfMissing(threadId)
-        setDraft(threadId, draft)
     }
 
     @Query("SELECT * FROM conversationsettingsentity WHERE threadId = :threadId LIMIT 1")

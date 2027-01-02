@@ -18,6 +18,7 @@ import com.cinxi.app.core.di.appModule
 import com.cinxi.app.core.telephony.message.MessageNotificationManager
 import com.cinxi.app.features.incall.CallNotificationManager
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.launch
 import org.koin.android.ext.android.inject
 import org.koin.android.ext.koin.androidContext
 import org.koin.androix.startup.KoinStartup
@@ -29,6 +30,12 @@ class CinxiApplication : Application(), KoinStartup, SingletonImageLoader.Factor
     override fun onCreate() {
         super.onCreate()
         com.cinxi.app.core.datastore.preferencesFor(this)
+        // Retire the private .85/.86 test cache. Exported documents belong to the user.
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+            runCatching {
+                android.util.AtomicFile(java.io.File(noBackupFilesDir, "TEMP_CALL_PROBE_85.json")).delete()
+            }
+        }
         QuietBrand.start(this)
         com.cinxi.app.core.repository.SimCountry.update(this)
         com.cinxi.app.settings.SimWatch.start(this)

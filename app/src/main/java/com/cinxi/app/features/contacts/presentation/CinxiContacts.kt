@@ -1,6 +1,5 @@
 package com.cinxi.app.features.contacts.presentation
 
-import com.cinxi.app.settings.SimNames
 import kotlinx.coroutines.flow.first
 import com.cinxi.app.core.utils.observe
 import com.cinxi.app.core.book.PrivateBook
@@ -42,7 +41,7 @@ private val tags = linkedMapOf(
 )
 
 @Composable
-fun ServiceLabel(name: String, id: Long?, address: String? = null, profile: Boolean = false) {
+fun ServiceLabel(name: String, id: Long?, address: String? = null, profile: Boolean = false, hideCarrier: Boolean = false) {
     val local = com.cinxi.app.core.utils.LocalTags.current
     val manual = if (local != null) id?.let { local[it] } else
         rememberPreference(PreferencesKeys.SERVICE_TAGS, emptySet<String>()).value
@@ -52,7 +51,7 @@ fun ServiceLabel(name: String, id: Long?, address: String? = null, profile: Bool
         com.cinxi.app.core.utils.DirectoryProfile(address)
         return
     }
-    if (manual in setOf("orange","ooredoo") && com.cinxi.app.core.utils.HomeCountry.iso != "TN") return
+    if (manual in setOf("orange","ooredoo") && (hideCarrier || com.cinxi.app.core.utils.HomeCountry.iso != "TN")) return
     if (manual == null) return
     val inferred = remember(name) { serviceTag(name) }
     if (inferred == manual) return
@@ -145,10 +144,10 @@ fun MyProfileCard(onNavigate: (Screen) -> Unit) {
             } finally { busy = false }
         }
     }
-    Box {
-        Surface(modifier = Modifier.size(48.dp).clip(androidx.compose.foundation.shape.CircleShape)
-            .combinedClickable(onLongClick = { openProfile() },onLongClickLabel = stringResource(R.string.my_profile),
-                onClickLabel = stringResource(R.string.settings),onClick = { onNavigate(Screen.Settings) }),
+    Box(Modifier.size(52.dp)
+            .combinedClickable(role = androidx.compose.ui.semantics.Role.Button, onLongClick = { openProfile() },onLongClickLabel = stringResource(R.string.my_profile),
+                onClickLabel = stringResource(R.string.settings),onClick = { onNavigate(Screen.Settings) }),contentAlignment=androidx.compose.ui.Alignment.Center) {
+        Surface(modifier=Modifier.size(48.dp),
             shape = androidx.compose.foundation.shape.CircleShape,color = MaterialTheme.colorScheme.secondaryContainer
         ) { ProfilePhoto(profile?.painter) }
         Surface(Modifier.align(androidx.compose.ui.Alignment.BottomEnd).size(20.dp),
@@ -179,12 +178,12 @@ fun ContactExtras(contact: CuteContact) {
     var menuOpen by remember(contact.id) { mutableStateOf(false) }
     var saved by rememberPreference(PreferencesKeys.SERVICE_TAGS, emptySet<String>())
     val prefix = "${contact.id}:"
-    val current = saved.firstOrNull { it.startsWith(prefix) }?.removePrefix(prefix) ?: "auto"
+    val current = saved.firstOrNull { it.startsWith(prefix) }?.removePrefix(prefix)?.takeUnless { it in setOf("orange","ooredoo") } ?: "auto"
     Box {
         ContactOption(R.drawable.label,R.string.service_label) { menuOpen = true }
         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
             tags.forEach { (tag, label) ->
-                if (tag in setOf("orange","ooredoo") && com.cinxi.app.core.utils.HomeCountry.iso != "TN") return@forEach
+                if (tag in setOf("orange","ooredoo")) return@forEach
                 DropdownMenuItem(text = { Text((if (tag == current) "✓ " else "") + stringResource(label)) }, onClick = {
                     val rest = saved.filterNot { it.startsWith(prefix) }.toSet()
                     saved = if (tag == "auto") rest else rest + (prefix + tag)
@@ -195,32 +194,105 @@ fun ContactExtras(contact: CuteContact) {
     }
 }
 
+private val LocalContactRoutes = compositionLocalOf<Set<String>?> { null }
+private val LocalContactSlots = compositionLocalOf<State<Map<String, Int?>?>?> { null }
+
+internal fun android.telecom.PhoneAccountHandle.routeKey(): String =
+    componentName.flattenToString() + "|" + id
+
 @Composable
-fun NumberSim(number: String, compact: Boolean = false, showLabel: Boolean = false) {
+@Suppress("DEPRECATION")
+internal fun rememberContactSlots(): State<Map<String, Int?>?> {
     val repository = koinInject<SimsRepository>()
-    var saved by rememberPreference(PreferencesKeys.NUMBER_ACCOUNTS, emptySet<String>())
-    val prefix = dialKey(number) + "|"
-    if (prefix.length <= 1 || '|' in number) return
-    val selected = saved.firstOrNull { it.startsWith(prefix) }?.removePrefix(prefix)
-    var menuOpen by remember(number) { mutableStateOf(false) }
-    val choices by produceState(emptyMap<String, Pair<String, Int?>>(), repository, menuOpen, selected, compact) {
-        if (!menuOpen && selected == null) return@produceState
-        value = withContext(Dispatchers.IO) {
-            val cards = repository.simLookup()
-            repository.fetchPhoneHandles().entries.associate { (account, handle) ->
-                val card = repository.subIdFor(handle)?.let { cards[it] }
-                (handle.componentName.flattenToString() + "|" + handle.id) to ((card?.name ?: account.label?.toString().orEmpty()) to card?.slot)
-            }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val slots = remember(repository) { mutableStateOf<Map<String, Int?>?>(null) }
+    var revision by remember(repository) { mutableIntStateOf(0) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(context) {
+        val manager = context.getSystemService(android.telephony.SubscriptionManager::class.java)
+        var active = true
+        val listener = object : android.telephony.SubscriptionManager.OnSubscriptionsChangedListener() {
+            override fun onSubscriptionsChanged() { if (active) revision++ }
+        }
+        revision++
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 30) manager?.addOnSubscriptionsChangedListener(context.mainExecutor, listener)
+            else manager?.addOnSubscriptionsChangedListener(listener)
+        } catch (_: SecurityException) { /* A resume still refreshes the available accounts. */ }
+        onPauseOrDispose {
+            active = false
+            runCatching { manager?.removeOnSubscriptionsChangedListener(listener) }
         }
     }
+    LaunchedEffect(repository, revision) {
+        if (revision == 0) return@LaunchedEffect
+        // Coalesce the initial subscription callback with resume and short SIM change bursts.
+        kotlinx.coroutines.delay(80)
+        slots.value = withContext(Dispatchers.IO) {
+            try {
+                val cards = repository.simLookup()
+                repository.fetchPhoneHandles().values.groupBy { it.routeKey() }.values.mapNotNull { it.singleOrNull() }.associate { handle ->
+                    val card = repository.subIdFor(handle)?.let { cards[it] }
+                    handle.routeKey() to card?.slot
+                }
+            } catch (_: SecurityException) { emptyMap<String, Int?>() }
+            catch (_: IllegalStateException) { emptyMap<String, Int?>() }
+        }
+    }
+    return slots
+}
+
+@Composable
+internal fun ContactSimScope(content: @Composable () -> Unit) {
+    val routes by rememberPreference(PreferencesKeys.NUMBER_ACCOUNTS, emptySet<String>())
+    CompositionLocalProvider(LocalContactSlots provides rememberContactSlots(),
+        LocalContactRoutes provides routes, content = content)
+}
+
+@Composable
+internal fun SimRecovery(close: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    TextButton(onClick = {
+        close()
+        try {
+            context.startActivity(android.content.Intent(android.provider.Settings.ACTION_WIRELESS_SETTINGS))
+        } catch (_: RuntimeException) {
+            android.widget.Toast.makeText(context,R.string.cinxi_missing,android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }) { Text(stringResource(R.string.sim_recovery90)) }
+}
+
+@Composable
+fun NumberSim(number: String, compact: Boolean = false, showLabel: Boolean = false, assignedOnly: Boolean = false) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val saved = LocalContactRoutes.current ?: rememberPreference(PreferencesKeys.NUMBER_ACCOUNTS, emptySet<String>()).value
+    val code = com.cinxi.app.features.incall.serviceDial(number)
+    val service = code.service
+    val prefix = dialKey(if (service && !code.incomplete) code.value else number) + "|"
+    if (prefix.length <= 1 || '|' in number) return
+    val selected = saved.singleOrNull { it.startsWith(prefix) }?.removePrefix(prefix)
+    if (assignedOnly && selected == null) return
+    var menuOpen by remember(number) { mutableStateOf(false) }
+    val shared = LocalContactSlots.current
+    val choices = when {
+        shared != null -> shared.value
+        menuOpen || selected != null -> rememberContactSlots().value
+        else -> null
+    }
     val title = stringResource(R.string.cinxi_sim)
-    val label = if (selected == null) stringResource(R.string.cinxi_global)
-        else choices[selected]?.first ?: stringResource(R.string.cinxi_missing)
-    val icon = com.cinxi.app.settings.components.simIcon(selected?.let { choices[it]?.second })
+    val accounts = choices
+    val slot = selected?.let { accounts?.get(it) }
+    val label = when {
+        selected == null -> stringResource(if(service) R.string.guest_sim else R.string.cinxi_global)
+        accounts == null -> stringResource(R.string.sim_card)
+        selected !in accounts -> stringResource(R.string.cinxi_missing)
+        slot != null -> stringResource(R.string.b6_sim,slot)
+        else -> stringResource(R.string.slot_unknown88)
+    }
+    val icon = com.cinxi.app.settings.components.simIcon(slot)
     Box {
         if (compact && showLabel) {
             androidx.compose.material3.TextButton(onClick = { menuOpen = true }) {
-                Text(label,Modifier.widthIn(max=100.dp),maxLines=2,style=MaterialTheme.typography.labelSmall)
+                Text(label,Modifier.widthIn(max=110.dp),style=MaterialTheme.typography.labelSmall)
             }
         } else if (compact) {
             IconButton(onClick = { menuOpen = true }) {
@@ -229,15 +301,22 @@ fun NumberSim(number: String, compact: Boolean = false, showLabel: Boolean = fal
         } else ContactOption(icon,R.string.cinxi_sim,
             displayPhone(number) + if (selected == null) "" else " · $label") { menuOpen = true }
         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-            val rest = saved.filterNot { it.startsWith(prefix) }.toSet()
-            DropdownMenuItem(text = { Text(stringResource(R.string.cinxi_global)) },
-                onClick = { saved = rest; menuOpen = false })
-            if (choices.isEmpty()) DropdownMenuItem(enabled = false,
-                text = { Text(stringResource(R.string.cinxi_missing)) }, onClick = {})
-            choices.forEach { (key, choice) ->
-                DropdownMenuItem(text = { Text((if (selected == key) "✓ " else "") + choice.first) },
-                    leadingIcon = { Icon(painterResource(com.cinxi.app.settings.components.simIcon(choice.second)),null) },
-                    onClick = { saved = rest + (prefix + key); menuOpen = false })
+            DropdownMenuItem(text = { Text(stringResource(if(service) R.string.ask_every_time else R.string.cinxi_global)) },
+                trailingIcon = { if (selected == null) Icon(painterResource(R.drawable.check),null) },
+                onClick = { com.cinxi.app.core.datastore.saveNumberAccount(context,prefix,null); menuOpen = false })
+            if (accounts == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+            val ambiguous = accounts?.values?.groupingBy { it }?.eachCount().orEmpty()
+            if (accounts?.isEmpty() == true || ambiguous.any { it.value > 1 }) {
+                SimRecovery { menuOpen = false }
+            }
+            accounts.orEmpty().entries.sortedBy { it.value ?: Int.MAX_VALUE }.forEach { (key, choice) ->
+                val titleForSlot = if(choice == null) stringResource(R.string.slot_unknown88)
+                    else stringResource(R.string.b6_sim,choice)
+                DropdownMenuItem(text = { Text(titleForSlot) },
+                    enabled = ambiguous[choice] == 1,
+                    trailingIcon = { if(selected == key) Icon(painterResource(R.drawable.check),null) },
+                    leadingIcon = { Icon(painterResource(com.cinxi.app.settings.components.simIcon(choice)),null) },
+                    onClick = { com.cinxi.app.core.datastore.saveNumberAccount(context,prefix,key); menuOpen = false })
             }
         }
     }

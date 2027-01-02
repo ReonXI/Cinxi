@@ -51,7 +51,12 @@ fun CuteCallLogEntity.toDomain(context: Context): CuteCallLog {
     }
 
     val formattedDate = callHeading(context, date)
-    val duration = if (duration <= 0) null else DateUtils.formatElapsedTime(duration)
+    val seconds = this.duration
+    val duration = if (seconds <= 0) null else buildList<String> {
+        if(seconds>=3600) add(context.getString(com.cinxi.app.R.string.hours83,seconds/3600))
+        if(seconds/60%60>0) add(context.getString(com.cinxi.app.R.string.minutes83,seconds/60%60))
+        if(seconds%60>0) add(context.getString(com.cinxi.app.R.string.seconds83,seconds%60))
+    }.joinToString(" ")
 
     return CuteCallLog(
         id = id,

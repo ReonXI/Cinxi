@@ -21,22 +21,24 @@ class DeliveryReportsReceiver : BroadcastReceiver() {
         val pending = goAsync()
         serial.execute {
             try {
-                val prefs = context.getSharedPreferences("delivery18",0)
-                if (prefs.getString("attempt$id",null) != token) return@execute
-                val report = SmsMessage.createFromPdu(pdu,format) ?: return@execute
-                if (!report.isStatusReportMessage || format != "3gpp") return@execute
-                val code = report.status
-                if (code != 0 && code !in 64..127) return@execute
-                val parts = prefs.getStringSet(token,emptySet()).orEmpty() + part.toString()
-                if (code == 0 && parts.size < count) {
-                    prefs.edit().putStringSet(token,parts).apply()
-                    return@execute
+                synchronized(SmsSentReceiver.attemptLock) {
+                    val prefs = context.getSharedPreferences("delivery18",0)
+                    if (prefs.getString("attempt$id",null) != token) return@synchronized
+                    val report = SmsMessage.createFromPdu(pdu,format) ?: return@synchronized
+                    if (!report.isStatusReportMessage || format != "3gpp") return@synchronized
+                    val code = report.status
+                    if (code != 0 && code !in 64..127) return@synchronized
+                    val parts = prefs.getStringSet(token,emptySet()).orEmpty() + part.toString()
+                    if (code == 0 && parts.size < count) {
+                        prefs.edit().putStringSet(token,parts).apply()
+                        return@synchronized
+                    }
+                    val update = prefs.edit().remove(token).remove("attempt$id")
+                    if (code == 0) update.putLong("time$id",received)
+                    update.apply()
+                    val status = if (code == 0) Telephony.Sms.STATUS_COMPLETE else Telephony.Sms.STATUS_FAILED
+                    context.contentResolver.update(row,ContentValues().apply { put(Telephony.Sms.STATUS,status) },null,null)
                 }
-                val update = prefs.edit().remove(token).remove("attempt$id")
-                if (code == 0) update.putLong("time$id",received)
-                update.apply()
-                val status = if (code == 0) Telephony.Sms.STATUS_COMPLETE else Telephony.Sms.STATUS_FAILED
-                context.contentResolver.update(row,ContentValues().apply { put(Telephony.Sms.STATUS,status) },null,null)
             } catch (_: RuntimeException) { /* unavailable report */ }
             finally { pending.finish() }
         }

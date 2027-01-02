@@ -45,7 +45,8 @@ private fun Dot(tone:Tone,current:Boolean,click:()->Unit) {
 }
 
 @Composable
-internal fun QuickColors(current:Tone?,ring:Boolean=false,pick:(Tone)->Unit) {
+internal fun QuickColors(current:Tone?,ring:Boolean=false,textTool:Boolean=false,
+    useFavorites:Boolean=false,pick:(Tone)->Unit) {
     val theme=MaterialTheme.colorScheme
     val context=LocalContext.current
     val prefs=remember { context.getSharedPreferences("notes_colors",0) }
@@ -60,21 +61,27 @@ internal fun QuickColors(current:Tone?,ring:Boolean=false,pick:(Tone)->Unit) {
         val a=JSONArray(roster)
         List(a.length()){ a.optJSONArray(it).tone() }.filterNotNull().distinct().ifEmpty { quick }
     }.getOrDefault(quick) }
-    if(ring) {
-        val hint=stringResource(R.string.ring79)
+    if(textTool || ring) {
+        val hint=stringResource(if(textTool) R.string.text_color82 else R.string.ring79)
         Box(Modifier.size(48.dp).semantics { contentDescription=hint }.combinedClickable(
-            onLongClick={pickerVisible=true},onClick={pick(favorites[(favorites.indexOf(current)+1)%favorites.size])}),
-            contentAlignment=Alignment.Center) {
-            Canvas(Modifier.size(36.dp)) {
+            onLongClickLabel=stringResource(R.string.notes22_colors),onLongClick={pickerVisible=true},onClick={
+                if(favorites.singleOrNull()==current && current!=null) pickerVisible=true
+                else pick(favorites[(favorites.indexOf(current)+1)%favorites.size])
+            }),contentAlignment=Alignment.Center) {
+            if(textTool) Column(horizontalAlignment=Alignment.CenterHorizontally) {
+                Text(stringResource(R.string.text_sample82),style=MaterialTheme.typography.titleMedium)
+                Box(Modifier.size(24.dp,5.dp).background((current ?: quick.first()).brush(),CircleShape))
+            } else Canvas(Modifier.size(22.dp)) {
                 drawCircle(Brush.sweepGradient(listOf(Color.Red,Color.Yellow,Color.Green,Color.Cyan,Color.Blue,Color.Magenta,Color.Red)),
-                    style=androidx.compose.ui.graphics.drawscope.Stroke(3.dp.toPx()))
-                drawCircle((current ?: quick.first()).brush(),14.dp.toPx())
+                    style=androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
+                drawCircle((current ?: quick.first()).brush(),8.5.dp.toPx())
             }
         }
     } else {
-    quick.forEach { tone -> Dot(tone,tone==current) { pick(tone) } }
+    val visible=if(useFavorites) favorites else quick
+    visible.forEach { tone -> Dot(tone,tone==current) { pick(tone) } }
     IconButton(onClick={ pickerVisible=true }) {
-        if(current!=null && current !in quick) Box(Modifier.size(26.dp).background(current.brush(),CircleShape),
+        if(current!=null && current !in visible) Box(Modifier.size(26.dp).background(current.brush(),CircleShape),
             contentAlignment=Alignment.Center) {
             Icon(painterResource(R.drawable.palette),stringResource(R.string.notes22_more),Modifier.size(18.dp),
                 tint=if(Color(current.first).luminance()>.4f) Color.Black else Color.White)
@@ -98,9 +105,9 @@ internal fun QuickColors(current:Tone?,ring:Boolean=false,pick:(Tone)->Unit) {
     AlertDialog(modifier = Modifier.panelEntrance(.85f), onDismissRequest={ pickerVisible=false },text={
         Column(Modifier.fillMaxWidth().heightIn(max=320.dp).verticalScroll(rememberScrollState()),
             horizontalAlignment=Alignment.CenterHorizontally) {
-            if(ring) {
+            if(ring || textTool || useFavorites) {
                 Row(Modifier.horizontalScroll(rememberScrollState())) {
-                    favorites.forEach { t -> Dot(t,t==result) { first=t.first; last=t.last; gradient=t.first!=t.last; vertical=t.vertical } }
+                    favorites.forEach { t -> Dot(t,t==result) { first=t.first; last=t.last; gradient=t.first!=t.last; vertical=t.vertical; end=false } }
                 }
                 TextButton(enabled=result !in favorites || favorites.size>1,onClick={
                     val updated=if(result in favorites) favorites-result else favorites+result

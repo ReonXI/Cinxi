@@ -87,7 +87,7 @@ class CallLauncher(
                 }
                 return LaunchCallResult.Failed
             }
-            val phoneAccountHandle = when (val resolution = resolvePhoneAccountHandle(number, forcedHandle)) {
+            val phoneAccountHandle = when (val resolution = resolvePhoneAccountHandle(number, forcedHandle, dial.service)) {
                 is HandleResolution.Use -> resolution.handle
                 is HandleResolution.AskUser -> {
                     val choices = fetchSimChoices()
@@ -111,13 +111,9 @@ class CallLauncher(
                 if (!simple) {
                     guard.awaitConfirmation(number, label)
                 }
-                if (telecomManager.isInCall || (phoneAccountHandle != null &&
-                    phoneAccountHandle !in telecomManager.callCapablePhoneAccounts.orEmpty())) return LaunchCallResult.Failed
-                val wasMmi = if (phoneAccountHandle != null) {
-                    telecomManager.handleMmi(number, phoneAccountHandle)
-                } else {
-                    telecomManager.handleMmi(number)
-                }
+                if (telecomManager.isInCall || phoneAccountHandle == null ||
+                    phoneAccountHandle !in telecomManager.callCapablePhoneAccounts.orEmpty()) return LaunchCallResult.Failed
+                val wasMmi = telecomManager.handleMmi(number, phoneAccountHandle)
 
                 if (wasMmi) {
                     LaunchCallResult.ServiceCodeSent
@@ -128,6 +124,8 @@ class CallLauncher(
                         null
                     )
 
+                    if (phoneAccountHandle !in telecomManager.callCapablePhoneAccounts.orEmpty())
+                        return LaunchCallResult.Failed
                     telecomManager.placeCall(serviceCode, bundle)
                     LaunchCallResult.ServiceCodeSent
                 }
@@ -145,15 +143,15 @@ class CallLauncher(
                     }
                     confirmation.awaitConfirmation(number, label)
                     if (telecomManager.isInCall) return LaunchCallResult.Failed
-                    if (phoneAccountHandle != null &&
-                        phoneAccountHandle !in telecomManager.callCapablePhoneAccounts.orEmpty()
-                    ) return LaunchCallResult.Failed
                 }
                 val destination = numberUri.schemeSpecificPart.orEmpty()
                 if (!emergency &&
                     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                         PrivateBook.isRestricted(context,destination)
                     }) return LaunchCallResult.Failed
+                if (!emergency && phoneAccountHandle != null &&
+                    phoneAccountHandle !in telecomManager.callCapablePhoneAccounts.orEmpty()
+                ) return LaunchCallResult.Failed
                 telecomManager.placeCall(numberUri, bundle)
                 LaunchCallResult.Started
             }
@@ -196,20 +194,24 @@ class CallLauncher(
      * USSD/MMI codes start with * or # and end with #.
      */
     @SuppressLint("MissingPermission")
-    private suspend fun resolvePhoneAccountHandle(number: String, forcedHandle: PhoneAccountHandle?): HandleResolution {
+    private suspend fun resolvePhoneAccountHandle(number: String, forcedHandle: PhoneAccountHandle?, service: Boolean): HandleResolution {
         if (forcedHandle != null) return HandleResolution.Use(forcedHandle)
 
         return try {
-            val accounts = telecomManager.callCapablePhoneAccounts.orEmpty()
             val key = com.cinxi.app.core.utils.dialKey(number) + "|"
-            val preferred = userPreferences.numberAccounts.first().firstOrNull { it.startsWith(key) }?.removePrefix(key)
+            val saved = userPreferences.numberAccounts.first().filter { it.startsWith(key) }
+            val preferred = saved.singleOrNull()?.removePrefix(key)
+            val accounts = telecomManager.callCapablePhoneAccounts.orEmpty()
+            if (service && saved.size > 1) return HandleResolution.AskUser
             val useOverride = preferred != null && (serviceDial(number).service || runCatching {
                 !com.cinxi.app.core.utils.ContactPrivacyLookup.isEmergency(number)
             }.getOrDefault(false))
             if (useOverride) {
-                val match = accounts.firstOrNull { it.componentName.flattenToString() + "|" + it.id == preferred }
+                val match = accounts.singleOrNull { it.componentName.flattenToString() + "|" + it.id == preferred }
                 return if (match != null) HandleResolution.Use(match) else HandleResolution.AskUser
             }
+            // A service code has its own SIM choice, even on a single-SIM device.
+            if (service) return HandleResolution.AskUser
             if (accounts.size <= 1) {
                 return HandleResolution.Use(
                     accounts.firstOrNull()
@@ -219,18 +221,19 @@ class CallLauncher(
             val savedHandle = userPreferences.getDefaultPhoneHandle().first()
             if (savedHandle != null) HandleResolution.Use(savedHandle) else HandleResolution.AskUser
         } catch (_: SecurityException) {
-            HandleResolution.Use(null)
+            if (service) throw SecurityException() else HandleResolution.Use(null)
         }
     }
 
     private fun fetchSimChoices(): List<SimChoice> {
+        val cards = simsRepository.simLookup()
         return simsRepository.fetchPhoneHandles().map { (account, handle) ->
+            val card = simsRepository.subIdFor(handle)?.let { cards[it] }
             SimChoice(
                 handle = handle,
-                label = simsRepository.displayLabel(handle) ?: account.label?.toString().orEmpty(),
+                label = card?.name ?: account.label?.toString().orEmpty(),
                 color = account.highlightColor,
-                slot = try { simsRepository.subIdFor(handle)?.let { simsRepository.simLookup()[it]?.slot } }
-                    catch (_: SecurityException) { null }
+                slot = card?.slot
             )
         }
     }

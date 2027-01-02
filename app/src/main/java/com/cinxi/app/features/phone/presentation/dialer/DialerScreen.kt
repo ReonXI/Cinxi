@@ -261,13 +261,19 @@ fun DialerScreen(
                             ) {
                                 rowKeys.fastForEach { number ->
                                     val digit = number.toIntOrNull() ?: if (number == "*") -2 else -3
-                                    val lit = pad != null && digit in 1..9 && (pad.target == digit || (pad.menu && digit <= 3))
+                                    val lit = pad != null && digit in 1..9 && (pad.target == digit || (pad.menu && digit <= 4))
                                     val fill = when {
                                         pad?.wrong == digit -> MaterialTheme.colorScheme.errorContainer
                                         lit -> androidx.compose.ui.graphics.Color(0xFF9082FF)
                                         else -> MaterialTheme.colorScheme.surfaceContainerHighest
                                     }
-                                    val letters = t9Map[number] ?: ""
+                                    val letters = when {
+                                        pad?.mode != 3 -> t9Map[number].orEmpty()
+                                        number == "0" -> stringResource(R.string.dial_type_space)
+                                        number == "*" -> stringResource(R.string.dial_type_clear)
+                                        number == "#" -> stringResource(R.string.dial_type_ok)
+                                        else -> t9Map[number].orEmpty()
+                                    }
                                     val speedDialNumber = if(restricted) null else number.toIntOrNull()?.let { state.speedDials[it] }
                                     val onLongClick = remember(speedDialNumber, feedback, number) {
                                         when {

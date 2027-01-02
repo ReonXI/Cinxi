@@ -25,7 +25,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,10 +37,18 @@ import androidx.compose.ui.unit.dp
 import com.cinxi.app.R
 import com.cinxi.app.core.utils.getFileName
 import com.cinxi.app.core.utils.getMMSSize
-import com.cinxi.app.core.utils.isImage
-import com.cinxi.app.core.utils.isVideo
 import com.cinxi.app.features.messaging.presentation.conversation.components.bubble.ImageAttachment
 import com.cinxi.app.features.messaging.presentation.conversation.components.bubble.VideoAttachment
+
+private data class PreviewMetadata(val mime: String, val name: String, val size: String)
+
+private inline fun <T> previewValue(read: () -> T): T? = try {
+    read()
+} catch (e: kotlinx.coroutines.CancellationException) {
+    throw e
+} catch (_: Exception) {
+    null
+}
 
 private val AttachmentTileHeight = 96.dp
 
@@ -55,19 +62,22 @@ fun ReadyToSendAttachment(
 
     val context = LocalContext.current
     val fallback = stringResource(R.string.attachment)
-    val metadata by androidx.compose.runtime.produceState(fallback to "",attachment) {
+    val metadata by androidx.compose.runtime.produceState<PreviewMetadata?>(null, attachment, fallback) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            try {
-                val mime = context.contentResolver.getType(attachment) ?: "application/octet-stream"
+            val mime = previewValue { context.contentResolver.getType(attachment) }
+                ?: "application/octet-stream"
+            if (mime.startsWith("image/") || mime.startsWith("video/")) {
+                PreviewMetadata(mime, fallback, "")
+            } else {
                 val name = com.cinxi.app.features.messaging.data.model.attachmentName(
-                    attachment.getFileName(context), mime, fallback)
-                name to Formatter.formatFileSize(context, context.getMMSSize(attachment))
-            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-            catch (_: Exception) { fallback to "" }
+                    previewValue { attachment.getFileName(context) }, mime, fallback)
+                val size = previewValue { context.getMMSSize(attachment) }
+                    ?.takeIf { it >= 0 }?.let { Formatter.formatFileSize(context, it) }.orEmpty()
+                PreviewMetadata(mime, name, size)
+            }
         }
     }
-    val isImage = remember(attachment) { attachment.isImage(context) }
-    val isVideo = remember(attachment) { attachment.isVideo(context) }
+    val preview = metadata
 
     Box(
         modifier = modifier
@@ -75,7 +85,8 @@ fun ReadyToSendAttachment(
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
     ) {
         when {
-            isImage -> {
+            preview == null -> Spacer(Modifier.size(AttachmentTileHeight))
+            preview.mime.startsWith("image/") -> {
                 ImageAttachment(
                     image = attachment,
                     onHandleConversationActions = {},
@@ -83,7 +94,7 @@ fun ReadyToSendAttachment(
                 )
             }
 
-            isVideo -> {
+            preview.mime.startsWith("video/") -> {
                 VideoAttachment(
                     video = attachment,
                     modifier = Modifier.size(AttachmentTileHeight)
@@ -95,7 +106,7 @@ fun ReadyToSendAttachment(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .size(width = 184.dp, height = AttachmentTileHeight)
-                        .padding(start = 12.dp, end = 16.dp)
+                        .padding(start = 12.dp, end = 48.dp)
                 ) {
                     Box(
                         contentAlignment = Alignment.Center,
@@ -113,13 +124,13 @@ fun ReadyToSendAttachment(
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text(
-                            text = metadata.first,
+                            text = preview.name,
                             maxLines = 1,
                             style = MaterialTheme.typography.titleSmallEmphasized,
                             modifier = Modifier.basicMarquee()
                         )
                         Text(
-                            text = metadata.second,
+                            text = preview.size,
                             maxLines = 1,
                             style = MaterialTheme.typography.labelMediumEmphasized,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -135,8 +146,7 @@ fun ReadyToSendAttachment(
             colors = IconButtonDefaults.filledTonalIconButtonColors(),
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .padding(6.dp)
-                .size(28.dp)
+                .size(48.dp)
         ) {
             Icon(
                 painter = painterResource(R.drawable.close),

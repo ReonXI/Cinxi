@@ -618,7 +618,10 @@
     <string name="cinxi_none">No label</string>
     <string name="service_label">Service label</string>
     <string name="cinxi_sim">Calling SIM</string>
-    <string name="cinxi_global">Use call settings</string>
+    <string name="sim_recovery90">Check SIMs in network settings</string>
+    <string name="assigned90">Already assigned · %1$s</string>
+    <string name="slot_unknown88">SIM slot unknown</string>
+    <string name="cinxi_global">Follow call settings</string>
     <string name="cinxi_missing">SIM unavailable</string>
     <string name="cinxi_save_error">Could not save changes</string>
     <string name="contact_note_export">Saved with the contact. Notes can sync to its account and are included in vCard exports.</string>
@@ -767,6 +770,7 @@
     <string name="ci9_buzz">Priority messages · Vibration</string>
     <string name="ci9_customize">Customize selected alert in Android</string>
     <string name="ci9_add">Save rule</string>
+    <string name="draft_conflict92">Could not move this draft. Check both conversations and try again.</string>
     <string name="ci9_other">Restore draft from another number</string>
     <string name="ci10_local">Private</string>
     <string name="ci10_local_hint">You can still call and text this number. Cinxi leaves it out of shared contact cards and WhatsApp shortcuts.</string>
@@ -853,8 +857,9 @@
     <string name="ci12_reset">Reset frame counters</string>
     <string name="ci13_delays">100 ms or more • %1$d frames\nSlow frames with 16 ms or more in each stage • Layout %2$d · Drawing %3$d · Waiting %4$d</string>
     <string name="ci13_record">Record microphone</string>
-    <string name="ci13_consent">Only start with everyone’s consent. Android may block the microphone or capture only your side. Recording stops when you leave this screen, mute, hold, change calls or reach one hour. Audio is saved to Music/Cinxi where music apps can find it.</string>
-    <string name="ci13_start">Start recording</string>
+    <string name="convert_code89">Convert to %1$s</string>
+    <string name="quick_pending89">Unsaved voice note</string>
+    <string name="quick_discard89">Discard this unsaved recording?</string>
     <string name="ci13_stop">● Stop recording</string>
     <string name="ci13_unavailable">Microphone unavailable or silent. No recording saved.</string>
     <string name="ci13_saved">Recording saved in Music/Cinxi</string>
@@ -1076,7 +1081,7 @@
     <string name="b4_badge_hint">Show new messages and missed calls on the app icon. Your home screen may show a dot instead of a number.</string>
     <string name="b4_system">Android notification settings</string>
     <string name="b4_system_hint">Manage app icon badges and notifications on this device.</string>
-    <string name="b5_silent">Silenced</string>
+    <string name="b5_silent">Auto-silenced</string>
     <string name="b5_reject">Auto-declined</string>
     <string name="b5_today">Today</string>
     <string name="b5_yesterday">Yesterday</string>
@@ -1208,7 +1213,7 @@
     <string name="ten_turn">Your turn</string>
     <string name="ten_time">%1$d s</string>
     <string name="ten_again">Play again</string>
-    <string name="ten_wiggle">Wobbly lines</string>
+    <string name="ten_wiggle">Wobbly</string>
     <string name="ten_frame">Frame %1$d</string>
     <string name="ten_play">Play</string>
     <string name="ten_pause">Pause</string>
@@ -1263,8 +1268,8 @@
     <string name="ten_tools">Attachments</string>
     <string name="ten_inside">Handwriting</string>
     <string name="ten_layer">Draw over note</string>
-    <string name="ten_cover">Choose a cover</string>
-    <string name="ten_uncover">Remove cover</string>
+    <string name="ten_cover">Background</string>
+    <string name="ten_uncover">Remove background</string>
     <string name="ten_voice">Voice clip</string>
     <string name="ten_drag">Hold the keyboard icon for text tools</string>
     <string name="ten_emptybody">Type here</string>
@@ -1274,10 +1279,10 @@
     <string name="ten_memoryrule">Repeat the glowing keys</string>
     <string name="ten_hiderule">Catch the moving cat</string>
     <string name="ten_speedrule">Hit the lit key in 20 seconds</string>
-    <string name="ten_coverlabel">Note cover</string>
+    <string name="ten_coverlabel">Note background</string>
     <string name="ten_removevoice">Remove voice clip</string>
     <string name="ten_frame_options">Frame options</string>
-    <string name="ten_voiceadd">Add voice</string>
+    <string name="ten_voiceadd">Add audio</string>
     <string name="ten_sketch14">Sketch</string>
     <string name="ten_markup14">Markup</string>
     <string name="ten_discard_note">Discard changes to this note?</string>
@@ -1315,7 +1320,7 @@
     <string name="ten_swatches">Ink color %1$d</string>
     <string name="ten_overvoice">Replace this recording?</string>
     <string name="ten_removephoto">Remove photo</string>
-    <string name="ten_exitpen">Hold the pen for brushes and colors. Tap it to type.</string>
+    <string name="ten_exitpen">Tap the pen to choose a brush. Tap the keyboard to type.</string>
     <string name="ten_historyonly">Read-only history. No messages will be sent.</string>
     <string name="ten_nohistory">No previous conversation on this device.</string>
     <string name="ten_preserved">Could not delete. History for contacts kept in memory is protected.</string>
@@ -1424,7 +1429,7 @@
     <string name="trim_save">Save to ringtone</string>
     <string name="trim_fade_limit">For this selection, enter a crossfade between 0 and %1$s s.</string>
     <string name="ci_declined">Declined</string>
-    <string name="ci_cancel_setup">Cancelled during setup</string>
+    <string name="ci_cancel_setup">Cancelled by you</string>
     <string name="ci_cancel_dial">Cancelled while dialing</string>
     <string name="ci_sound_group">Sound</string>
     <string name="ci_sim_nick">SIM nickname</string>
@@ -1511,7 +1516,7 @@
     <string name="unblock_sound">Allow music</string>
     <string name="unblock_hint">Turn off Block background music in Appearance first.</string>
     <string name="chat_style">Conversation style</string>
-    <string name="notes_silhouette">Chowder silhouette</string>
+    <string name="notes_silhouette">Chowder</string>
     <string name="move_title">Move to Cinxi</string>
     <string name="move_start">Bring your data over</string>
     <string name="move_source">From Cinnamon or an earlier Cinxi installation</string>
@@ -1522,6 +1527,7 @@
     <string name="move_confirm">Import this Notes ZIP? Existing notes with the same ID and your current wall drawing will be kept.</string>
     <string name="move_wait">Importing notes…</string>
     <string name="move_done">Notes added: %1$d · Already here: %2$d</string>
+    <string name="recovery91">A note could not be recovered. Its files were kept for review.</string>
     <string name="move_failed">Could not finish importing. Check the Notes ZIP and free space. Keep the original and review Notes before retrying.</string>
     <string name="move_check_failed">Could not check for duplicates. Check access before retrying.</string>
     <string name="chat_opacity">Bubble opacity · %1$d%%</string>
@@ -1651,14 +1657,16 @@
     <string name="no_match79">No matching contact</string>
     <string name="maps79">Open in maps</string>
     <string name="no_maps79">Could not open a map.</string>
-    <string name="tools79">Choose a starting tool in Notes → ⋮ → Notes settings. Tap the tip to switch tools. Tap the size dot to cycle through sizes or hold it to pick one. Tap the colour ring to cycle through favourites or hold it to edit them. The two erasers remove part of a line or a whole stroke. Tap the active eraser again to return to your pen.</string>
+    <string name="text_color82">Text colour</string>
+    <string name="text_sample82" translatable="false">A</string>
+    <string name="tools79">Tap the A or colour ring to cycle through favourites. Hold either for all colours. Tap the size dot to cycle or hold to choose. Tap the eraser to erase part of a line, then tap again to erase whole strokes. Tap the pen to draw again. Change defaults in Notes → ⋮ → Notes settings.</string>
     <string name="links79">Link a word</string>
     <string name="links_body79">Select text and tap Link to for a contact, place or searchable tag. Tap the linked word and open its chip to make changes. Type an @ followed by a name to find contacts, including phonetic names.</string>
     <string name="here_body79">Type \@here and tap Add my location to preview a place before inserting it. A place name still saves the coordinates in your note.</string>
     <string name="zoom_body79">Select a photo and tap Resize. Drag the slider to zoom past the page edges, then move the photo to frame it. Tap Cut to trace on the page. Use Zoom for detail and Pan to move the view. Tap Pan again to resume tracing.</string>
     <string name="settings_body79">Tap your profile in Contacts for all settings. The gears in Calls and Messages open settings for that tab. Go back once for all settings.</string>
     <string name="note_settings79">Notes settings</string>
-    <string name="defaults79">Choose the starting tool, colour and size for drawing in notes. Hold the colour ring to edit favourites.</string>
+    <string name="defaults79">Starting pen, size and colour</string>
     <string name="reset79">Reset drawing tool</string>
     <string name="pan80">Pan</string>
     <string name="review80">Alarm for %1$s</string>
@@ -1668,7 +1676,51 @@
     <string name="expired80">This alarm time has passed or changed.</string>
     <string name="alarm_title80">Alarm suggestions</string>
     <string name="alarm_tip80">Write “wake me up in an hour”. Tap the clock beside the text to review the time, or hold it to set the alarm directly. The suggestion disappears when the time passes.</string>
-    <string name="timeline_body80">Tap the clock at the top of a note to see when each part was written. Tap a highlighted name or date in the text to see its details.</string>
+    <string name="timeline_body80">Tap the clock to show writing times. Tap a date heading to fold that section or hold the clock to find the nearest time. Use ⋮ → Zoom to look closer without editing.</string>
     <string name="size81">Size · %1$s. Tap for the next size.</string>
     <string name="choose_size81">Choose size</string>
+    <string name="no_time83">Outgoing · no duration</string>
+    <string name="call_time83">Call time can include carrier messages. It cannot tell you whether the other phone rang or someone answered.</string>
+    <string name="hours83">%1$dh</string>
+    <string name="minutes83">%1$dm</string>
+    <string name="seconds83">%1$ds</string>
+    <string name="nearest83">Find nearest writing time</string>
+    <string name="zoom_note83">Zoom</string>
+    <string name="zoom_hint83">Pinch to zoom, drag to move</string>
+    <string name="fold83">Collapse</string>
+    <string name="unfold83">Expand</string>
+    <string name="return86">Return to call</string>
+    <string name="all_accounts94">All accounts</string>
+    <string name="sort_filter94">Sort and filter</string>
+
+    <!-- Dial typing game. Replace the first line with one short phrase. Use A-Z and spaces.
+         The second entry is a whitespace-separated pool. Each word appears once per shuffle. -->
+    <string name="dial_type_intro" translatable="false">type here</string>
+    <string name="dial_type_words" translatable="false">
+        apple bag ball bed bell bike bird book bowl box bread bus cake cap car cat chair
+        clock coat coin comb cup desk dog door egg fan farm fish fork fruit glass grass
+        hat hill home house jam jar key kite lamp leaf light lunch milk moon mug nest
+        page park pen phone pie plant plate rain rice road rock roof room rope salt
+        sand school sea seat shirt shoe shop sky soap sock spoon star sun table tea
+        time train tree wall water wind window wood work yard
+        bake brush carry clean close cook cut dance draw drink drive eat find fold
+        give go help jump laugh look make open play read rest run sit sleep smile
+        stand swim talk walk wash watch write blue cold green hot red small warm
+    </string>
+    <string name="dial_type_title">Tap Type</string>
+    <string name="dial_type_rule">Type words in 30 seconds</string>
+    <string name="dial_type_help">Tap repeatedly for a letter. Pause or press # to confirm.</string>
+    <string name="dial_type_space">SPACE</string>
+    <string name="dial_type_clear">CLEAR</string>
+    <string name="dial_type_ok">OK</string>
+    <string name="dial_type_grade">Grade %1$s</string>
+    <string name="dial_type_stats">%1$d words · %2$d letters/min · %3$d%% accuracy</string>
+    <string name="dial_type_hint">Warm up</string>
+    <string name="trace_title">Trace it</string>
+    <string name="trace_hint">Follow the dotted line</string>
+    <string name="trace_check">Check</string>
+    <string name="trace_next">Next shape</string>
+    <string name="trace_retry">Retry</string>
+    <string name="trace_result">%1$d%% accuracy</string>
+    <string name="trace_detail">%1$d%% covered · %2$d%% on target</string>
 </resources>

@@ -46,6 +46,7 @@ class CuteTelephonyManager(
     private val phoneNumberNormalizer: PhoneNumberNormalizer
 ) {
 
+    private val retries = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val pendingIntentRequestCodes = AtomicInteger(System.currentTimeMillis().toInt())
 
 
@@ -123,10 +124,19 @@ class CuteTelephonyManager(
         if (message.type != MessageType.FAILED) return true
         if (!PermissionUtils.isDefaultSmsApp(context)) return false
 
+        val provider = if (message.isMms) Telephony.Mms.CONTENT_URI else Telephony.Sms.CONTENT_URI
+        val row = ContentUris.withAppendedId(provider, message.id)
+        if (!retries.add(row.toString())) return false
         return try {
             val sim = selectedSim ?: message.subId?.takeIf { it >= 0 } ?: userPreferences.defaultMessagesSim.first()
             if (!permitsCarrier(addresses) || !isMessageSimActive(sim)) return false
             if (message.isMms) {
+                val present = withContext(Dispatchers.IO) {
+                    context.contentResolver.query(row,arrayOf(Telephony.Mms.MESSAGE_BOX),null,null,null)?.use {
+                        it.moveToFirst() && it.getInt(0) == Telephony.Sms.MESSAGE_TYPE_FAILED // Same mapping as CuteMessageEntity.toCuteMessage.
+                    } == true
+                }
+                if (!present) return false
                 sendSmsOrMms(
                     addresses = addresses,
                     message = message.body,
@@ -146,8 +156,10 @@ class CuteTelephonyManager(
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (_: Exception) {
-            FailedDrafts.save(context,message.threadId,"content://sms/" + message.id,message.body)
+            FailedDrafts.save(context,message.threadId,row.toString(),message.body)
             false
+        } finally {
+            retries.remove(row.toString())
         }
     }
 
@@ -155,12 +167,12 @@ class CuteTelephonyManager(
         val uri = ContentUris.withAppendedId(Telephony.Sms.CONTENT_URI, message.id)
         val address = context.contentResolver.query(
             uri,
-            arrayOf(Telephony.Sms.ADDRESS),
+            arrayOf(Telephony.Sms.ADDRESS,Telephony.Sms.TYPE),
             null,
             null,
             null
         )?.use { cursor ->
-            if (cursor.moveToFirst()) cursor.getString(0) else null
+            if (cursor.moveToFirst() && cursor.getInt(1) == Telephony.Sms.MESSAGE_TYPE_FAILED) cursor.getString(0) else null
         } ?: return@withContext
 
         check(!PrivateBook.isRestricted(context,address))
@@ -170,14 +182,16 @@ class CuteTelephonyManager(
             sendSms(chosen,message.body,selectedSim = sim)
             return@withContext
         }
-        context.contentResolver.update(
+        val claimed = context.contentResolver.update(
             uri,
-            contentValuesOf(Telephony.Sms.TYPE to Telephony.Sms.MESSAGE_TYPE_OUTBOX).apply {
+            contentValuesOf(Telephony.Sms.TYPE to Telephony.Sms.MESSAGE_TYPE_OUTBOX,
+                Telephony.Sms.STATUS to Telephony.Sms.STATUS_NONE).apply {
                 if (sim != null) put(Telephony.Sms.SUBSCRIPTION_ID,sim)
             },
-            null,
-            null
+            "${Telephony.Sms.TYPE} = ?",
+            arrayOf(Telephony.Sms.MESSAGE_TYPE_FAILED.toString())
         )
+        if (claimed != 1) return@withContext
         sendSms(address, message.body, existingUri = uri, selectedSim = sim)
     }
 
@@ -262,11 +276,17 @@ class CuteTelephonyManager(
             ?: saveSmsToDevice(address, message, Telephony.Sms.MESSAGE_TYPE_OUTBOX, read = 1, subscriptionId = sendingSim)
             ?: error("Outbox unavailable")
 
+        val attempt = java.util.UUID.randomUUID().toString()
         try {
             val parts = smsManager.divideMessage(message)
+            check(parts.isNotEmpty())
+            val reports = userPreferences.enableDeliveryReports.first()
             val sentIntents = List(parts.size) { index ->
                 val sentIntent = Intent(context, SmsSentReceiver::class.java).apply {
-                    data = Uri.withAppendedPath(messageUri, "sent/$index")
+                    data = Uri.fromParts("cinxi-sent", "$attempt-$index", null)
+                    putExtra("sendAttempt", attempt)
+                    putExtra("index", index)
+                    putExtra("parts", parts.size)
                     putExtra(SmsSentReceiver.MESSAGE_URI, messageUri.toString())
                 }
                 PendingIntent.getBroadcast(
@@ -277,10 +297,7 @@ class CuteTelephonyManager(
                 )
             }
 
-            val deliveryReportPendings = if (userPreferences.enableDeliveryReports.first()) {
-                val attempt = java.util.UUID.randomUUID().toString()
-                context.getSharedPreferences("delivery18",0).edit().putString("attempt" + messageUri.lastPathSegment,attempt)
-                    .remove("time" + messageUri.lastPathSegment).apply()
+            val deliveryReportPendings = if (reports) {
                 List(parts.size) { index ->
                     val deliveryReportIntent =
                         Intent(context, DeliveryReportsReceiver::class.java).apply {
@@ -300,6 +317,7 @@ class CuteTelephonyManager(
             } else null
 
             check(isMessageSimActive(sendingSim))
+            SmsSentReceiver.beginAttempt(context, messageUri, attempt, reports)
             if (parts.size == 1) {
                 smsManager.sendTextMessage(
                     address,
@@ -317,9 +335,11 @@ class CuteTelephonyManager(
                     deliveryReportPendings
                 )
             }
-        } catch (e: RuntimeException) {
+        } catch (e: Exception) {
+            SmsSentReceiver.finishAttempt(context, messageUri, attempt, false)
             context.contentResolver.update(messageUri,contentValuesOf(
-                Telephony.Sms.TYPE to Telephony.Sms.MESSAGE_TYPE_FAILED),null,null)
+                Telephony.Sms.TYPE to Telephony.Sms.MESSAGE_TYPE_FAILED),
+                "${Telephony.Sms.TYPE} = ?", arrayOf(Telephony.Sms.MESSAGE_TYPE_OUTBOX.toString()))
             throw e
         }
     }

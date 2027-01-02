@@ -24,7 +24,11 @@ class ThreadMessagesPagingSource(
         if (ids.size == 1) return messagesRepository.getMessagesPage(ids.first(),start,limit)
         val index = positions ?: messagesRepository.positions(ids).also { positions = it }
         val slice = index.subList(start.coerceAtMost(index.size),(start + limit).coerceAtMost(index.size))
-        val messages = slice.groupBy { it.id }.flatMap { (id,rows) ->
+        // A page can begin in a different thread from the first one in the index.
+        // Seed the stable date sort in the same order as positions() and savedPosition().
+        val byThread = slice.groupBy { it.id }
+        val messages = ids.flatMap { id ->
+            val rows = byThread[id] ?: return@flatMap emptyList<CuteMessage>()
             messagesRepository.getMessagesPage(id,rows.first().offset,rows.size).messages
         }.sortedByDescending { it.timestamp }
         return com.cinxi.app.features.messaging.data.model.MessagesPage(messages,index.size)

@@ -3,7 +3,6 @@ package com.cinxi.app.core.ui.components.searchbars
 import androidx.compose.runtime.*
 import androidx.compose.foundation.border
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.material3.*
@@ -97,7 +96,7 @@ fun CuteSearchbar2(
                         UniversalSearch(textFieldState.text.toString(), onNavigate) { focus.requestFocus() }
                     },
                     trailingIcon = {
-                        Row(Modifier.animateContentSize(tween(165), alignment = Alignment.CenterEnd)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
 
                             if (textFieldState.text.isNotEmpty()) {
                                     IconButton(
@@ -125,7 +124,7 @@ fun CuteSearchbar2(
                     }
                 )
                 val progress = com.cinxi.app.core.ui.components.LocalTabFractions.current[Screen.Contacts]
-                Box(Modifier.size(48.dp).graphicsLayer {
+                Box(Modifier.size(52.dp).graphicsLayer {
                     val t = progress?.value ?: (if (contactsTab) 1f else 0f)
                     val amount = if (contactsTab) 1f-t else t
                     scaleX = 1f - .35f * amount
@@ -133,7 +132,7 @@ fun CuteSearchbar2(
                     rotationZ = if (contactsTab) -24f * amount else 65f * amount
                 },contentAlignment = Alignment.Center) {
                     if (contactsTab) com.cinxi.app.features.contacts.presentation.MyProfileCard(onNavigate)
-                    else IconButton(onClick = { onNavigate(Screen.Settings) }, shapes = IconButtonDefaults.shapes()) {
+                    else IconButton(modifier = Modifier.size(52.dp), onClick = { onNavigate(Screen.Settings) }, shapes = IconButtonDefaults.shapes()) {
                         Icon(painterResource(R.drawable.settings_filled),stringResource(R.string.settings))
                     }
                 }

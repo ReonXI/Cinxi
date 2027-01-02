@@ -17,7 +17,7 @@ object FailedDrafts {
     fun remove(c: Context,key: String) = store(c).edit().remove(key).apply()
 
     @Composable
-    fun Recovery(ids: List<Long>, append: (String) -> Unit) {
+    fun Recovery(ids: List<Long>, currentKey: String, append: (String, () -> Unit) -> Unit) {
         val context = LocalContext.current
         val prefs = remember { store(context) }
         var version by remember { mutableIntStateOf(0) }
@@ -26,16 +26,22 @@ object FailedDrafts {
             prefs.registerOnSharedPreferenceChangeListener(listener)
             onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
         }
-        val draft = remember(version,ids) {
-            prefs.all.entries.firstOrNull { it.key.substringBefore('|').toLongOrNull()?.let { id -> id in ids } == true }
+        val draft = remember(version,ids,currentKey) {
+            prefs.all.entries.firstOrNull { it.key != currentKey && it.key.substringBefore('|').toLongOrNull()?.let { id -> id in ids } == true }
         } ?: return
-        var expanded by remember(draft.key) { mutableStateOf(false) }
+        var expanded by remember(draft.key, draft.value) { mutableStateOf(false) }
         val body = draft.value as? String ?: return
-        TextButton(onClick = { expanded = true }) { Text(stringResource(R.string.ci9_failed)) }
+        val editorCopy = draft.key.substringAfter('|').startsWith("edit-")
+        TextButton(onClick = { expanded = true }) {
+            Text(stringResource(if (editorCopy) R.string.ci9_restore else R.string.ci9_failed))
+        }
         if (expanded) AlertDialog(onDismissRequest = { expanded = false },
             title = { Text(stringResource(R.string.ci9_restore)) },
             text = { Text(body.take(160) + "\n\n" + stringResource(R.string.ci9_draft_hint)) },
-            confirmButton = { TextButton(onClick = { append(body); remove(context,draft.key); expanded = false }) {
+            confirmButton = { TextButton(onClick = { append(body) {
+                    if (prefs.getString(draft.key, null) == body) remove(context.applicationContext, draft.key)
+                }
+                expanded = false }) {
                 Text(stringResource(R.string.ci9_restore))
             } }, dismissButton = { TextButton(onClick = { remove(context,draft.key); expanded = false }) {
                 Text(stringResource(R.string.ci9_discard))

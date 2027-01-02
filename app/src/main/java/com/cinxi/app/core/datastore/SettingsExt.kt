@@ -69,3 +69,18 @@ fun rememberIsLandscape(): Boolean {
         config.orientation == Configuration.ORIENTATION_LANDSCAPE
     }
 }
+// Update just the selected number even when two SIM choices are saved in quick succession.
+internal fun saveNumberAccount(context: android.content.Context, prefix: String, account: String?) {
+    val app = context.applicationContext
+    preferenceScope.launch {
+        try {
+            app.dataStore.edit { prefs ->
+                val key = PreferencesKeys.NUMBER_ACCOUNTS
+                val other = prefs[key].orEmpty().filterNot { it.startsWith(prefix) }.toSet()
+                prefs[key] = if (account == null) other else other + (prefix + account)
+            }
+        } catch (_: java.io.IOException) {
+            android.widget.Toast.makeText(app, com.cinxi.app.R.string.save73, android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+}

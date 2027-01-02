@@ -24,8 +24,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavKey
@@ -135,7 +133,16 @@ fun Nav(
     val callScroll = androidx.compose.foundation.lazy.rememberLazyListState()
     val requestGames = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     val dialScroll = androidx.compose.foundation.lazy.rememberLazyListState()
-    val backStack = rememberNavBackStack(initialTab.tabToScreen())
+    // Cold notification launches go straight to the thread. Back opens the inbox.
+    // A warm launch still goes through handleIntent and preserves the existing stack.
+    val initialKeys = remember {
+        val thread = intent?.takeIf {
+            it.action == com.cinxi.app.core.utils.CuteIntents.NOTIFICATION_NAVIGATE_TO_THREAD
+        }?.getLongExtra("threadId", 0L) ?: 0L
+        if (thread > 0L) arrayOf<NavKey>(Screen.Conversations, Screen.ConversationDetails(thread))
+        else arrayOf<NavKey>(initialTab.tabToScreen())
+    }
+    val backStack = rememberNavBackStack(*initialKeys)
     // Keep the presenter and its loaded snapshot across tab changes.
     val retainedInbox = WarmTabs(tabOwner,roles,backStack.lastOrNull() == Screen.Conversations)
 
@@ -259,6 +266,7 @@ fun Nav(
                     simPicker?.let { picker ->
                         SimPickerDialog(
                             state = picker,
+                            useSlots = true,
                             onPickSim = { viewModel.handleContactsAction(ContactsAction.PickSim(it)) },
                             onDismissRequest = { viewModel.handleContactsAction(ContactsAction.DismissSimPicker) }
                         )
@@ -321,6 +329,7 @@ fun Nav(
                     simPicker?.let { picker ->
                         SimPickerDialog(
                             state = picker,
+                            useSlots = true,
                             onPickSim = { viewModel.handleContactDetailsAction(ContactDetailsAction.PickSim(it)) },
                             onDismissRequest = { viewModel.handleContactDetailsAction(ContactDetailsAction.DismissSimPicker) }
                         )
@@ -436,23 +445,11 @@ fun Nav(
                             )
                         }
                     }
-                    val lifecycleOwner = LocalLifecycleOwner.current
-                    val lifecycleState by lifecycleOwner.lifecycle.currentStateFlow.collectAsStateWithLifecycle()
-
                     ObserveAsEvents(viewModel.events) { event ->
                         when (event) {
                             is ConversationDetailsEvents.RequestDefaultSmsApp -> requestDefaultSmsApp()
                             is ConversationDetailsEvents.RequestDefaultDialer -> requestDefaultDialer()
                             else -> showConversationEventToast(context, resources, event)
-                        }
-                    }
-
-                    // when new messages, block notifs for thread and remark it as read
-                    val newestMessage = if (messages.itemCount > 0) messages.peek(0) else null
-                    LaunchedEffect(newestMessage, lifecycleState) {
-                        if (lifecycleState == Lifecycle.State.RESUMED) {
-                            viewModel.handleConversationActions(ConversationActions.MarkAsRead)
-                            viewModel.handleConversationActions(ConversationActions.ClearThreadNotifications)
                         }
                     }
 
@@ -477,7 +474,6 @@ fun Nav(
                         onNavigateUp = backStack::navigateBack,
                         onNavigate = backStack::navigate,
                         onDeleteConversation = viewModel::deleteConversation,
-                        onHandleConversationSettingsActions = viewModel::handleConversationSettingsActions,
                         onHandleConversationActions = viewModel::handleConversationActions
                     )
 

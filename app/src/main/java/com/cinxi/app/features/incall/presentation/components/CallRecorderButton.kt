@@ -30,11 +30,12 @@ import java.util.concurrent.atomic.AtomicBoolean
 internal fun CallRecorderButton() {
     val context = LocalContext.current.applicationContext
     val owner = LocalLifecycleOwner.current
-    var confirm by remember { mutableStateOf(false) }
+    var requesting by remember { mutableStateOf(false) }
     var pending by remember { mutableStateOf(false) }
     var recording by remember { mutableStateOf(false) }
     val stop = remember { AtomicBoolean(false) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        requesting = false
         if (it) pending = true
         else Toast.makeText(context, R.string.ci13_denied, Toast.LENGTH_SHORT).show()
     }
@@ -69,24 +70,23 @@ internal fun CallRecorderButton() {
     }
     TextButton(
         modifier = Modifier.fillMaxWidth(),
-        onClick = { if (recording) stop.set(true) else confirm = true }
+        enabled = !requesting && !pending,
+        onClick = {
+            if (recording) stop.set(true)
+            else if (!requesting && !pending) {
+                stop.set(false)
+                if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                    pending = true
+                } else {
+                    requesting = true
+                    permission.launch(Manifest.permission.RECORD_AUDIO)
+                }
+            }
+        }
     ) {
         Text(stringResource(if (recording) R.string.ci13_stop else R.string.ci13_record),
             color = if (recording) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
     }
-    if (confirm) AlertDialog(
-        onDismissRequest = { confirm = false },
-        title = { Text(stringResource(R.string.ci13_record)) },
-        text = { Text(stringResource(R.string.ci13_consent)) },
-        confirmButton = { TextButton(onClick = {
-            confirm = false
-            stop.set(false)
-            if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
-                pending = true
-            else permission.launch(Manifest.permission.RECORD_AUDIO)
-        }) { Text(stringResource(R.string.ci13_start)) } },
-        dismissButton = { TextButton(onClick = { confirm = false }) { Text(stringResource(android.R.string.cancel)) } }
-    )
 }
 
 // Only microphone input. Keep the MediaStore entry pending until a non-silent file is finalized.
