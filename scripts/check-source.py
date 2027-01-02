@@ -853,7 +853,7 @@ assert 'Screen.Conversations, Screen.ConversationDetails(thread)' in single('Nav
 print('Beta 22.97 SQLite draft and theme conflicts passed. Recovery, picker and cold notification wiring checked.')
 
 # Every maintainer handoff must also run check-patch.py with the intended ZIP.
-current_patch = 102
+current_patch = 103
 build98 = (root/'app/build.gradle.kts').read_text()
 assert f'versionName = "1.0.0-cinxi-beta.22.{current_patch}"' in build98
 assert re.findall(r"(?m)^\s*versionCode\s*=\s*(\d+)\s*$", build98) == [str(current_patch)]
@@ -921,10 +921,11 @@ for word in words100+[intro100]:
     assert ''.join(keys100[i][n-1] for i,n in taps100)==word
 print('Beta 22.100 game isolation and keypad spelling checks passed for the intro and',len(words100),'words.')
 
-# Public checks also run on a checkout without the private guide.
-public_doc = (root/'release.md').read_text(encoding='utf-8')
-assert f'**Current source** `1.0.0-cinxi-beta.22.{current_patch}` · versionCode {current_patch}' in public_doc
-assert public_doc.count(f'### Patch {current_patch} · ') == 1
-assert '## Release checklist' in public_doc and 'release.md#release-checklist' in readme
-assert not re.search(r'(?:href="|\()(?:AGENTS|CINXI|CINXI_RELEASE|cinxip)\.md', readme, re.I)
-print('Public guide, Android version and checklist agree.')
+# Public release notes ship independently of the private maintainer override.
+summary = (root/'release.md').read_text(encoding='utf-8')
+assert summary.startswith(f'# Cinxi · 1.0.0-cinxi-beta.22.{current_patch}\n')
+assert re.findall(r'^## (.+)$',summary,re.M) == ['Major updates','Release checklist']
+assert 'href="release.md"' in readme
+assert not re.search(r'(?:href="|\()(?:\./)?(?:AGENTS\.override|CINXI|CINXI_RELEASE|cinxip)\.md',readme,re.I)
+assert not any(x in summary for x in ('AGENTS.override.md','Review counter','### Patch ','## Version record'))
+print('Public release title, sections and README link verified.')

@@ -33,8 +33,8 @@ android {
         applicationId = "com.cinxi.app"
         minSdk = 26
         targetSdk = 37
-        versionCode = 102
-        versionName = "1.0.0-cinxi-beta.22.102"
+        versionCode = 103
+        versionName = "1.0.0-cinxi-beta.22.103"
 
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

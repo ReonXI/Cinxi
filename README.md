@@ -7,7 +7,7 @@
 <p align="center">Calls, messages, contacts and private notes on Android.</p>
 <p align="center">
   <a href="https://github.com/reonxi/cinxi/releases">Releases</a> ·
-  <a href="release.md">Setup and upgrades</a> ·
+  <a href="release.md">Release notes</a> ·
   <a href="https://github.com/reonxi/cinxi/issues">Report an issue</a> ·
   <a href="LICENSE">GPLv3</a>
 </p>
@@ -33,7 +33,7 @@
 
 **Check the publisher first.** Start at [reonxi/cinxi](https://github.com/reonxi/cinxi). Verify any Google Play or other store listing against links published there before granting phone or SMS access. Anyone can copy an icon or an About screen.
 
-For an update, keep your signing key and build variant consistent. Back up your private contacts and Notes before changing installations. See the [upgrade guide](release.md) for details.
+For an update, keep your signing key and build variant consistent. Back up your private contacts and Notes before changing installations. When switching packages, keep the previous app until you have verified the imported data and checked scheduled messages.
 
 ## Forks and distribution
 
@@ -43,7 +43,7 @@ The [GNU GPLv3](LICENSE) and [Cinxi notice](NOTICE) explain how to share and mod
 
 Please give independent forks their own name, icon, application ID and signing key. Identify your publisher and link to your own source. Do not pass off a renamed copy as wholly original or present a third-party build as an official Cinxi release. This repository grants no trademark permission to imply endorsement.
 
-Contributors should follow the [release checklist](release.md#release-checklist). Publishing on behalf of Cinxi requires explicit approval from reonxi for the release and destination.
+Publishing on behalf of Cinxi requires explicit approval from reonxi for the release and destination.
 
 ## Report a problem
 
